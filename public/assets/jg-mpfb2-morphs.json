@@ -1,754 +1,785 @@
 {
-  "version": 1,
-  "sourceCommit": "33c2ef9af463d4e3c245026dfb5e27902584102c",
-  "license": "CC0-1.0",
-  "scaleMetersPerUnit": 0.00001,
-  "morphCount": 186,
-  "sourceFileCount": 241,
-  "morphs": {
-    "macro-male-minM-minW": {
-      "byteOffset": 0,
-      "count": 8600
-    },
-    "macro-male-minM-maxW": {
-      "byteOffset": 68800,
-      "count": 11115
-    },
-    "macro-male-maxM-minW": {
-      "byteOffset": 157720,
-      "count": 7027
-    },
-    "macro-male-maxM-maxW": {
-      "byteOffset": 213936,
-      "count": 8239
-    },
-    "macro-male-avg": {
-      "byteOffset": 279848,
-      "count": 0
-    },
-    "macro-female-minM-minW": {
-      "byteOffset": 279848,
-      "count": 18910
-    },
-    "macro-female-minM-maxW": {
-      "byteOffset": 431128,
-      "count": 9798
-    },
-    "macro-female-maxM-minW": {
-      "byteOffset": 509512,
-      "count": 7016
-    },
-    "macro-female-maxM-maxW": {
-      "byteOffset": 565640,
-      "count": 7747
-    },
-    "macro-female-avg": {
-      "byteOffset": 627616,
-      "count": 0
-    },
-    "neck-circ-incr": {
-      "byteOffset": 627616,
-      "count": 795
-    },
-    "neck-circ-decr": {
-      "byteOffset": 633976,
-      "count": 479
-    },
-    "neck-height-incr": {
-      "byteOffset": 637808,
-      "count": 5538
-    },
-    "neck-height-decr": {
-      "byteOffset": 682112,
-      "count": 5490
-    },
-    "chest-width-incr": {
-      "byteOffset": 726032,
-      "count": 7168
-    },
-    "chest-width-decr": {
-      "byteOffset": 783376,
-      "count": 7774
-    },
-    "chest-depth-incr": {
-      "byteOffset": 845568,
-      "count": 2651
-    },
-    "chest-depth-decr": {
-      "byteOffset": 866776,
-      "count": 2831
-    },
-    "torso-vert-incr": {
-      "byteOffset": 889424,
-      "count": 12865
-    },
-    "torso-vert-decr": {
-      "byteOffset": 992344,
-      "count": 13175
-    },
-    "torso-vshape-incr": {
-      "byteOffset": 1097744,
-      "count": 6304
-    },
-    "torso-vshape-decr": {
-      "byteOffset": 1148176,
-      "count": 6342
-    },
-    "pec-muscle-incr": {
-      "byteOffset": 1198912,
-      "count": 839
-    },
-    "pec-muscle-decr": {
-      "byteOffset": 1205624,
-      "count": 456
-    },
-    "dorsi-muscle-incr": {
-      "byteOffset": 1209272,
-      "count": 829
-    },
-    "dorsi-muscle-decr": {
-      "byteOffset": 1215904,
-      "count": 829
-    },
-    "waist-circ-incr": {
-      "byteOffset": 1222536,
-      "count": 1423
-    },
-    "waist-circ-decr": {
-      "byteOffset": 1233920,
-      "count": 1423
-    },
-    "hips-circ-incr": {
-      "byteOffset": 1245304,
-      "count": 1418
-    },
-    "hips-circ-decr": {
-      "byteOffset": 1256648,
-      "count": 1387
-    },
-    "bust-circ-incr": {
-      "byteOffset": 1267744,
-      "count": 1850
-    },
-    "bust-circ-decr": {
-      "byteOffset": 1282544,
-      "count": 1876
-    },
-    "stomach-tone-incr": {
-      "byteOffset": 1297552,
-      "count": 173
-    },
-    "stomach-tone-decr": {
-      "byteOffset": 1298936,
-      "count": 437
-    },
-    "stomach-protrude-incr": {
-      "byteOffset": 1302432,
-      "count": 593
-    },
-    "pelvis-tone-incr": {
-      "byteOffset": 1307176,
-      "count": 856
-    },
-    "pelvis-tone-decr": {
-      "byteOffset": 1314024,
-      "count": 308
-    },
-    "hip-horiz-incr": {
-      "byteOffset": 1316488,
-      "count": 2112
-    },
-    "hip-horiz-decr": {
-      "byteOffset": 1333384,
-      "count": 2112
-    },
-    "hip-depth-incr": {
-      "byteOffset": 1350280,
-      "count": 2534
-    },
-    "hip-depth-decr": {
-      "byteOffset": 1370552,
-      "count": 2529
-    },
-    "buttocks-vol-incr": {
-      "byteOffset": 1390784,
-      "count": 1019
-    },
-    "buttocks-vol-decr": {
-      "byteOffset": 1398936,
-      "count": 367
-    },
-    "breast-cup-incr": {
-      "byteOffset": 1401872,
-      "count": 700
-    },
-    "breast-cup-decr": {
-      "byteOffset": 1407472,
-      "count": 534
-    },
-    "breast-firm-incr": {
-      "byteOffset": 1411744,
-      "count": 280
-    },
-    "breast-firm-decr": {
-      "byteOffset": 1413984,
-      "count": 334
-    },
-    "breast-up": {
-      "byteOffset": 1416656,
-      "count": 870
-    },
-    "breast-down": {
-      "byteOffset": 1423616,
-      "count": 870
-    },
-    "breast-dist-incr": {
-      "byteOffset": 1430576,
-      "count": 482
-    },
-    "breast-dist-decr": {
-      "byteOffset": 1434432,
-      "count": 373
-    },
-    "breast-point-incr": {
-      "byteOffset": 1437416,
-      "count": 252
-    },
-    "breast-point-decr": {
-      "byteOffset": 1439432,
-      "count": 393
-    },
-    "deltoid-muscle-incr": {
-      "byteOffset": 1442576,
-      "count": 474
-    },
-    "deltoid-muscle-decr": {
-      "byteOffset": 1446368,
-      "count": 124
-    },
-    "upperarm-muscle-incr": {
-      "byteOffset": 1447360,
-      "count": 638
-    },
-    "upperarm-muscle-decr": {
-      "byteOffset": 1452464,
-      "count": 642
-    },
-    "upperarm-fat-incr": {
-      "byteOffset": 1457600,
-      "count": 1228
-    },
-    "upperarm-fat-decr": {
-      "byteOffset": 1467424,
-      "count": 1192
-    },
-    "lowerarm-muscle-incr": {
-      "byteOffset": 1476960,
-      "count": 474
-    },
-    "lowerarm-muscle-decr": {
-      "byteOffset": 1480752,
-      "count": 452
-    },
-    "lowerarm-fat-incr": {
-      "byteOffset": 1484368,
-      "count": 1170
-    },
-    "upperarm-len-incr": {
-      "byteOffset": 1493728,
-      "count": 4944
-    },
-    "upperarm-len-decr": {
-      "byteOffset": 1533280,
-      "count": 4938
-    },
-    "lowerarm-len-incr": {
-      "byteOffset": 1572784,
-      "count": 4086
-    },
-    "lowerarm-len-decr": {
-      "byteOffset": 1605472,
-      "count": 4220
-    },
-    "wrist-circ-incr": {
-      "byteOffset": 1639232,
-      "count": 518
-    },
-    "wrist-circ-decr": {
-      "byteOffset": 1643376,
-      "count": 516
-    },
-    "hand-scale-incr": {
-      "byteOffset": 1647504,
-      "count": 3794
-    },
-    "hand-scale-decr": {
-      "byteOffset": 1677856,
-      "count": 3794
-    },
-    "finger-len-incr": {
-      "byteOffset": 1708208,
-      "count": 2756
-    },
-    "finger-len-decr": {
-      "byteOffset": 1730256,
-      "count": 2784
-    },
-    "finger-diam-incr": {
-      "byteOffset": 1752528,
-      "count": 2948
-    },
-    "finger-diam-decr": {
-      "byteOffset": 1776112,
-      "count": 2922
-    },
-    "thigh-muscle-incr": {
-      "byteOffset": 1799488,
-      "count": 948
-    },
-    "thigh-muscle-decr": {
-      "byteOffset": 1807072,
-      "count": 862
-    },
-    "thigh-fat-incr": {
-      "byteOffset": 1813968,
-      "count": 1971
-    },
-    "thigh-circ-incr": {
-      "byteOffset": 1829736,
-      "count": 1028
-    },
-    "thigh-circ-decr": {
-      "byteOffset": 1837960,
-      "count": 824
-    },
-    "thigh-len-incr": {
-      "byteOffset": 1844552,
-      "count": 5329
-    },
-    "thigh-len-decr": {
-      "byteOffset": 1887184,
-      "count": 5478
-    },
-    "calf-muscle-incr": {
-      "byteOffset": 1931008,
-      "count": 580
-    },
-    "calf-muscle-decr": {
-      "byteOffset": 1935648,
-      "count": 540
-    },
-    "calf-circ-incr": {
-      "byteOffset": 1939968,
-      "count": 766
-    },
-    "calf-circ-decr": {
-      "byteOffset": 1946096,
-      "count": 766
-    },
-    "calf-len-incr": {
-      "byteOffset": 1952224,
-      "count": 3915
-    },
-    "calf-len-decr": {
-      "byteOffset": 1983544,
-      "count": 4010
-    },
-    "ankle-circ-incr": {
-      "byteOffset": 2015624,
-      "count": 864
-    },
-    "ankle-circ-decr": {
-      "byteOffset": 2022536,
-      "count": 864
-    },
-    "foot-scale-incr": {
-      "byteOffset": 2029448,
-      "count": 3350
-    },
-    "foot-scale-decr": {
-      "byteOffset": 2056248,
-      "count": 3224
-    },
-    "foot-depth-incr": {
-      "byteOffset": 2082040,
-      "count": 3192
-    },
-    "foot-depth-decr": {
-      "byteOffset": 2107576,
-      "count": 3194
-    },
-    "foot-horiz-incr": {
-      "byteOffset": 2133128,
-      "count": 3194
-    },
-    "foot-horiz-decr": {
-      "byteOffset": 2158680,
-      "count": 3192
-    },
-    "head-oval": {
-      "byteOffset": 2184216,
-      "count": 2143
-    },
-    "head-square": {
-      "byteOffset": 2201360,
-      "count": 648
-    },
-    "head-round": {
-      "byteOffset": 2206544,
-      "count": 1974
-    },
-    "head-diamond": {
-      "byteOffset": 2222336,
-      "count": 645
-    },
-    "head-invtri": {
-      "byteOffset": 2227496,
-      "count": 2005
-    },
-    "head-horiz-incr": {
-      "byteOffset": 2243536,
-      "count": 5240
-    },
-    "head-horiz-decr": {
-      "byteOffset": 2285456,
-      "count": 5202
-    },
-    "head-vert-incr": {
-      "byteOffset": 2327072,
-      "count": 5253
-    },
-    "head-vert-decr": {
-      "byteOffset": 2369096,
-      "count": 5285
-    },
-    "head-depth-incr": {
-      "byteOffset": 2411376,
-      "count": 4667
-    },
-    "head-depth-decr": {
-      "byteOffset": 2448712,
-      "count": 4669
-    },
-    "head-fat-incr": {
-      "byteOffset": 2486064,
-      "count": 730
-    },
-    "head-fat-decr": {
-      "byteOffset": 2491904,
-      "count": 743
-    },
-    "forehead-vert-incr": {
-      "byteOffset": 2497848,
-      "count": 316
-    },
-    "forehead-vert-decr": {
-      "byteOffset": 2500376,
-      "count": 320
-    },
-    "forehead-fwd": {
-      "byteOffset": 2502936,
-      "count": 362
-    },
-    "forehead-back": {
-      "byteOffset": 2505832,
-      "count": 246
-    },
-    "cheek-bones-incr": {
-      "byteOffset": 2507800,
-      "count": 118
-    },
-    "cheek-bones-decr": {
-      "byteOffset": 2508744,
-      "count": 168
-    },
-    "cheek-up": {
-      "byteOffset": 2510088,
-      "count": 160
-    },
-    "cheek-down": {
-      "byteOffset": 2511368,
-      "count": 344
-    },
-    "cheek-vol-incr": {
-      "byteOffset": 2514120,
-      "count": 420
-    },
-    "cheek-vol-decr": {
-      "byteOffset": 2517480,
-      "count": 304
-    },
-    "cheek-inner-decr": {
-      "byteOffset": 2519912,
-      "count": 82
-    },
-    "jaw-bones-incr": {
-      "byteOffset": 2520568,
-      "count": 571
-    },
-    "jaw-bones-decr": {
-      "byteOffset": 2525136,
-      "count": 178
-    },
-    "jaw-drop-incr": {
-      "byteOffset": 2526560,
-      "count": 42
-    },
-    "jaw-drop-decr": {
-      "byteOffset": 2526896,
-      "count": 50
-    },
-    "chin-height-incr": {
-      "byteOffset": 2527296,
-      "count": 555
-    },
-    "chin-height-decr": {
-      "byteOffset": 2531736,
-      "count": 265
-    },
-    "chin-width-incr": {
-      "byteOffset": 2533856,
-      "count": 198
-    },
-    "chin-width-decr": {
-      "byteOffset": 2535440,
-      "count": 142
-    },
-    "chin-prom-incr": {
-      "byteOffset": 2536576,
-      "count": 116
-    },
-    "chin-prom-decr": {
-      "byteOffset": 2537504,
-      "count": 188
-    },
-    "eye-scale-incr": {
-      "byteOffset": 2539008,
-      "count": 1180
-    },
-    "eye-scale-decr": {
-      "byteOffset": 2548448,
-      "count": 1174
-    },
-    "eye-height-incr": {
-      "byteOffset": 2557840,
-      "count": 664
-    },
-    "eye-height-decr": {
-      "byteOffset": 2563152,
-      "count": 944
-    },
-    "eye-corner-up": {
-      "byteOffset": 2570704,
-      "count": 417
-    },
-    "eye-corner-down": {
-      "byteOffset": 2574040,
-      "count": 417
-    },
-    "eye-socket-in": {
-      "byteOffset": 2577376,
-      "count": 671
-    },
-    "eye-socket-out": {
-      "byteOffset": 2582744,
-      "count": 697
-    },
-    "eyefold-up": {
-      "byteOffset": 2588320,
-      "count": 48
-    },
-    "eyefold-down": {
-      "byteOffset": 2588704,
-      "count": 108
-    },
-    "eyefold-concave": {
-      "byteOffset": 2589568,
-      "count": 22
-    },
-    "eyefold-convex": {
-      "byteOffset": 2589744,
-      "count": 60
-    },
-    "eyebrow-fwd": {
-      "byteOffset": 2590224,
-      "count": 304
-    },
-    "eyebrow-down": {
-      "byteOffset": 2592656,
-      "count": 368
-    },
-    "eyebrow-up": {
-      "byteOffset": 2595600,
-      "count": 441
-    },
-    "eyebrow-angle-up": {
-      "byteOffset": 2599128,
-      "count": 270
-    },
-    "eyebrow-angle-down": {
-      "byteOffset": 2601288,
-      "count": 446
-    },
-    "nose-horiz-incr": {
-      "byteOffset": 2604856,
-      "count": 448
-    },
-    "nose-horiz-decr": {
-      "byteOffset": 2608440,
-      "count": 312
-    },
-    "nose-vert-incr": {
-      "byteOffset": 2610936,
-      "count": 395
-    },
-    "nose-vert-decr": {
-      "byteOffset": 2614096,
-      "count": 335
-    },
-    "nose-up": {
-      "byteOffset": 2616776,
-      "count": 526
-    },
-    "nose-down": {
-      "byteOffset": 2620984,
-      "count": 406
-    },
-    "nose-bridge-incr": {
-      "byteOffset": 2624232,
-      "count": 45
-    },
-    "nose-bridge-decr": {
-      "byteOffset": 2624592,
-      "count": 27
-    },
-    "nose-width1-incr": {
-      "byteOffset": 2624808,
-      "count": 56
-    },
-    "nose-width1-decr": {
-      "byteOffset": 2625256,
-      "count": 52
-    },
-    "nose-wing-incr": {
-      "byteOffset": 2625672,
-      "count": 130
-    },
-    "nose-wing-decr": {
-      "byteOffset": 2626712,
-      "count": 134
-    },
-    "nose-nostril-incr": {
-      "byteOffset": 2627784,
-      "count": 252
-    },
-    "nose-nostril-decr": {
-      "byteOffset": 2629800,
-      "count": 198
-    },
-    "nose-point-up": {
-      "byteOffset": 2631384,
-      "count": 77
-    },
-    "nose-point-down": {
-      "byteOffset": 2632000,
-      "count": 100
-    },
-    "mouth-horiz-incr": {
-      "byteOffset": 2632800,
-      "count": 962
-    },
-    "mouth-horiz-decr": {
-      "byteOffset": 2640496,
-      "count": 838
-    },
-    "mouth-up": {
-      "byteOffset": 2647200,
-      "count": 972
-    },
-    "mouth-down": {
-      "byteOffset": 2654976,
-      "count": 1060
-    },
-    "mouth-fwd": {
-      "byteOffset": 2663456,
-      "count": 1104
-    },
-    "mouth-back": {
-      "byteOffset": 2672288,
-      "count": 1149
-    },
-    "upperlip-vol-incr": {
-      "byteOffset": 2681480,
-      "count": 141
-    },
-    "upperlip-vol-decr": {
-      "byteOffset": 2682608,
-      "count": 95
-    },
-    "lowerlip-vol-incr": {
-      "byteOffset": 2683368,
-      "count": 130
-    },
-    "lowerlip-vol-decr": {
-      "byteOffset": 2684408,
-      "count": 59
-    },
-    "mouth-angle-up": {
-      "byteOffset": 2684880,
-      "count": 414
-    },
-    "mouth-angle-down": {
-      "byteOffset": 2688192,
-      "count": 462
-    },
-    "mouth-cupid-incr": {
-      "byteOffset": 2691888,
-      "count": 83
-    },
-    "mouth-philtrum-incr": {
-      "byteOffset": 2692552,
-      "count": 15
-    },
-    "ear-scale-incr": {
-      "byteOffset": 2692672,
-      "count": 1016
-    },
-    "ear-scale-decr": {
-      "byteOffset": 2700800,
-      "count": 1010
-    },
-    "ear-up": {
-      "byteOffset": 2708880,
-      "count": 970
-    },
-    "ear-down": {
-      "byteOffset": 2716640,
-      "count": 970
-    },
-    "ear-rot-fwd": {
-      "byteOffset": 2724400,
-      "count": 882
-    },
-    "ear-rot-back": {
-      "byteOffset": 2731456,
-      "count": 842
-    },
-    "ear-lobe-incr": {
-      "byteOffset": 2738192,
-      "count": 52
-    },
-    "ear-lobe-decr": {
-      "byteOffset": 2738608,
-      "count": 78
-    },
-    "ear-flap-incr": {
-      "byteOffset": 2739232,
-      "count": 566
-    },
-    "ear-flap-decr": {
-      "byteOffset": 2743760,
-      "count": 526
-    }
+ "version": 1,
+ "sourceCommit": "33c2ef9af463d4e3c245026dfb5e27902584102c",
+ "license": "CC0-1.0",
+ "scaleMetersPerUnit": 1e-05,
+ "morphCount": 191,
+ "sourceFileCount": 241,
+ "morphs": {
+  "macro-male-minM-minW": {
+   "byteOffset": 0,
+   "count": 8600
+  },
+  "macro-male-minM-maxW": {
+   "byteOffset": 68800,
+   "count": 11115
+  },
+  "macro-male-maxM-minW": {
+   "byteOffset": 157720,
+   "count": 7027
+  },
+  "macro-male-maxM-maxW": {
+   "byteOffset": 213936,
+   "count": 8239
+  },
+  "macro-male-avg": {
+   "byteOffset": 279848,
+   "count": 0
+  },
+  "macro-female-minM-minW": {
+   "byteOffset": 279848,
+   "count": 18910
+  },
+  "macro-female-minM-maxW": {
+   "byteOffset": 431128,
+   "count": 9798
+  },
+  "macro-female-maxM-minW": {
+   "byteOffset": 509512,
+   "count": 7016
+  },
+  "macro-female-maxM-maxW": {
+   "byteOffset": 565640,
+   "count": 7747
+  },
+  "macro-female-avg": {
+   "byteOffset": 627616,
+   "count": 0
+  },
+  "neck-circ-incr": {
+   "byteOffset": 627616,
+   "count": 795
+  },
+  "neck-circ-decr": {
+   "byteOffset": 633976,
+   "count": 479
+  },
+  "neck-height-incr": {
+   "byteOffset": 637808,
+   "count": 5538
+  },
+  "neck-height-decr": {
+   "byteOffset": 682112,
+   "count": 5490
+  },
+  "chest-width-incr": {
+   "byteOffset": 726032,
+   "count": 7168
+  },
+  "chest-width-decr": {
+   "byteOffset": 783376,
+   "count": 7774
+  },
+  "chest-depth-incr": {
+   "byteOffset": 845568,
+   "count": 2651
+  },
+  "chest-depth-decr": {
+   "byteOffset": 866776,
+   "count": 2831
+  },
+  "torso-vert-incr": {
+   "byteOffset": 889424,
+   "count": 12865
+  },
+  "torso-vert-decr": {
+   "byteOffset": 992344,
+   "count": 13175
+  },
+  "torso-vshape-incr": {
+   "byteOffset": 1097744,
+   "count": 6304
+  },
+  "torso-vshape-decr": {
+   "byteOffset": 1148176,
+   "count": 6342
+  },
+  "pec-muscle-incr": {
+   "byteOffset": 1198912,
+   "count": 839
+  },
+  "pec-muscle-decr": {
+   "byteOffset": 1205624,
+   "count": 456
+  },
+  "dorsi-muscle-incr": {
+   "byteOffset": 1209272,
+   "count": 829
+  },
+  "dorsi-muscle-decr": {
+   "byteOffset": 1215904,
+   "count": 829
+  },
+  "waist-circ-incr": {
+   "byteOffset": 1222536,
+   "count": 1423
+  },
+  "waist-circ-decr": {
+   "byteOffset": 1233920,
+   "count": 1423
+  },
+  "hips-circ-incr": {
+   "byteOffset": 1245304,
+   "count": 1418
+  },
+  "hips-circ-decr": {
+   "byteOffset": 1256648,
+   "count": 1387
+  },
+  "bust-circ-incr": {
+   "byteOffset": 1267744,
+   "count": 1850
+  },
+  "bust-circ-decr": {
+   "byteOffset": 1282544,
+   "count": 1876
+  },
+  "stomach-tone-incr": {
+   "byteOffset": 1297552,
+   "count": 173
+  },
+  "stomach-tone-decr": {
+   "byteOffset": 1298936,
+   "count": 437
+  },
+  "stomach-protrude-incr": {
+   "byteOffset": 1302432,
+   "count": 593
+  },
+  "pelvis-tone-incr": {
+   "byteOffset": 1307176,
+   "count": 856
+  },
+  "pelvis-tone-decr": {
+   "byteOffset": 1314024,
+   "count": 308
+  },
+  "hip-horiz-incr": {
+   "byteOffset": 1316488,
+   "count": 2112
+  },
+  "hip-horiz-decr": {
+   "byteOffset": 1333384,
+   "count": 2112
+  },
+  "hip-depth-incr": {
+   "byteOffset": 1350280,
+   "count": 2534
+  },
+  "hip-depth-decr": {
+   "byteOffset": 1370552,
+   "count": 2529
+  },
+  "buttocks-vol-incr": {
+   "byteOffset": 1390784,
+   "count": 1019
+  },
+  "buttocks-vol-decr": {
+   "byteOffset": 1398936,
+   "count": 367
+  },
+  "breast-cup-incr": {
+   "byteOffset": 1401872,
+   "count": 700
+  },
+  "breast-cup-decr": {
+   "byteOffset": 1407472,
+   "count": 534
+  },
+  "breast-firm-incr": {
+   "byteOffset": 1411744,
+   "count": 280
+  },
+  "breast-firm-decr": {
+   "byteOffset": 1413984,
+   "count": 334
+  },
+  "breast-up": {
+   "byteOffset": 1416656,
+   "count": 870
+  },
+  "breast-down": {
+   "byteOffset": 1423616,
+   "count": 870
+  },
+  "breast-dist-incr": {
+   "byteOffset": 1430576,
+   "count": 482
+  },
+  "breast-dist-decr": {
+   "byteOffset": 1434432,
+   "count": 373
+  },
+  "breast-point-incr": {
+   "byteOffset": 1437416,
+   "count": 252
+  },
+  "breast-point-decr": {
+   "byteOffset": 1439432,
+   "count": 393
+  },
+  "deltoid-muscle-incr": {
+   "byteOffset": 1442576,
+   "count": 474
+  },
+  "deltoid-muscle-decr": {
+   "byteOffset": 1446368,
+   "count": 124
+  },
+  "upperarm-muscle-incr": {
+   "byteOffset": 1447360,
+   "count": 638
+  },
+  "upperarm-muscle-decr": {
+   "byteOffset": 1452464,
+   "count": 642
+  },
+  "upperarm-fat-incr": {
+   "byteOffset": 1457600,
+   "count": 1228
+  },
+  "upperarm-fat-decr": {
+   "byteOffset": 1467424,
+   "count": 1192
+  },
+  "lowerarm-muscle-incr": {
+   "byteOffset": 1476960,
+   "count": 474
+  },
+  "lowerarm-muscle-decr": {
+   "byteOffset": 1480752,
+   "count": 452
+  },
+  "lowerarm-fat-incr": {
+   "byteOffset": 1484368,
+   "count": 1170
+  },
+  "upperarm-len-incr": {
+   "byteOffset": 1493728,
+   "count": 4944
+  },
+  "upperarm-len-decr": {
+   "byteOffset": 1533280,
+   "count": 4938
+  },
+  "lowerarm-len-incr": {
+   "byteOffset": 1572784,
+   "count": 4086
+  },
+  "lowerarm-len-decr": {
+   "byteOffset": 1605472,
+   "count": 4220
+  },
+  "wrist-circ-incr": {
+   "byteOffset": 1639232,
+   "count": 518
+  },
+  "wrist-circ-decr": {
+   "byteOffset": 1643376,
+   "count": 516
+  },
+  "hand-scale-incr": {
+   "byteOffset": 1647504,
+   "count": 3794
+  },
+  "hand-scale-decr": {
+   "byteOffset": 1677856,
+   "count": 3794
+  },
+  "finger-len-incr": {
+   "byteOffset": 1708208,
+   "count": 2756
+  },
+  "finger-len-decr": {
+   "byteOffset": 1730256,
+   "count": 2784
+  },
+  "finger-diam-incr": {
+   "byteOffset": 1752528,
+   "count": 2948
+  },
+  "finger-diam-decr": {
+   "byteOffset": 1776112,
+   "count": 2922
+  },
+  "thigh-muscle-incr": {
+   "byteOffset": 1799488,
+   "count": 948
+  },
+  "thigh-muscle-decr": {
+   "byteOffset": 1807072,
+   "count": 862
+  },
+  "thigh-fat-incr": {
+   "byteOffset": 1813968,
+   "count": 1971
+  },
+  "thigh-circ-incr": {
+   "byteOffset": 1829736,
+   "count": 1028
+  },
+  "thigh-circ-decr": {
+   "byteOffset": 1837960,
+   "count": 824
+  },
+  "thigh-len-incr": {
+   "byteOffset": 1844552,
+   "count": 5329
+  },
+  "thigh-len-decr": {
+   "byteOffset": 1887184,
+   "count": 5478
+  },
+  "calf-muscle-incr": {
+   "byteOffset": 1931008,
+   "count": 580
+  },
+  "calf-muscle-decr": {
+   "byteOffset": 1935648,
+   "count": 540
+  },
+  "calf-circ-incr": {
+   "byteOffset": 1939968,
+   "count": 766
+  },
+  "calf-circ-decr": {
+   "byteOffset": 1946096,
+   "count": 766
+  },
+  "calf-len-incr": {
+   "byteOffset": 1952224,
+   "count": 3915
+  },
+  "calf-len-decr": {
+   "byteOffset": 1983544,
+   "count": 4010
+  },
+  "ankle-circ-incr": {
+   "byteOffset": 2015624,
+   "count": 864
+  },
+  "ankle-circ-decr": {
+   "byteOffset": 2022536,
+   "count": 864
+  },
+  "foot-scale-incr": {
+   "byteOffset": 2029448,
+   "count": 3350
+  },
+  "foot-scale-decr": {
+   "byteOffset": 2056248,
+   "count": 3224
+  },
+  "foot-depth-incr": {
+   "byteOffset": 2082040,
+   "count": 3192
+  },
+  "foot-depth-decr": {
+   "byteOffset": 2107576,
+   "count": 3194
+  },
+  "foot-horiz-incr": {
+   "byteOffset": 2133128,
+   "count": 3194
+  },
+  "foot-horiz-decr": {
+   "byteOffset": 2158680,
+   "count": 3192
+  },
+  "head-oval": {
+   "byteOffset": 2184216,
+   "count": 2143
+  },
+  "head-square": {
+   "byteOffset": 2201360,
+   "count": 648
+  },
+  "head-round": {
+   "byteOffset": 2206544,
+   "count": 1974
+  },
+  "head-diamond": {
+   "byteOffset": 2222336,
+   "count": 645
+  },
+  "head-invtri": {
+   "byteOffset": 2227496,
+   "count": 2005
+  },
+  "head-horiz-incr": {
+   "byteOffset": 2243536,
+   "count": 5240
+  },
+  "head-horiz-decr": {
+   "byteOffset": 2285456,
+   "count": 5202
+  },
+  "head-vert-incr": {
+   "byteOffset": 2327072,
+   "count": 5253
+  },
+  "head-vert-decr": {
+   "byteOffset": 2369096,
+   "count": 5285
+  },
+  "head-depth-incr": {
+   "byteOffset": 2411376,
+   "count": 4667
+  },
+  "head-depth-decr": {
+   "byteOffset": 2448712,
+   "count": 4669
+  },
+  "head-fat-incr": {
+   "byteOffset": 2486064,
+   "count": 730
+  },
+  "head-fat-decr": {
+   "byteOffset": 2491904,
+   "count": 743
+  },
+  "forehead-vert-incr": {
+   "byteOffset": 2497848,
+   "count": 316
+  },
+  "forehead-vert-decr": {
+   "byteOffset": 2500376,
+   "count": 320
+  },
+  "forehead-fwd": {
+   "byteOffset": 2502936,
+   "count": 362
+  },
+  "forehead-back": {
+   "byteOffset": 2505832,
+   "count": 246
+  },
+  "cheek-bones-incr": {
+   "byteOffset": 2507800,
+   "count": 118
+  },
+  "cheek-bones-decr": {
+   "byteOffset": 2508744,
+   "count": 168
+  },
+  "cheek-up": {
+   "byteOffset": 2510088,
+   "count": 160
+  },
+  "cheek-down": {
+   "byteOffset": 2511368,
+   "count": 344
+  },
+  "cheek-vol-incr": {
+   "byteOffset": 2514120,
+   "count": 420
+  },
+  "cheek-vol-decr": {
+   "byteOffset": 2517480,
+   "count": 304
+  },
+  "cheek-inner-decr": {
+   "byteOffset": 2519912,
+   "count": 82
+  },
+  "jaw-bones-incr": {
+   "byteOffset": 2520568,
+   "count": 571
+  },
+  "jaw-bones-decr": {
+   "byteOffset": 2525136,
+   "count": 178
+  },
+  "jaw-drop-incr": {
+   "byteOffset": 2526560,
+   "count": 42
+  },
+  "jaw-drop-decr": {
+   "byteOffset": 2526896,
+   "count": 50
+  },
+  "chin-height-incr": {
+   "byteOffset": 2527296,
+   "count": 555
+  },
+  "chin-height-decr": {
+   "byteOffset": 2531736,
+   "count": 265
+  },
+  "chin-width-incr": {
+   "byteOffset": 2533856,
+   "count": 198
+  },
+  "chin-width-decr": {
+   "byteOffset": 2535440,
+   "count": 142
+  },
+  "chin-prom-incr": {
+   "byteOffset": 2536576,
+   "count": 116
+  },
+  "chin-prom-decr": {
+   "byteOffset": 2537504,
+   "count": 188
+  },
+  "eye-scale-incr": {
+   "byteOffset": 2539008,
+   "count": 1180
+  },
+  "eye-scale-decr": {
+   "byteOffset": 2548448,
+   "count": 1174
+  },
+  "eye-height-incr": {
+   "byteOffset": 2557840,
+   "count": 664
+  },
+  "eye-height-decr": {
+   "byteOffset": 2563152,
+   "count": 944
+  },
+  "eye-corner-up": {
+   "byteOffset": 2570704,
+   "count": 417
+  },
+  "eye-corner-down": {
+   "byteOffset": 2574040,
+   "count": 417
+  },
+  "eye-socket-in": {
+   "byteOffset": 2577376,
+   "count": 671
+  },
+  "eye-socket-out": {
+   "byteOffset": 2582744,
+   "count": 697
+  },
+  "eyefold-up": {
+   "byteOffset": 2588320,
+   "count": 48
+  },
+  "eyefold-down": {
+   "byteOffset": 2588704,
+   "count": 108
+  },
+  "eyefold-concave": {
+   "byteOffset": 2589568,
+   "count": 22
+  },
+  "eyefold-convex": {
+   "byteOffset": 2589744,
+   "count": 60
+  },
+  "eyebrow-fwd": {
+   "byteOffset": 2590224,
+   "count": 304
+  },
+  "eyebrow-down": {
+   "byteOffset": 2592656,
+   "count": 368
+  },
+  "eyebrow-up": {
+   "byteOffset": 2595600,
+   "count": 441
+  },
+  "eyebrow-angle-up": {
+   "byteOffset": 2599128,
+   "count": 270
+  },
+  "eyebrow-angle-down": {
+   "byteOffset": 2601288,
+   "count": 446
+  },
+  "nose-horiz-incr": {
+   "byteOffset": 2604856,
+   "count": 448
+  },
+  "nose-horiz-decr": {
+   "byteOffset": 2608440,
+   "count": 312
+  },
+  "nose-vert-incr": {
+   "byteOffset": 2610936,
+   "count": 395
+  },
+  "nose-vert-decr": {
+   "byteOffset": 2614096,
+   "count": 335
+  },
+  "nose-up": {
+   "byteOffset": 2616776,
+   "count": 526
+  },
+  "nose-down": {
+   "byteOffset": 2620984,
+   "count": 406
+  },
+  "nose-bridge-incr": {
+   "byteOffset": 2624232,
+   "count": 45
+  },
+  "nose-bridge-decr": {
+   "byteOffset": 2624592,
+   "count": 27
+  },
+  "nose-width1-incr": {
+   "byteOffset": 2624808,
+   "count": 56
+  },
+  "nose-width1-decr": {
+   "byteOffset": 2625256,
+   "count": 52
+  },
+  "nose-wing-incr": {
+   "byteOffset": 2625672,
+   "count": 130
+  },
+  "nose-wing-decr": {
+   "byteOffset": 2626712,
+   "count": 134
+  },
+  "nose-nostril-incr": {
+   "byteOffset": 2627784,
+   "count": 252
+  },
+  "nose-nostril-decr": {
+   "byteOffset": 2629800,
+   "count": 198
+  },
+  "nose-point-up": {
+   "byteOffset": 2631384,
+   "count": 77
+  },
+  "nose-point-down": {
+   "byteOffset": 2632000,
+   "count": 100
+  },
+  "mouth-horiz-incr": {
+   "byteOffset": 2632800,
+   "count": 962
+  },
+  "mouth-horiz-decr": {
+   "byteOffset": 2640496,
+   "count": 838
+  },
+  "mouth-up": {
+   "byteOffset": 2647200,
+   "count": 972
+  },
+  "mouth-down": {
+   "byteOffset": 2654976,
+   "count": 1060
+  },
+  "mouth-fwd": {
+   "byteOffset": 2663456,
+   "count": 1104
+  },
+  "mouth-back": {
+   "byteOffset": 2672288,
+   "count": 1149
+  },
+  "upperlip-vol-incr": {
+   "byteOffset": 2681480,
+   "count": 141
+  },
+  "upperlip-vol-decr": {
+   "byteOffset": 2682608,
+   "count": 95
+  },
+  "lowerlip-vol-incr": {
+   "byteOffset": 2683368,
+   "count": 130
+  },
+  "lowerlip-vol-decr": {
+   "byteOffset": 2684408,
+   "count": 59
+  },
+  "mouth-angle-up": {
+   "byteOffset": 2684880,
+   "count": 414
+  },
+  "mouth-angle-down": {
+   "byteOffset": 2688192,
+   "count": 462
+  },
+  "mouth-cupid-incr": {
+   "byteOffset": 2691888,
+   "count": 83
+  },
+  "mouth-philtrum-incr": {
+   "byteOffset": 2692552,
+   "count": 15
+  },
+  "ear-scale-incr": {
+   "byteOffset": 2692672,
+   "count": 1016
+  },
+  "ear-scale-decr": {
+   "byteOffset": 2700800,
+   "count": 1010
+  },
+  "ear-up": {
+   "byteOffset": 2708880,
+   "count": 970
+  },
+  "ear-down": {
+   "byteOffset": 2716640,
+   "count": 970
+  },
+  "ear-rot-fwd": {
+   "byteOffset": 2724400,
+   "count": 882
+  },
+  "ear-rot-back": {
+   "byteOffset": 2731456,
+   "count": 842
+  },
+  "ear-lobe-incr": {
+   "byteOffset": 2738192,
+   "count": 52
+  },
+  "ear-lobe-decr": {
+   "byteOffset": 2738608,
+   "count": 78
+  },
+  "ear-flap-incr": {
+   "byteOffset": 2739232,
+   "count": 566
+  },
+  "ear-flap-decr": {
+   "byteOffset": 2743760,
+   "count": 526
+  },
+  "jg-jaw-angle-sharp": {
+   "byteOffset": 2747968,
+   "count": 874
+  },
+  "jg-brow-ridge": {
+   "byteOffset": 2754960,
+   "count": 871
+  },
+  "jg-jawline-define": {
+   "byteOffset": 2761928,
+   "count": 1643
+  },
+  "jg-abs-define": {
+   "byteOffset": 2775072,
+   "count": 177
+  },
+  "jg-pec-define": {
+   "byteOffset": 2776488,
+   "count": 86
   }
+ },
+ "customMorphs": {
+  "origin": "J-Genesis original — procedurally authored on the CC0 base mesh (not MPFB2 data); license to be decided by the project owner",
+  "generator": "scripts/build-jg-custom-morphs.py",
+  "names": [
+   "jg-jaw-angle-sharp",
+   "jg-brow-ridge",
+   "jg-jawline-define",
+   "jg-abs-define",
+   "jg-pec-define"
+  ]
+ }
 }
