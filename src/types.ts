@@ -343,6 +343,8 @@ export interface StudioProjectDocument {
   rendering: RenderingDomain;
   motion: MotionDomain;
   camera: CameraDomain;
+  /** Optional Adult Anatomy extension domain (ADULT_ANATOMY.md §8). */
+  adultAnatomy?: AdultAnatomyDomain;
 }
 
 /**
@@ -411,6 +413,8 @@ export interface TemplateManifest {
   templateId: string;
   templateVersion: string;
   displayName?: string;
+  /** Adult-only guard source for the Adult Anatomy Module (spec §1.1). */
+  ageCategory?: string;
   genderPreset?: 'male' | 'female' | 'neutral' | 'custom';
   assetPath: string;
   source: {

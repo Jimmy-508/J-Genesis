@@ -25,6 +25,13 @@ import {
 import { refreshCreaseAttribute } from './creaseLines';
 import { buildToonLashGeometry } from './toonLashes';
 import {
+  buildAdultAnatomyGeometry,
+  estimatePelvisAnchorLocal,
+  isAnatomyVisible,
+  type AnatomyFormMode,
+} from './adultAnatomy';
+import type { AdultAnatomyDomain } from './types';
+import {
   buildSculptedHairstyleGeometry,
   estimateSkullFitInHeadLocal,
 } from './hairLibrary';
@@ -155,6 +162,14 @@ export class HumanPrototypeController {
     creaseThreshold: 0.16,
   };
   private toonLashMesh: THREE.SkinnedMesh | null = null;
+  // Adult Anatomy Module (ADULT_ANATOMY.md): detachable pelvis-bone component
+  private anatomyGroup: THREE.Group | null = null;
+  private anatomyMesh: THREE.Mesh | null = null;
+  private anatomyOutline: THREE.Mesh | null = null;
+  private anatomyCacheKey = '';
+  private anatomyReviewOn = false;
+  private anatomyToonMat: THREE.MeshToonMaterial | null = null;
+  private anatomyClayMat: THREE.MeshStandardMaterial | null = null;
   private lastJointMorphKey = '';
   private readonly morphedBoneRestPos = new Map<string, THREE.Vector3>();
   private readonly ikChains = new Map<IkChainId, IkChainBones>();
@@ -278,6 +293,7 @@ export class HumanPrototypeController {
     this.setupOutlines();
     this.setupToonLashes();
     this.setupModularHair();
+    this.setupAdultAnatomy();
     this.setupGarmentDisplayModes();
     this.setupIkChains();
     this.indexFootSoleVertices();
@@ -873,6 +889,118 @@ export class HumanPrototypeController {
     if (lashMesh) lashMesh.visible = !toon;
   }
 
+  /**
+   * Adult Anatomy Module setup: a detachable group parented to the pelvis
+   * bone (follows every pose), anchored to the front-inferior pelvic surface
+   * estimated from the Body rest geometry. Nothing is built or shown until
+   * the module is enabled AND the review view is explicitly on.
+   */
+  private setupAdultAnatomy(): void {
+    const pelvisBone = this.bonesByName.get('pelvis');
+    const bodyMesh = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
+    if (!pelvisBone || !bodyMesh) return;
+    this.root.updateMatrixWorld(true);
+    const boneWorld = new THREE.Vector3();
+    pelvisBone.getWorldPosition(boneWorld);
+    const inv = pelvisBone.matrixWorld.clone().invert();
+    const anchor = estimatePelvisAnchorLocal(
+      bodyMesh.geometry.getAttribute('position').array as Float32Array,
+      boneWorld,
+      inv
+    );
+    const group = new THREE.Group();
+    group.name = 'JG_AdultAnatomyGroup';
+    group.position.copy(anchor);
+    // Neutralise the bone's bind rotation so the component's +Z is the
+    // character's forward at rest; it still rotates with the bone in poses.
+    const boneQuat = new THREE.Quaternion();
+    pelvisBone.getWorldQuaternion(boneQuat);
+    group.quaternion.copy(boneQuat.invert());
+    group.visible = false;
+    pelvisBone.add(group);
+    this.anatomyGroup = group;
+    this.anatomyToonMat = new THREE.MeshToonMaterial({ gradientMap: this.gradientMap });
+    this.anatomyClayMat = new THREE.MeshStandardMaterial({ color: 0xb9bdc4, roughness: 0.92 });
+  }
+
+  /** Session-only review switch (never persisted; guards live in main.ts). */
+  setAnatomyReviewOn(on: boolean): void {
+    this.anatomyReviewOn = on;
+  }
+
+  getAnatomyReviewOn(): boolean {
+    return this.anatomyReviewOn;
+  }
+
+  /**
+   * Syncs the component with the project domain. Rebuilds geometry only when
+   * variant/params/form-mode change; recolours from the appearance when the
+   * module inherits body skin. Form mode: a worn bottom garment compresses
+   * the component to its tailoring proxy (spec §6.1).
+   */
+  setAdultAnatomy(
+    domain: AdultAnatomyDomain | undefined,
+    appearance: AppearanceSettings | undefined,
+    sculpt: Record<string, number> | undefined
+  ): void {
+    if (!this.anatomyGroup) return;
+    const visible =
+      isAnatomyVisible({ domain, templateId: this.manifest.templateId, reviewViewOn: this.anatomyReviewOn }) &&
+      this.manifest.ageCategory === 'adult';
+    if (!visible || !domain) {
+      this.anatomyGroup.visible = false;
+      return;
+    }
+    const mode: AnatomyFormMode = this.currentGarmentMode !== 'none' ? 'proxy' : 'full';
+    const key = `${domain.variant}|${mode}|${JSON.stringify(domain.params)}`;
+    if (key !== this.anatomyCacheKey) {
+      const geo = buildAdultAnatomyGeometry(domain.variant, domain.params, mode);
+      if (!geo) {
+        this.anatomyGroup.visible = false;
+        return;
+      }
+      if (!this.anatomyMesh) {
+        this.anatomyMesh = new THREE.Mesh(geo, this.currentStyle === 'toon3' ? this.anatomyToonMat! : this.anatomyClayMat!);
+        this.anatomyMesh.name = 'AdultAnatomyMesh';
+        this.anatomyMesh.castShadow = true;
+        this.anatomyGroup.add(this.anatomyMesh);
+        this.anatomyOutline = new THREE.Mesh(geo, this.hairOutlineMat);
+        this.anatomyOutline.name = 'AdultAnatomy_Outline';
+        this.anatomyGroup.add(this.anatomyOutline);
+        this.outlineMeshes.push(this.anatomyOutline);
+      } else {
+        this.anatomyMesh.geometry.dispose();
+        this.anatomyMesh.geometry = geo;
+        if (this.anatomyOutline) this.anatomyOutline.geometry = geo;
+      }
+      this.anatomyCacheKey = key;
+    }
+    // Anchor scale follows the pelvic sculpt params (never floats: the group
+    // is bone-local; only its size tracks pelvisWidth/Depth + height).
+    const pw = sculpt?.pelvisWidth ?? 50;
+    const pd = sculpt?.pelvisDepth ?? 50;
+    const hs = sculpt?.hipSize ?? 50;
+    const pelvic = 1 + ((pw + pd + hs) / 3 - 50) * 0.005;
+    const heightScale = this.currentHeightMeters / Math.max(0.5, this.manifest.heightMeters);
+    this.anatomyGroup.scale.setScalar(Math.max(0.6, Math.min(1.5, pelvic * heightScale)));
+    // Skin inheritance (spec §4.1): body skin HSV + module tone offsets.
+    if (this.anatomyToonMat && appearance) {
+      const col = new THREE.Color(domain.material.inheritBodySkin ? appearance.skinHex : '#dfb9a0');
+      const hsl = { h: 0, s: 0, l: 0 };
+      col.getHSL(hsl);
+      const hue = ((appearance.skinHueShift + domain.material.toneHueShift) / 360) % 1;
+      const sat = THREE.MathUtils.clamp((appearance.skinSaturation + domain.material.toneSaturation) / 100, -0.6, 0.6);
+      const lig = THREE.MathUtils.clamp((appearance.skinLightness + domain.material.toneLightness) / 100, -0.5, 0.5);
+      col.setHSL((hsl.h + hue + 1) % 1, THREE.MathUtils.clamp(hsl.s + sat * 0.4, 0, 1), THREE.MathUtils.clamp(hsl.l + lig * 0.4, 0, 1));
+      this.anatomyToonMat.color.copy(col);
+    }
+    if (this.anatomyMesh) {
+      this.anatomyMesh.material = this.currentStyle === 'toon3' ? this.anatomyToonMat! : this.anatomyClayMat!;
+    }
+    this.anatomyGroup.visible = true;
+    this.updateOutlineVisibility();
+  }
+
   applyProject(project: LegacyProjectV1 | StudioProjectDocument): MeasurementsMm {
     // 0. Phase 3.4-3.6 Hybrid Real MPFB2 Morph + Proportional Engine (0ms cached when unchanged!)
     const sculptMap = project.schemaVersion === 2 ? project.shape.sculpt : undefined;
@@ -911,6 +1039,7 @@ export class HumanPrototypeController {
     if (project.schemaVersion === 2) {
       const irisSizeVal = typeof sculptMap?.irisSize === 'number' ? sculptMap.irisSize : 50;
       this.applyAppearance(project.material.appearance, irisSizeVal);
+      this.setAdultAnatomy(project.adultAnatomy, project.material.appearance, sculptMap);
       if (project.rendering.celSteps) this.setCelSteps(project.rendering.celSteps);
       this.setLightingPresetHints(
         project.rendering.lightingPreset ?? 'studio',
@@ -1157,6 +1286,9 @@ export class HumanPrototypeController {
       if (hairPair) {
         this.hairMeshObj.material = style === 'toon3' ? hairPair.toon3 : hairPair.clay;
       }
+    }
+    if (this.anatomyMesh) {
+      this.anatomyMesh.material = style === 'toon3' ? this.anatomyToonMat! : this.anatomyClayMat!;
     }
     this.applyWireframeFlag();
     this.updateOutlineVisibility();

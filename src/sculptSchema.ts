@@ -1,3 +1,4 @@
+import { sanitizeAdultAnatomyDomain } from './adultAnatomy';
 import type {
   AdultAnatomyDomain,
   AnatomicalPartId,
@@ -801,6 +802,8 @@ export function parseAndValidateJModel(rawText: string): JModelValidationResult 
   const defApp = createDefaultAppearance();
   const safeHex = (v: unknown, fb: string) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : fb);
   const now = new Date().toISOString();
+  // Adult Anatomy: strict whitelist sanitize + adult-only guard (spec §8).
+  const cleanAdultAnatomy = sanitizeAdultAnatomyDomain(obj.adultAnatomy, obj.templateId);
 
   return {
     ok: true,
@@ -873,20 +876,7 @@ export function parseAndValidateJModel(rawText: string): JModelValidationResult 
             ? appRaw.garmentMode
             : 'athleticTee',
       },
-      ...(obj.adultAnatomy && typeof obj.adultAnatomy === 'object' && !Array.isArray(obj.adultAnatomy)
-        ? {
-            adultAnatomy: {
-              ...createDefaultAdultAnatomy(),
-              ...(obj.adultAnatomy as Partial<AdultAnatomyDomain>),
-              version: 1 as const,
-              adultPrototypeOnly: true as const,
-              defaultGarmentCovered:
-                typeof (obj.adultAnatomy as Record<string, unknown>).defaultGarmentCovered === 'boolean'
-                  ? Boolean((obj.adultAnatomy as Record<string, unknown>).defaultGarmentCovered)
-                  : true,
-            },
-          }
-        : {}),
+      ...(cleanAdultAnatomy ? { adultAnatomy: cleanAdultAnatomy } : {}),
       assetDependencies: {
         baseAssetPath:
           typeof (obj.assetDependencies as Record<string, unknown> | undefined)?.baseAssetPath === 'string'

@@ -2,8 +2,10 @@ import { ALLOWED_BONE_NAMES, getDefaultIkChains, STANDARD_RIG_ID, STANDARD_RIG_V
 import {
   clampSculptValue,
   createDefaultAppearance,
+  createDefaultAdultAnatomy,
   SCULPT_PARAM_BY_KEY,
 } from './sculptSchema';
+import { sanitizeAdultAnatomyDomain } from './adultAnatomy';
 import type {
   AppearanceSettings,
   BackgroundMode,
@@ -238,6 +240,7 @@ export function createStudioProject(
       position: [0, 0.93, 3.45],
       target: [0, 0.88, 0.04],
     },
+    adultAnatomy: createDefaultAdultAnatomy(),
   };
 }
 
@@ -672,6 +675,13 @@ export function parseAndValidateStudioProjectJson(
     }
     base.pose.ikChains = defaults;
   }
+
+  // Adult Anatomy extension domain: strict whitelist + adult-only guard.
+  const cleanAdultAnatomy = sanitizeAdultAnatomyDomain(
+    (parsed as Record<string, unknown>).adultAnatomy,
+    base.templateId
+  );
+  if (cleanAdultAnatomy) base.adultAnatomy = cleanAdultAnatomy;
 
   base.rendering.style = styleRaw as RenderStyle;
   if (typeof parsed.rendering.wireframe === 'boolean') {
