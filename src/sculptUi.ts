@@ -836,7 +836,7 @@ export class SculptEditorController {
         <div class="sculpt-extra-stack">
           ${PHASE3_FEATURES.enableAppearance ? `
           <section class="sculpt-card">
-            <h4 class="sculpt-card-title">原創 3D 髮型（6 組跨性別通用）</h4>
+            <h4 class="sculpt-card-title">原創 3D 髮型（7 組跨性別通用）</h4>
             <div class="chip-group" id="hair-style-group">
               ${HAIR_STYLE_CATALOG.map((h) => `<button type="button" class="chip-btn${curHair === h.id ? ' active' : ''}" data-hair-style="${h.id}" title="${h.description}">${h.name}</button>`).join('')}
             </div>

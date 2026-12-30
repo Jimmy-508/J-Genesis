@@ -17,7 +17,7 @@ import {
   SCULPT_PARAM_DEFS,
   SKIN_TONE_PRESETS,
 } from '../src/sculptSchema';
-import { HAIR_STYLE_CATALOG } from '../src/hairLibrary';
+import { buildSculptedHairstyleGeometry, HAIR_STYLE_CATALOG, type SkullFitMetrics } from '../src/hairLibrary';
 import { BACKGROUND_MODES, LIGHTING_PRESETS } from '../src/celShader';
 import { TEMPLATE_REGISTRY } from '../src/templates';
 import { createStudioProject, parseAndValidateStudioProjectJson, serializeProjectJson } from '../src/projectSchema';
@@ -280,6 +280,21 @@ describe('Phase 3.4-3.9 MPFB2 Real Morph Pack, Face Presets, Hairstyles, Cel Lig
     expect(HAIR_STYLE_CATALOG.length).toBeGreaterThanOrEqual(6);
     expect(Object.keys(LIGHTING_PRESETS)).toEqual(['studio', 'portrait', 'combat', 'modeling']);
     expect(Object.keys(BACKGROUND_MODES)).toEqual(['darkGraphite', 'neutralGray', 'lightGray', 'transparentPreview']);
+  });
+
+  it('builds the REN signature hairstyle deterministically (fixed seed) and denser than short-crisp', () => {
+    const fit: SkullFitMetrics = { center: new THREE.Vector3(0, 0.055, -0.006), rx: 0.078, ry: 0.104, rz: 0.095 };
+    const a = buildSculptedHairstyleGeometry('ren-layered', fit);
+    const b = buildSculptedHairstyleGeometry('ren-layered', fit);
+    const pa = a.getAttribute('position');
+    const pb = b.getAttribute('position');
+    expect(pa.count).toBe(pb.count);
+    expect(Array.from(pa.array)).toEqual(Array.from(pb.array));
+    const crisp = buildSculptedHairstyleGeometry('short-crisp', fit);
+    expect(pa.count).toBeGreaterThan(crisp.getAttribute('position').count);
+    expect(HAIR_STYLE_CATALOG.some((h) => h.id === 'ren-layered')).toBe(true);
+    expect(createDefaultAppearance('male').hairStyleId).toBe('ren-layered');
+    expect(createDefaultAppearance('female').hairStyleId).toBe('medium-layered');
   });
 
   it('round-trips hair, brows, facial hair, body hair, celSteps, lightingPreset & AdultAnatomyDomain cleanly', () => {

@@ -302,7 +302,7 @@ export class HumanPrototypeController {
     headBone.add(this.hairContainer);
 
     const hairPair = this.materialPairs.get('Hair');
-    const initStyle: HairStyleId = this.manifest.genderPreset === 'female' ? 'medium-layered' : 'short-crisp';
+    const initStyle: HairStyleId = this.manifest.genderPreset === 'female' ? 'medium-layered' : 'ren-layered';
     const geo = buildSculptedHairstyleGeometry(initStyle, this.skullFit);
     this.hairGeoCache.set(initStyle, geo);
     this.activeHairStyleId = initStyle;

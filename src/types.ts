@@ -175,7 +175,8 @@ export type HairStyleId =
   | 'side-part'
   | 'textured-fluffy'
   | 'medium-layered'
-  | 'long-flowing';
+  | 'long-flowing'
+  | 'ren-layered';
 
 export type EyebrowStyleId = 'natural' | 'thick' | 'thin' | 'sword';
 export type FacialHairStyleId = 'none' | 'stubble' | 'mustache' | 'goatee' | 'fullBeard';

@@ -14,6 +14,7 @@ export const HAIR_STYLE_CATALOG: readonly HairStyleMeta[] = [
   { id: 'textured-fluffy', name: '蓬鬆碎髮', description: '立體動感層次碎束與修飾鬢角' },
   { id: 'medium-layered', name: '中長髮', description: '及肩柔順層次內扣與臉側修飾長束' },
   { id: 'long-flowing', name: '長髮', description: '過肩垂墜分層長髮與柔美空氣瀏海' },
+  { id: 'ren-layered', name: 'REN 層次短髮', description: 'JG-M001 REN 專屬：分束瀏海落至眉線、髮旋髮流、覆耳側束與漸短頸後' },
 ];
 
 export interface SkullFitMetrics {
@@ -34,6 +35,17 @@ function smoothstep(e0: number, e1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** Deterministic PRNG (mulberry32): fixed-seed strand jitter so sculpted hair is reproducible. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 /**
  * Generates a sleek beveled V-profile volumetric hair ribbon along a 3D Catmull-Rom curve
  * with smooth tapered ends and root-to-tip tonal shading vertex colors.
@@ -49,7 +61,9 @@ function appendHairRibbon(
   outNorm: number[],
   outCol: number[],
   outIdx: number[],
-  segments = 11
+  segments = 11,
+  tipSpan = 0.4,
+  tipPow = 0.78
 ): void {
   const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.5);
   const startVert = outPos.length / 3;
@@ -75,7 +89,7 @@ function appendHairRibbon(
     side.crossVectors(tan, outDir).normalize();
 
     const rootTaper = Math.pow(clamp(t / 0.14, 0.35, 1), 0.65);
-    const tipTaper = Math.pow(clamp((1 - t) / 0.40, 0, 1), 0.78);
+    const tipTaper = Math.pow(clamp((1 - t) / tipSpan, 0, 1), tipPow);
     const w = widthMax * rootTaper * tipTaper;
     const th = thickMax * rootTaper * Math.max(0.12, tipTaper);
 
@@ -209,13 +223,159 @@ function appendBaseHairShell(
 }
 
 /**
- * Generates an original sculpted 3D BufferGeometry for any of the 6 unisex hairstyles,
+ * JG-M001 REN （蓮） signature hairstyle — black mid-short layered cut.
+ * Built from ~190 narrow individually-parameterised ribbons (the 6 generic styles use ~90
+ * wider ones): separated fringe strands of uneven length falling to the brow line, side
+ * locks covering the upper half of the ears, a readable crown-whorl swirl, front-top hero
+ * spikes, and a jagged tapered nape. Every per-strand length / angle / loft jitter comes
+ * from a fixed-seed PRNG, so the geometry is fully reproducible across builds & devices.
+ */
+function buildRenLayeredGeometry(fit: SkullFitMetrics): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const norm: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const rng = mulberry32(0x4a474d31); // fixed seed ('JGM1') — do not change: REN's hair must be reproducible
+
+  const c = fit.center;
+  const rx = fit.rx;
+  const ry = fit.ry;
+  const rz = fit.rz;
+
+  const skullPt = (theta: number, phi: number, loft = 1.08, dropY = 0, pushZ = 0, pushX = 0): THREE.Vector3 => {
+    const sp = Math.sin(phi);
+    const cp = Math.cos(phi);
+    return new THREE.Vector3(
+      c.x + Math.sin(theta) * sp * rx * loft + pushX,
+      c.y + cp * ry * loft - dropY,
+      c.z + Math.cos(theta) * sp * rz * loft + pushZ
+    );
+  };
+
+  const SHELL_LOFT = 1.085;
+
+  // 1. Anatomical base shell — kept SHORT (nape rim 1.82 vs 1.92+ on generic styles) so it
+  //    only serves as the dark under-layer: the visible silhouette is formed by the strand
+  //    tips below, never by the shell's own rim.
+  appendBaseHairShell(fit, SHELL_LOFT, 1.82, 1.5, 0.94, 0.006, pos, norm, col, idx);
+
+  // 2. Back & side layered locks — 3 loft layers of fine strands with tangential drift
+  //    (strands flow, not parallel stripes) and wide seeded length scatter: longest at
+  //    centre-back with jagged nape points past the shell rim, shortened over the ears
+  //    (tips end mid-ear, upper ear covered), stepped shorter per outer layer.
+  const layerCounts = [48, 42, 34];
+  for (let layer = 0; layer < 3; layer++) {
+    const count = layerCounts[layer];
+    const layerLoft = SHELL_LOFT + 0.012 + layer * 0.02;
+    for (let i = 0; i < count; i++) {
+      const frac = i / (count - 1);
+      const theta = Math.PI * (0.3 + frac * 1.4) + (rng() - 0.5) * 0.035;
+      const centerBack = Math.max(0, -Math.cos(theta));
+      const earW = Math.abs(Math.sin(theta));
+      const endPhi =
+        1.86 + centerBack * 0.13 - earW * 0.2 + (rng() - 0.5) * 0.16 - layer * 0.05;
+      const drift = (rng() - 0.5) * 0.12 - Math.sin(theta) * 0.04;
+      const p0 = skullPt(theta, 0.16 + layer * 0.08, 1.03);
+      const p1 = skullPt(theta + drift * 0.3, 0.74, layerLoft + (rng() - 0.5) * 0.012);
+      const p2 = skullPt(theta + drift * 0.7, 1.26, layerLoft + 0.01);
+      const napeDrop = centerBack * (0.006 + rng() * 0.013) * (layer === 0 ? 1 : 0.3);
+      const p3 = skullPt(theta + drift, endPhi, 1.03 + layer * 0.012, napeDrop);
+      appendHairRibbon([p0, p1, p2, p3], 0.0125, 0.0052, c, 0.66 + layer * 0.06, 0.92 + layer * 0.05, pos, norm, col, idx, 10, 0.22, 0.85);
+    }
+  }
+
+  // 3. Separated fringe — 28 narrow strands whose FULL-WIDTH part (tipSpan 0.18) reaches
+  //    the brow line. Length is driven by ONE seeded draw per strand (lenR) applied to
+  //    both phi and drop, scattered across the whole fringe with only a mild centre
+  //    bias — irregular long/short points like the reference, never a centre icicle and
+  //    never a straight shelf. Sweep is a strong shared drift to the character's left,
+  //    stronger for right-side strands so they cross diagonally.
+  const bangCount = 28;
+  for (let i = 0; i < bangCount; i++) {
+    const u = (i / (bangCount - 1)) * 2 - 1; // -1 (right) .. +1 (left)
+    const absU = Math.abs(u);
+    const theta = u * 1.16 + (rng() - 0.5) * 0.03;
+    const sweep = 0.26 + (u < -0.3 ? 0.14 : u > 0.6 ? -0.12 : 0) + (rng() - 0.5) * 0.16;
+    const centerBoost = Math.pow(1 - absU, 1.2);
+    const lenR = rng();
+    const tipPhi = 1.34 + centerBoost * 0.05 + lenR * 0.085;
+    const tipDrop = 0.014 + centerBoost * 0.007 + lenR * 0.008;
+    const p0 = skullPt(theta * 0.55, 0.16, SHELL_LOFT - 0.012);
+    const p1 = skullPt(theta + sweep * 0.35, 0.56, SHELL_LOFT + 0.016);
+    const p2 = skullPt(theta + sweep * 0.75, 0.92, SHELL_LOFT + 0.006, 0.004, 0.005);
+    const p3 = skullPt(theta + sweep, tipPhi, 1.045, tipDrop, 0.004);
+    appendHairRibbon([p0, p1, p2, p3], 0.0095, 0.005, c, 0.68, 0.95, pos, norm, col, idx, 12, 0.18, 0.85);
+  }
+
+  // 4. Crown whorl swirl — strands radiate from the crown with a consistent tangential
+  //    sweep so the top view shows a real whorl flow instead of a flat cap.
+  for (let i = 0; i < 16; i++) {
+    const baseTheta = (i / 16) * Math.PI * 2 + 0.35;
+    const swirl = 0.55 + rng() * 0.2;
+    // Front-ending swirl strands stop higher (phi ~0.68) so they texture the crown
+    // without banding across the upper forehead; side/back strands run full length.
+    const endPhi = 0.94 - 0.26 * Math.max(0, Math.cos(baseTheta + swirl));
+    const p0 = skullPt(baseTheta, 0.1, 1.035);
+    const p1 = skullPt(baseTheta + swirl * 0.4, 0.38, SHELL_LOFT + 0.04);
+    const p2 = skullPt(baseTheta + swirl * 0.75, 0.66, SHELL_LOFT + 0.024);
+    const p3 = skullPt(baseTheta + swirl, endPhi, SHELL_LOFT - 0.008);
+    appendHairRibbon([p0, p1, p2, p3], 0.0115, 0.0052, c, 0.7, 0.97, pos, norm, col, idx, 9, 0.25, 0.85);
+  }
+
+  // 5. Tousled top strands — longer lifted strands over the front crown, tips flicking
+  //    slightly up-forward; they texture the top instead of forming a single spike lump.
+  for (let i = 0; i < 7; i++) {
+    const theta = -0.9 + i * 0.3 + (rng() - 0.5) * 0.07;
+    const lift = 0.01 + rng() * 0.008;
+    const p0 = skullPt(theta, 0.22, 1.04);
+    const p1 = skullPt(theta + 0.08, 0.48, SHELL_LOFT + 0.036);
+    const p2 = skullPt(theta + 0.18, 0.72, SHELL_LOFT + 0.042, -lift * 0.4, 0.005);
+    const p3 = skullPt(theta + 0.3, 0.96, SHELL_LOFT + 0.012, -lift, 0.009);
+    appendHairRibbon([p0, p1, p2, p3], 0.0105, 0.0052, c, 0.72, 0.99, pos, norm, col, idx, 9, 0.25, 0.85);
+  }
+
+  // 6. Sideburn & ear-frame locks — strands in front of the ear fall to mid-ear; strands
+  //    behind the ear frame its back edge. Together with the shortened over-ear locks of
+  //    section 2, the ear's upper half is covered and its lower half stays visible.
+  for (const s of [1, -1]) {
+    for (let i = 0; i < 5; i++) {
+      const theta = s * (1.06 + i * 0.075) + (rng() - 0.5) * 0.02;
+      const endPhi = 1.52 + rng() * 0.09;
+      const p0 = skullPt(theta, 0.42, 1.035);
+      const p1 = skullPt(theta + s * 0.03, 0.92, SHELL_LOFT + 0.012);
+      const p2 = skullPt(theta + s * 0.05, 1.3, SHELL_LOFT + 0.004, 0.004, 0.004);
+      const p3 = skullPt(theta + s * 0.06, endPhi, 1.04, 0.014 + rng() * 0.006, 0.005);
+      appendHairRibbon([p0, p1, p2, p3], 0.0115, 0.005, c, 0.67, 0.93, pos, norm, col, idx, 10, 0.2, 0.85);
+    }
+    for (let i = 0; i < 4; i++) {
+      const theta = s * (1.8 + i * 0.09) + (rng() - 0.5) * 0.02;
+      const endPhi = 1.68 + rng() * 0.08;
+      const p0 = skullPt(theta, 0.4, 1.035);
+      const p1 = skullPt(theta + s * 0.02, 0.94, SHELL_LOFT + 0.012);
+      const p2 = skullPt(theta + s * 0.04, 1.34, SHELL_LOFT + 0.004, 0.002);
+      const p3 = skullPt(theta + s * 0.05, endPhi, 1.038, 0.006 + rng() * 0.005);
+      appendHairRibbon([p0, p1, p2, p3], 0.0115, 0.005, c, 0.67, 0.93, pos, norm, col, idx, 10, 0.2, 0.85);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Generates an original sculpted 3D BufferGeometry for any of the 7 hairstyles,
  * precisely conformed to the active prototype's cranium (in head-bone local coordinates).
  */
 export function buildSculptedHairstyleGeometry(
   styleId: HairStyleId,
   fit: SkullFitMetrics
 ): THREE.BufferGeometry {
+  if (styleId === 'ren-layered') return buildRenLayeredGeometry(fit);
   const pos: number[] = [];
   const norm: number[] = [];
   const col: number[] = [];
