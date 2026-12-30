@@ -257,7 +257,7 @@ function buildRenLayeredGeometry(fit: SkullFitMetrics): THREE.BufferGeometry {
   // 1. Anatomical base shell — kept SHORT (nape rim 1.82 vs 1.92+ on generic styles) so it
   //    only serves as the dark under-layer: the visible silhouette is formed by the strand
   //    tips below, never by the shell's own rim.
-  appendBaseHairShell(fit, SHELL_LOFT, 1.82, 1.5, 0.94, 0.006, pos, norm, col, idx);
+  appendBaseHairShell(fit, SHELL_LOFT, 1.82, 1.5, 0.94, 0.0035, pos, norm, col, idx);
 
   // 2. Back & side layered locks — 3 loft layers of fine strands with tangential drift
   //    (strands flow, not parallel stripes) and wide seeded length scatter: longest at
@@ -284,53 +284,57 @@ function buildRenLayeredGeometry(fit: SkullFitMetrics): THREE.BufferGeometry {
     }
   }
 
-  // 3. Separated fringe — 28 narrow strands whose FULL-WIDTH part (tipSpan 0.18) reaches
-  //    the brow line. Length is driven by ONE seeded draw per strand (lenR) applied to
-  //    both phi and drop, scattered across the whole fringe with only a mild centre
-  //    bias — irregular long/short points like the reference, never a centre icicle and
-  //    never a straight shelf. Sweep is a strong shared drift to the character's left,
-  //    stronger for right-side strands so they cross diagonally.
+  // 3. Separated fringe — 28 narrow strands that hug the forehead ellipsoid all the
+  //    way to their tips. EVERY control point is generated on the skull surface
+  //    (skullPt only — no dropY / pushZ): a straight-down drop or forward push leaves
+  //    the curved forehead surface and leaves the tip floating in front of the eyes,
+  //    which was the v1 defect. Length comes from ONE seeded draw per strand (lenR)
+  //    skewed short (pow 1.6): most tips end on the lower forehead and a few long
+  //    points break the line just above the brow — never a straight shelf, and the
+  //    longest tip (phi 1.30) still stops above the brow line. Sweep is a moderate
+  //    shared drift to the character's left, stronger for right-side strands.
   const bangCount = 28;
   for (let i = 0; i < bangCount; i++) {
     const u = (i / (bangCount - 1)) * 2 - 1; // -1 (right) .. +1 (left)
-    const absU = Math.abs(u);
     const theta = u * 1.16 + (rng() - 0.5) * 0.03;
-    const sweep = 0.26 + (u < -0.3 ? 0.14 : u > 0.6 ? -0.12 : 0) + (rng() - 0.5) * 0.16;
-    const centerBoost = Math.pow(1 - absU, 1.2);
+    const sweep = 0.2 + (u < -0.3 ? 0.08 : u > 0.6 ? -0.08 : 0) + (rng() - 0.5) * 0.12;
     const lenR = rng();
-    const tipPhi = 1.34 + centerBoost * 0.05 + lenR * 0.085;
-    const tipDrop = 0.014 + centerBoost * 0.007 + lenR * 0.008;
+    const tipPhi = 1.13 + Math.pow(lenR, 1.6) * 0.17;
     const p0 = skullPt(theta * 0.55, 0.16, SHELL_LOFT - 0.012);
-    const p1 = skullPt(theta + sweep * 0.35, 0.56, SHELL_LOFT + 0.016);
-    const p2 = skullPt(theta + sweep * 0.75, 0.92, SHELL_LOFT + 0.006, 0.004, 0.005);
-    const p3 = skullPt(theta + sweep, tipPhi, 1.045, tipDrop, 0.004);
-    appendHairRibbon([p0, p1, p2, p3], 0.0095, 0.005, c, 0.68, 0.95, pos, norm, col, idx, 12, 0.18, 0.85);
+    const p1 = skullPt(theta + sweep * 0.35, 0.56, SHELL_LOFT + 0.014);
+    const p2 = skullPt(theta + sweep * 0.72, tipPhi * 0.74, 1.062);
+    const p3 = skullPt(theta + sweep, tipPhi, 1.034);
+    appendHairRibbon([p0, p1, p2, p3], 0.0085, 0.005, c, 0.68, 0.95, pos, norm, col, idx, 12, 0.24, 0.85);
   }
 
-  // 4. Crown whorl swirl — strands radiate from the crown with a consistent tangential
-  //    sweep so the top view shows a real whorl flow instead of a flat cap.
+  // 4. Crown whorl swirl — strands radiate from the crown with a GENTLE consistent
+  //    tangential sweep (0.26–0.36 rad): enough to read as a whorl flow, small enough
+  //    that neighbouring strands stay near-parallel instead of crossing into the
+  //    woven / braided highlight pattern the v1 top view showed.
   for (let i = 0; i < 16; i++) {
     const baseTheta = (i / 16) * Math.PI * 2 + 0.35;
-    const swirl = 0.55 + rng() * 0.2;
-    // Front-ending swirl strands stop higher (phi ~0.68) so they texture the crown
+    const swirl = 0.26 + rng() * 0.1;
+    // Front-ending swirl strands stop higher (phi ~0.60) so they texture the crown
     // without banding across the upper forehead; side/back strands run full length.
-    const endPhi = 0.94 - 0.26 * Math.max(0, Math.cos(baseTheta + swirl));
+    const endPhi = 0.88 - 0.28 * Math.max(0, Math.cos(baseTheta + swirl));
     const p0 = skullPt(baseTheta, 0.1, 1.035);
-    const p1 = skullPt(baseTheta + swirl * 0.4, 0.38, SHELL_LOFT + 0.04);
-    const p2 = skullPt(baseTheta + swirl * 0.75, 0.66, SHELL_LOFT + 0.024);
+    const p1 = skullPt(baseTheta + swirl * 0.4, 0.38, SHELL_LOFT + 0.03);
+    const p2 = skullPt(baseTheta + swirl * 0.75, 0.66, SHELL_LOFT + 0.018);
     const p3 = skullPt(baseTheta + swirl, endPhi, SHELL_LOFT - 0.008);
     appendHairRibbon([p0, p1, p2, p3], 0.0115, 0.0052, c, 0.7, 0.97, pos, norm, col, idx, 9, 0.25, 0.85);
   }
 
-  // 5. Tousled top strands — longer lifted strands over the front crown, tips flicking
-  //    slightly up-forward; they texture the top instead of forming a single spike lump.
+  // 5. Top strands — longer strands over the front crown flowing in ONE consistent
+  //    direction (same drift sign and size as the whorl sweep, lying flatter): they
+  //    texture the top as parallel flow instead of flicking up-forward into crossed
+  //    spikes that read as braiding.
   for (let i = 0; i < 7; i++) {
     const theta = -0.9 + i * 0.3 + (rng() - 0.5) * 0.07;
-    const lift = 0.01 + rng() * 0.008;
+    const lift = 0.004 + rng() * 0.005;
     const p0 = skullPt(theta, 0.22, 1.04);
-    const p1 = skullPt(theta + 0.08, 0.48, SHELL_LOFT + 0.036);
-    const p2 = skullPt(theta + 0.18, 0.72, SHELL_LOFT + 0.042, -lift * 0.4, 0.005);
-    const p3 = skullPt(theta + 0.3, 0.96, SHELL_LOFT + 0.012, -lift, 0.009);
+    const p1 = skullPt(theta + 0.06, 0.48, SHELL_LOFT + 0.028);
+    const p2 = skullPt(theta + 0.12, 0.7, SHELL_LOFT + 0.03, -lift * 0.4, 0.002);
+    const p3 = skullPt(theta + 0.18, 0.9, SHELL_LOFT + 0.008, -lift, 0.003);
     appendHairRibbon([p0, p1, p2, p3], 0.0105, 0.0052, c, 0.72, 0.99, pos, norm, col, idx, 9, 0.25, 0.85);
   }
 
@@ -343,8 +347,8 @@ function buildRenLayeredGeometry(fit: SkullFitMetrics): THREE.BufferGeometry {
       const endPhi = 1.52 + rng() * 0.09;
       const p0 = skullPt(theta, 0.42, 1.035);
       const p1 = skullPt(theta + s * 0.03, 0.92, SHELL_LOFT + 0.012);
-      const p2 = skullPt(theta + s * 0.05, 1.3, SHELL_LOFT + 0.004, 0.004, 0.004);
-      const p3 = skullPt(theta + s * 0.06, endPhi, 1.04, 0.014 + rng() * 0.006, 0.005);
+      const p2 = skullPt(theta + s * 0.05, 1.3, SHELL_LOFT + 0.004, 0.001, 0.001);
+      const p3 = skullPt(theta + s * 0.06, endPhi, 1.04, 0.003, 0.001);
       appendHairRibbon([p0, p1, p2, p3], 0.0115, 0.005, c, 0.67, 0.93, pos, norm, col, idx, 10, 0.2, 0.85);
     }
     for (let i = 0; i < 4; i++) {
@@ -352,8 +356,8 @@ function buildRenLayeredGeometry(fit: SkullFitMetrics): THREE.BufferGeometry {
       const endPhi = 1.68 + rng() * 0.08;
       const p0 = skullPt(theta, 0.4, 1.035);
       const p1 = skullPt(theta + s * 0.02, 0.94, SHELL_LOFT + 0.012);
-      const p2 = skullPt(theta + s * 0.04, 1.34, SHELL_LOFT + 0.004, 0.002);
-      const p3 = skullPt(theta + s * 0.05, endPhi, 1.038, 0.006 + rng() * 0.005);
+      const p2 = skullPt(theta + s * 0.04, 1.34, SHELL_LOFT + 0.004, 0);
+      const p3 = skullPt(theta + s * 0.05, endPhi, 1.038, 0.002);
       appendHairRibbon([p0, p1, p2, p3], 0.0115, 0.005, c, 0.67, 0.93, pos, norm, col, idx, 10, 0.2, 0.85);
     }
   }
