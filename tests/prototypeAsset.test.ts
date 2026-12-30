@@ -95,8 +95,8 @@ describe('Phase 0.1 Adult Male Prototype (jg-adult-male v0.1.0) Integrity', () =
     expect(manifest.headToBodyRatio!).toBeLessThanOrEqual(8.0);
   });
 
-  it('has 7 skinned meshes, 57 bones (53 legacy + 4 arm twist), 10 morph targets, and zero internal holes on TShirt & Shorts', () => {
-    expect(gltf.meshes.length).toBe(7);
+  it('has 8 skinned meshes, 57 bones (53 legacy + 4 arm twist), 10 morph targets, and zero internal holes on TShirt, TankTop & Shorts', () => {
+    expect(gltf.meshes.length).toBe(8);
     expect(gltf.skins.length).toBe(1);
     expect(gltf.skins[0].joints.length).toBe(57);
     expect(manifest.skeleton.bones).toContain('lowerarm_twist_l');
@@ -117,10 +117,17 @@ describe('Phase 0.1 Adult Male Prototype (jg-adult-male v0.1.0) Integrity', () =
     const tsLoops = countOpenEdgeLoops(readUint32Indices(gltf, bin, tsMesh.primitives[0].indices));
     expect(tsLoops).toBe(4);
 
-    // Shorts MUST have exactly 3 open boundary loops (waistband, L leg, R leg)
+    // TankTop (REN fitted tank) MUST have exactly 12 open rim loops: 4 openings of the main
+    // shell (collar, waist hem, L/R armholes) + 2 rim rings for each of the 4 trim bands
+    const ttMesh = gltf.meshes.find((m: any) => m.name === 'TankTop');
+    const ttLoops = countOpenEdgeLoops(readUint32Indices(gltf, bin, ttMesh.primitives[0].indices));
+    expect(ttLoops).toBe(12);
+
+    // Shorts v2 MUST have exactly 9 open rim loops: 3 openings of the main shell (waistband,
+    // L leg, R leg) + 2 waistband-strip rings + 4 leg-trim rings (2 legs x 2)
     const shMesh = gltf.meshes.find((m: any) => m.name === 'Shorts');
     const shLoops = countOpenEdgeLoops(readUint32Indices(gltf, bin, shMesh.primitives[0].indices));
-    expect(shLoops).toBe(3);
+    expect(shLoops).toBe(9);
 
     // Hair must be an independent replaceable layered mesh with >1500 vertices
     const hairMesh = gltf.meshes.find((m: any) => m.name === 'Hair');

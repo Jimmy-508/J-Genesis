@@ -33,7 +33,7 @@ export function writePrototypeVmap({
   let byteOffset = 0;
 
   const meshMeta = {};
-  const transferMeshNames = new Set(['Body', 'Eyes', 'Eyelashes', 'MouthInterior', 'TShirt', 'Shorts']);
+  const transferMeshNames = new Set(['Body', 'Eyes', 'Eyelashes', 'MouthInterior', 'TShirt', 'TankTop', 'Shorts']);
 
   let bodySubmesh = null;
   for (const sm of submeshes) {

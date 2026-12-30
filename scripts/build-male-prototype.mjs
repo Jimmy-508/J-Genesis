@@ -1360,6 +1360,20 @@ function main() {
   const sleeveCutDist = armLen * 0.29;
   const pNeck = meanPosDm(getGroupVertexIndices('joint-neck'));
 
+  // Shared crewneck collar SDF (smooth C-infinity curve around neck column ONLY, NEVER cuts
+  // shoulder ridge) + upper safety cap — reused verbatim by TShirt and the REN TankTop so both
+  // garments share the exact same neckline.
+  const collarSdf = (p) => {
+    const frontT = smoothstep(-0.45, 0.90, p[2]);
+    const collarY = lerp(6.62, 5.76, frontT);
+    // Elliptical distance outside neck column
+    const neckDist = Math.hypot(p[0] / 0.88, (p[2] - pNeck[2]) / 0.96) - 1.0;
+    // Keep if below collar curve OR clearly outside the neck column (shoulders/traps are strictly kept!)
+    return Math.max(collarY - p[1], neckDist);
+  };
+  // Upper safety cap strictly above shoulder top (max shoulder top = 6.59 dm -> 6.85 never touches shoulders!)
+  const capSdf = (p) => 6.85 - p[1];
+
   const tshirtMesh = buildClippedShellMesh({
     name: 'TShirt',
     materialIndex: 4,
@@ -1382,17 +1396,10 @@ function main() {
     clipSdfs: [
       // 1. Clean level waist hem overlapping shorts waistband (y >= 1.70 dm)
       (p) => p[1] - 1.70,
-      // 2. Smooth C-infinity continuous crewneck collar around neck column ONLY (NEVER cuts shoulder ridge!)
-      (p) => {
-        const frontT = smoothstep(-0.45, 0.90, p[2]);
-        const collarY = lerp(6.62, 5.76, frontT);
-        // Elliptical distance outside neck column
-        const neckDist = Math.hypot(p[0] / 0.88, (p[2] - pNeck[2]) / 0.96) - 1.0;
-        // Keep if below collar curve OR clearly outside the neck column (shoulders/traps are strictly kept!)
-        return Math.max(collarY - p[1], neckDist);
-      },
-      // 3. Upper safety cap strictly above shoulder top (max shoulder top = 6.59 dm -> 6.85 never touches shoulders!)
-      (p) => 6.85 - p[1],
+      // 2. Smooth C-infinity continuous crewneck collar (shared collarSdf, see above)
+      collarSdf,
+      // 3. Upper safety cap strictly above shoulder top
+      capSdf,
       // 4. Smooth continuous Left short-sleeve cuff (torso |x|<=1.72 is strictly guarded by 1.98 - x > 0)
       (p) => Math.max(sleeveCutDist - dot(sub(p, pLSh), vLArmUnit), 1.98 - p[0]),
       // 5. Smooth continuous Right short-sleeve cuff
@@ -1416,42 +1423,213 @@ function main() {
     rimInset: 0.01,
   });
 
+  // ---------- 4b. REN Fitted Tank Top (real garment mesh: clean SDF armholes + sewn trim bands) ----------
+  // Replaces the runtime triangle-filter "tank" hack (jagged unhemmed edges) with a dedicated
+  // build-time shell: same crewneck as the TShirt, wide shoulder straps, hem below the waist,
+  // plus four raised trim bands (collar / L+R armhole / hem) merged into the same mesh and
+  // shaded one step darker via COLOR_0 multipliers (material keeps the true cloth color).
+  function mergeShellMeshes(name, materialIndex, shells) {
+    const vertices = [];
+    const indices = [];
+    for (const sh of shells) {
+      const base = vertices.length;
+      for (const v of sh.vertices) vertices.push(v);
+      for (const i of sh.indices) indices.push(i + base);
+    }
+    return { name, materialIndex, vertices, indices, hasColor: shells.every((s) => s.hasColor) };
+  }
+
+  const tankHemSdf = (p) => p[1] - 1.58; // hem reaches just below the waist, overlapping shorts waistband top
+  const tankArmCutDist = armLen * 0.13; // wide strap: cloth ends ~13% down the upper arm, whole arm exposed
+  const armAlongL = (p) => dot(sub(p, pLSh), vLArmUnit);
+  const armAlongR = (p) => dot(sub(p, pRSh), vRArmUnit);
+  const armholeLSdf = (p) => Math.max(tankArmCutDist - armAlongL(p), 1.98 - p[0]);
+  const armholeRSdf = (p) => Math.max(tankArmCutDist - armAlongR(p), 1.98 + p[0]);
+  const tankRegionSdfs = [tankHemSdf, collarSdf, capSdf, armholeLSdf, armholeRSdf];
+  const tankCoarseFilter = (f) => {
+    let minY = Infinity,
+      maxY = -Infinity,
+      minAbsX = Infinity;
+    for (const c of f) {
+      const p = verts[c.v];
+      if (p[1] < minY) minY = p[1];
+      if (p[1] > maxY) maxY = p[1];
+      if (Math.abs(p[0]) < minAbsX) minAbsX = Math.abs(p[0]);
+    }
+    return maxY >= 1.45 && minY <= 6.85 && minAbsX <= 3.1;
+  };
+  const tankOffsetFn = (p) => {
+    // Fitted athletic drape (~5.8 mm base), gentle hem ease + smooth navel bridge like the tee
+    const hemBoost = (1 - smoothstep(1.58, 2.22, p[1])) * 0.014;
+    const navelBridge =
+      Math.exp(-Math.pow(p[0] / 0.22, 2)) *
+      Math.exp(-Math.pow((p[1] - 2.38) / 0.24, 2)) *
+      smoothstep(0.7, 1.15, p[2]) *
+      0.05;
+    return 0.058 + hemBoost + navelBridge;
+  };
+  const clothColorFn = (p, isOuter) => (isOuter ? [1, 1, 1] : [0.88, 0.88, 0.88]);
+  const trimColorFn = () => [0.36, 0.36, 0.40]; // one shade deeper, same hue (multiplies material color)
+
+  const tankMainShell = buildClippedShellMesh({
+    name: 'TankTopMain',
+    materialIndex: 7,
+    baseVerts: verts,
+    baseNormals: bodyNormals,
+    bodyFaces,
+    coarseFilter: tankCoarseFilter,
+    clipSdfs: tankRegionSdfs,
+    offsetFn: tankOffsetFn,
+    expectedOuterLoops: 4, // collar + waist hem + L armhole + R armhole
+    addRim: true,
+    rimInset: 0.01,
+    colorFn: clothColorFn,
+  });
+  const tankBandShells = [
+    // Collar band: collarSdf in [0, 0.17] — a closed ring hugging the neckline
+    buildClippedShellMesh({
+      name: 'TankCollarBand',
+      materialIndex: 7,
+      baseVerts: verts,
+      baseNormals: bodyNormals,
+      bodyFaces,
+      coarseFilter: tankCoarseFilter,
+      clipSdfs: [...tankRegionSdfs, (p) => 0.17 - collarSdf(p)],
+      offsetFn: (p, n) => tankOffsetFn(p, n) + 0.014,
+      expectedOuterLoops: 2,
+      addRim: true,
+      rimInset: 0.01,
+      colorFn: trimColorFn,
+    }),
+    // Left armhole band: hugs the TRUE armhole edge — armholeLSdf (the max() union SDF itself)
+    // within [0, 0.15]. Using the raw along-arm distance instead would slice the torso
+    // diagonally (planes perpendicular to the arm axis), producing a spurious X sash.
+    buildClippedShellMesh({
+      name: 'TankArmBandL',
+      materialIndex: 7,
+      baseVerts: verts,
+      baseNormals: bodyNormals,
+      bodyFaces,
+      coarseFilter: tankCoarseFilter,
+      clipSdfs: [...tankRegionSdfs, (p) => 0.15 - armholeLSdf(p)],
+      offsetFn: (p, n) => tankOffsetFn(p, n) + 0.014,
+      expectedOuterLoops: 2,
+      addRim: true,
+      rimInset: 0.01,
+      colorFn: trimColorFn,
+    }),
+    // Right armhole band (mirror)
+    buildClippedShellMesh({
+      name: 'TankArmBandR',
+      materialIndex: 7,
+      baseVerts: verts,
+      baseNormals: bodyNormals,
+      bodyFaces,
+      coarseFilter: tankCoarseFilter,
+      clipSdfs: [...tankRegionSdfs, (p) => 0.15 - armholeRSdf(p)],
+      offsetFn: (p, n) => tankOffsetFn(p, n) + 0.014,
+      expectedOuterLoops: 2,
+      addRim: true,
+      rimInset: 0.01,
+      colorFn: trimColorFn,
+    }),
+    // Hem band: tankHemSdf in [0, 0.17]
+    buildClippedShellMesh({
+      name: 'TankHemBand',
+      materialIndex: 7,
+      baseVerts: verts,
+      baseNormals: bodyNormals,
+      bodyFaces,
+      coarseFilter: tankCoarseFilter,
+      clipSdfs: [...tankRegionSdfs, (p) => 0.17 - tankHemSdf(p)],
+      offsetFn: (p, n) => tankOffsetFn(p, n) + 0.014,
+      expectedOuterLoops: 2,
+      addRim: true,
+      rimInset: 0.01,
+      colorFn: trimColorFn,
+    }),
+  ];
+  const tankMesh = mergeShellMeshes('TankTop', 7, [tankMainShell, ...tankBandShells]);
+  console.log(
+    `[build-male] TankTop built: ${tankMesh.vertices.length}v / ${tankMesh.indices.length / 3}t (main shell + 4 trim bands)`
+  );
+
   // ---------- 5. Zero-Hole Athletic Shorts (Topologically verified: EXACTLY 3 loops!) ----------
-  const shortsMesh = buildClippedShellMesh({
-    name: 'Shorts',
+  // REN relaxed athletic shorts v2: looser drape than the legacy skin-tight cut, mid-thigh hem,
+  // a raised waistband strip at the waist + rolled trim bands on both leg openings, all merged
+  // into the single 'Shorts' mesh (same name/material/vmap slot as before).
+  const shortsCoarseFilter = (f) => {
+    let minY = Infinity,
+      maxY = -Infinity,
+      maxAbsX = 0;
+    for (const c of f) {
+      const p = verts[c.v];
+      if (p[1] < minY) minY = p[1];
+      if (p[1] > maxY) maxY = p[1];
+      if (Math.abs(p[0]) > maxAbsX) maxAbsX = Math.abs(p[0]);
+    }
+    return maxY >= -1.75 && minY <= 2.3 && maxAbsX < 2.5;
+  };
+  const shortsWaistSdf = (p) => 2.12 - p[1];
+  const shortsHemSdf = (p) => p[1] - -1.50; // mid-thigh hem, well above knees (y = -3.10 dm)
+  const shortsSideSdf = (p) => 2.30 - Math.abs(p[0]); // exclude forearms/hands completely
+  const shortsOffsetFn = (p) => {
+    const thighBoost = (1 - smoothstep(-1.50, 0.1, p[1])) * 0.032;
+    const waistTuck = smoothstep(1.65, 2.12, p[1]) * 0.018;
+    return 0.088 + thighBoost - waistTuck;
+  };
+  const shortsMainShell = buildClippedShellMesh({
+    name: 'ShortsMain',
     materialIndex: 5,
     baseVerts: verts,
     baseNormals: bodyNormals,
     bodyFaces,
-    coarseFilter: (f) => {
-      let minY = Infinity,
-        maxY = -Infinity,
-        maxAbsX = 0;
-      for (const c of f) {
-        const p = verts[c.v];
-        if (p[1] < minY) minY = p[1];
-        if (p[1] > maxY) maxY = p[1];
-        if (Math.abs(p[0]) > maxAbsX) maxAbsX = Math.abs(p[0]);
-      }
-      return maxY >= -1.6 && minY <= 2.3 && maxAbsX < 2.5;
-    },
-    clipSdfs: [
-      // Level waistband tucked smoothly under TShirt hem
-      (p) => 2.12 - p[1],
-      // Clean mid-thigh hem well above knees (knees at y = -3.10 dm)
-      (p) => p[1] - -1.30,
-      // Exclude forearms/hands completely
-      (p) => 2.30 - Math.abs(p[0]),
-    ],
-    offsetFn: (p) => {
-      const thighBoost = (1 - smoothstep(-1.30, 0.1, p[1])) * 0.026;
-      const waistTuck = smoothstep(1.65, 2.12, p[1]) * 0.020;
-      return 0.068 + thighBoost - waistTuck;
-    },
+    coarseFilter: shortsCoarseFilter,
+    clipSdfs: [shortsWaistSdf, shortsHemSdf, shortsSideSdf],
+    offsetFn: shortsOffsetFn,
     expectedOuterLoops: 3, // STRICT ASSERTION: waistband + L leg cuff + R leg cuff
     addRim: true,
     rimInset: 0.01,
+    colorFn: clothColorFn,
   });
+  const shortsWaistBandShell = buildClippedShellMesh({
+    name: 'ShortsWaistBand',
+    materialIndex: 5,
+    baseVerts: verts,
+    baseNormals: bodyNormals,
+    bodyFaces,
+    coarseFilter: shortsCoarseFilter,
+    // Waistband strip: top 0.32 dm of the shorts, sitting proud of the main shell
+    clipSdfs: [shortsWaistSdf, (p) => p[1] - 1.80, shortsSideSdf],
+    offsetFn: (p, n) => shortsOffsetFn(p, n) + 0.016,
+    expectedOuterLoops: 2,
+    addRim: true,
+    rimInset: 0.01,
+    colorFn: trimColorFn,
+  });
+  const shortsLegBandShell = buildClippedShellMesh({
+    name: 'ShortsLegBand',
+    materialIndex: 5,
+    baseVerts: verts,
+    baseNormals: bodyNormals,
+    bodyFaces,
+    coarseFilter: shortsCoarseFilter,
+    // Rolled leg trim: shortsHemSdf in [0, 0.15] on both legs (one shell, 2 legs x 2 rings)
+    clipSdfs: [shortsWaistSdf, shortsHemSdf, (p) => 0.15 - shortsHemSdf(p), shortsSideSdf],
+    offsetFn: (p, n) => shortsOffsetFn(p, n) + 0.014,
+    expectedOuterLoops: 4,
+    addRim: true,
+    rimInset: 0.01,
+    colorFn: trimColorFn,
+  });
+  const shortsMesh = mergeShellMeshes('Shorts', 5, [
+    shortsMainShell,
+    shortsWaistBandShell,
+    shortsLegBandShell,
+  ]);
+  console.log(
+    `[build-male] Shorts v2 built: ${shortsMesh.vertices.length}v / ${shortsMesh.indices.length / 3}t (relaxed shell + waistband + leg trim)`
+  );
 
   // ---------- 6. Standalone Sculpted 3D Layered Male Short Hair ----------
   const hairMesh = buildSculptedMaleHair({
@@ -1471,6 +1649,7 @@ function main() {
     eyelashesMesh,
     mouthMesh,
     tshirtMesh,
+    tankMesh,
     shortsMesh,
     hairMesh,
   ];
@@ -1496,34 +1675,43 @@ function main() {
     const wUaPos = Math.max(0, uaT);
     const wUaNeg = Math.max(0, -uaT);
 
-    // Check every outer TShirt vertex against its interpolated underlying body surface point
-    let minClearanceMm = Infinity;
-    for (const v of tshirtMesh.vertices) {
-      if (!v.isOuter) continue;
-      // Underlying body position at this (sh, ua) morph state
-      const bPos = [0, 0, 0];
-      for (const [bi, bw] of v.baseWeights) {
-        bPos[0] += verts[bi][0] * bw;
-        bPos[1] += verts[bi][1] * bw;
-        bPos[2] += verts[bi][2] * bw;
+    // Check every outer garment vertex (TShirt, TankTop, Shorts) against its interpolated
+    // underlying body surface point at this morph state
+    for (const garment of [
+      { label: 'TShirt', mesh: tshirtMesh },
+      { label: 'TankTop', mesh: tankMesh },
+      { label: 'Shorts', mesh: shortsMesh },
+    ]) {
+      let minClearanceMm = Infinity;
+      for (const v of garment.mesh.vertices) {
+        if (!v.isOuter) continue;
+        // Underlying body position at this (sh, ua) morph state
+        const bPos = [0, 0, 0];
+        for (const [bi, bw] of v.baseWeights) {
+          bPos[0] += verts[bi][0] * bw;
+          bPos[1] += verts[bi][1] * bw;
+          bPos[2] += verts[bi][2] * bw;
+        }
+        // Both garment vertex and body point shift by identical linear morph delta, so clearance = signed offset along body normal
+        const dShP = evalMorphDeltaM(v.baseWeights, shIncrMap);
+        const dShN = evalMorphDeltaM(v.baseWeights, shDecrMap);
+        const dUaP = evalMorphDeltaM(v.baseWeights, uaIncrMap);
+        const dUaN = evalMorphDeltaM(v.baseWeights, uaDecrMap);
+        const shiftDm = [
+          (dShP[0] * wShPos + dShN[0] * wShNeg + dUaP[0] * wUaPos + dUaN[0] * wUaNeg) / DM_TO_M,
+          (dShP[1] * wShPos + dShN[1] * wShNeg + dUaP[1] * wUaPos + dUaN[1] * wUaNeg) / DM_TO_M,
+          (dShP[2] * wShPos + dShN[2] * wShNeg + dUaP[2] * wUaPos + dUaN[2] * wUaNeg) / DM_TO_M,
+        ];
+        const clothDeformed = add(v.posDm, shiftDm);
+        const bodyDeformed = add(bPos, shiftDm);
+        const clearanceMm = len(sub(clothDeformed, bodyDeformed)) * 100;
+        if (clearanceMm < minClearanceMm) minClearanceMm = clearanceMm;
       }
-      // Both garment vertex and body point shift by identical linear morph delta, so clearance = signed offset along body normal
-      const dShP = evalMorphDeltaM(v.baseWeights, shIncrMap);
-      const dShN = evalMorphDeltaM(v.baseWeights, shDecrMap);
-      const dUaP = evalMorphDeltaM(v.baseWeights, uaIncrMap);
-      const dUaN = evalMorphDeltaM(v.baseWeights, uaDecrMap);
-      const shiftDm = [
-        (dShP[0] * wShPos + dShN[0] * wShNeg + dUaP[0] * wUaPos + dUaN[0] * wUaNeg) / DM_TO_M,
-        (dShP[1] * wShPos + dShN[1] * wShNeg + dUaP[1] * wUaPos + dUaN[1] * wUaNeg) / DM_TO_M,
-        (dShP[2] * wShPos + dShN[2] * wShNeg + dUaP[2] * wUaPos + dUaN[2] * wUaNeg) / DM_TO_M,
-      ];
-      const clothDeformed = add(v.posDm, shiftDm);
-      const bodyDeformed = add(bPos, shiftDm);
-      const clearanceMm = len(sub(clothDeformed, bodyDeformed)) * 100;
-      if (clearanceMm < minClearanceMm) minClearanceMm = clearanceMm;
-    }
-    if (minClearanceMm < 4.0) {
-      throw new Error(`TShirt clearance too small (${minClearanceMm.toFixed(2)} mm) at ${combo.name}`);
+      if (minClearanceMm < 4.0) {
+        throw new Error(
+          `${garment.label} clearance too small (${minClearanceMm.toFixed(2)} mm) at ${combo.name}`
+        );
+      }
     }
   }
   console.log('[build-male] Extreme morph clearance verification passed across all 5 combinations.');
@@ -1822,6 +2010,12 @@ function main() {
         // Natural deep black hair (vertex-colored layered strands)
         name: 'HairMat',
         pbrMetallicRoughness: { baseColorFactor: [1.0, 1.0, 1.0, 1.0], metallicFactor: 0.0, roughnessFactor: 0.68 },
+      },
+      {
+        // REN fitted tank top: true black athletic knit (linear RGB -> rich black in sRGB);
+        // trim bands are shaded one step deeper through COLOR_0 multipliers, not the factor.
+        name: 'TankTopMat',
+        pbrMetallicRoughness: { baseColorFactor: [0.016, 0.016, 0.020, 1.0], metallicFactor: 0.0, roughnessFactor: 0.85 },
       },
     ],
     accessors,

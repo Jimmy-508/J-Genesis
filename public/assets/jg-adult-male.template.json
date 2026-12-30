@@ -58,9 +58,14 @@
       "triangles": 3767
     },
     {
+      "name": "TankTop",
+      "vertices": 3267,
+      "triangles": 5674
+    },
+    {
       "name": "Shorts",
-      "vertices": 1030,
-      "triangles": 1880
+      "vertices": 1867,
+      "triangles": 3196
     },
     {
       "name": "Hair",
@@ -1077,17 +1082,21 @@
         "byteOffset": 112128,
         "count": 2015
       },
-      "Shorts": {
+      "TankTop": {
         "byteOffset": 128248,
-        "count": 1030
+        "count": 3267
+      },
+      "Shorts": {
+        "byteOffset": 154384,
+        "count": 1867
       }
     },
     "bodyOutlineScale": {
-      "byteOffset": 136488,
+      "byteOffset": 169320,
       "count": 13380
     },
     "bodyFaceMask": {
-      "byteOffset": 149868,
+      "byteOffset": 182700,
       "count": 13380
     },
     "jointVertexGroups": {
