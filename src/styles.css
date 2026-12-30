@@ -782,8 +782,71 @@ select:focus-visible {
 }
 
 /* ==================== RIGHT PROPERTY INSPECTOR ==================== */
+/* Merged sheet header: the main row doubles as the desktop/tablet title bar;
+   drag handle & snap buttons only appear in the portrait bottom-sheet layout. */
 .mobile-sheet-bar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.mobile-sheet-handle {
   display: none;
+}
+
+.mobile-snap-btns {
+  display: none;
+}
+
+.sheet-main-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sheet-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Filter-tab ribbon wrapper with edge scroll fades (same pattern as .topbar-wrap) */
+.tab-ribbon-wrap {
+  position: relative;
+}
+
+.tab-ribbon-wrap::before,
+.tab-ribbon-wrap::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.tab-ribbon-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, rgba(24, 29, 40, 0.96), rgba(24, 29, 40, 0));
+}
+
+.tab-ribbon-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, rgba(24, 29, 40, 0.96), rgba(24, 29, 40, 0));
+}
+
+.tab-ribbon-wrap.can-scroll-left::before {
+  opacity: 1;
+}
+
+.tab-ribbon-wrap.can-scroll-right::after {
+  opacity: 1;
 }
 
 .inspector-tools {
@@ -1571,7 +1634,7 @@ html:-webkit-full-screen,
   }
 
   .right-panel.snap-min {
-    height: 116px;
+    height: 58px;
   }
 
   .right-panel.snap-mid {
@@ -1588,20 +1651,17 @@ html:-webkit-full-screen,
   }
 
   .mobile-sheet-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 6px 10px 2px;
-    border-bottom: 1px solid var(--border-subtle);
     touch-action: none;
-    flex-shrink: 0;
   }
 
   .mobile-sheet-handle {
-    flex: 1 1 auto;
     display: flex;
     justify-content: center;
-    padding: 6px 0;
+    padding: 5px 0 1px;
+  }
+
+  .sheet-main-row {
+    padding: 3px 10px 7px;
   }
 
   .mobile-sheet-handle span {
@@ -1614,6 +1674,24 @@ html:-webkit-full-screen,
   .mobile-snap-btns {
     display: flex;
     gap: 4px;
+  }
+
+  /* Filter tabs: single-row swipeable ribbon (same pattern as the top ribbon) */
+  .tab-group {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tab-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab-btn {
+    flex: 0 0 auto;
   }
 
   .snap-btn {

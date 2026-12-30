@@ -681,6 +681,59 @@ async function bootstrap(): Promise<void> {
     { passive: false }
   );
 
+  // Portrait filter tabs: same single-row ribbon pattern (edge scroll fades + 8px swipe-click guard)
+  const tabGroupEl = document.querySelector<HTMLElement>('.tab-group')!;
+  const tabRibbonWrapEl = document.querySelector<HTMLElement>('.tab-ribbon-wrap')!;
+  function updateTabRibbonFades(): void {
+    const maxScroll = Math.max(0, tabGroupEl.scrollWidth - tabGroupEl.clientWidth);
+    const left = tabGroupEl.scrollLeft;
+    tabRibbonWrapEl.classList.toggle('can-scroll-left', left > 4);
+    tabRibbonWrapEl.classList.toggle('can-scroll-right', maxScroll > 4 && left < maxScroll - 4);
+  }
+  tabGroupEl.addEventListener('scroll', updateTabRibbonFades, { passive: true });
+  updateTabRibbonFades();
+  let tabStartX = 0;
+  let tabStartScroll = 0;
+  let tabPointerActive = false;
+  let tabSuppressClick = false;
+  tabGroupEl.addEventListener('pointerdown', (ev) => {
+    tabStartX = ev.clientX;
+    tabStartScroll = tabGroupEl.scrollLeft;
+    tabPointerActive = true;
+    tabSuppressClick = false;
+  });
+  tabGroupEl.addEventListener('pointermove', (ev) => {
+    if (!tabPointerActive) return;
+    const dx = ev.clientX - tabStartX;
+    if (Math.abs(dx) >= 8) {
+      tabSuppressClick = true;
+      if (ev.pointerType === 'mouse') {
+        tabGroupEl.scrollLeft = tabStartScroll - dx;
+      }
+    }
+  });
+  const endTabPointer = () => {
+    tabPointerActive = false;
+    if (tabSuppressClick) {
+      window.setTimeout(() => {
+        tabSuppressClick = false;
+      }, 60);
+    }
+  };
+  tabGroupEl.addEventListener('pointerup', endTabPointer);
+  tabGroupEl.addEventListener('pointercancel', endTabPointer);
+  tabGroupEl.addEventListener(
+    'click',
+    (ev) => {
+      if (tabSuppressClick) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        tabSuppressClick = false;
+      }
+    },
+    true
+  );
+
   window.addEventListener('resize', () => {
     // Preserve model, camera, selection & panel edits across orientation/resize without recreating Three.js scene
     applyUiPreferences();

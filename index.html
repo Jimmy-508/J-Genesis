@@ -154,28 +154,32 @@
 
         <!-- Right Collapsible & Resizable Property Panel (Becomes Draggable 3-Snap Sheet on Mobile Portrait) -->
         <aside id="right-panel" class="side-panel right-panel" aria-label="參數屬性面板">
-          <!-- Mobile Portrait Drag Handle & 3-State Snap Controls -->
+          <!-- Merged Sheet Header: drag handle row + single main row
+               (title/count left, snap controls + collapse right).
+               On desktop/tablet only the main row shows, acting as the panel title bar. -->
           <div id="mobile-sheet-bar" class="mobile-sheet-bar">
             <div id="mobile-sheet-handle" class="mobile-sheet-handle" aria-hidden="true"><span></span></div>
-            <div class="mobile-snap-btns" role="group" aria-label="面板高度狀態">
-              <button data-snap="min" type="button" class="snap-btn">最小</button>
-              <button data-snap="mid" type="button" class="snap-btn">中等</button>
-              <button data-snap="full" type="button" class="snap-btn">展開</button>
-            </div>
-          </div>
-
-          <div class="panel-header">
-            <div class="panel-title-wrap">
-              <h2 id="inspector-title" class="panel-title">屬性：人體</h2>
-              <span id="inspector-count" class="count-pill">6 項</span>
-            </div>
-            <div class="panel-header-actions">
-              <button id="btn-collapse-right" type="button" class="mini-icon-btn" title="收合屬性面板" aria-label="收合屬性面板"></button>
+            <div class="sheet-main-row">
+              <div class="panel-title-wrap">
+                <h2 id="inspector-title" class="panel-title">屬性：人體</h2>
+                <span id="inspector-count" class="count-pill">6 項</span>
+              </div>
+              <div class="sheet-actions">
+                <div class="mobile-snap-btns" role="group" aria-label="面板高度狀態">
+                  <button data-snap="min" type="button" class="snap-btn">最小</button>
+                  <button data-snap="mid" type="button" class="snap-btn">中等</button>
+                  <button data-snap="full" type="button" class="snap-btn">展開</button>
+                </div>
+                <div class="panel-header-actions">
+                  <button id="btn-collapse-right" type="button" class="mini-icon-btn" title="收合屬性面板" aria-label="收合屬性面板"></button>
+                </div>
+              </div>
             </div>
           </div>
 
           <!-- Filter Tabs & Search -->
           <div class="inspector-tools">
+            <div class="tab-ribbon-wrap">
             <div class="tab-group" role="tablist" aria-label="參數檢視模式">
               <button data-tab="part" type="button" role="tab" class="tab-btn active" aria-selected="true">目前部位</button>
               <button data-tab="all" type="button" role="tab" class="tab-btn" aria-selected="false">全部參數</button>
@@ -185,6 +189,7 @@
               <button data-tab="locked" type="button" role="tab" class="tab-btn" aria-selected="false">
                 已鎖定 <span id="locked-count-badge" class="badge-num">0</span>
               </button>
+            </div>
             </div>
             <div class="search-row">
               <span id="search-icon-slot" class="search-icon"></span>
