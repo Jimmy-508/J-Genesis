@@ -907,7 +907,7 @@ export class SculptEditorController {
             </div>
           </section>
           <section class="sculpt-card">
-            <h4 class="sculpt-card-title">基礎體毛密度（低開銷遮罩）</h4>
+            <h4 class="sculpt-card-title">體毛密度（漫畫實線）</h4>
             <div class="mini-sliders-stack">
               <label class="mini-range-row"><span>胸毛 (${bh.chest}%)</span><input id="app-bh-chest" type="range" min="0" max="100" step="1" value="${bh.chest}" class="studio-slider" /></label>
               <label class="mini-range-row"><span>腹毛 (${bh.abdomen}%)</span><input id="app-bh-abdomen" type="range" min="0" max="100" step="1" value="${bh.abdomen}" class="studio-slider" /></label>

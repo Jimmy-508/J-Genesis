@@ -6,6 +6,12 @@ import type {
   FacialHairStyleId,
   TemplateManifest,
 } from './types';
+import {
+  activateStrokes,
+  generateBeardStrokes,
+  generateBodyHairStrokes,
+  paintHairStrokes,
+} from './mangaHair';
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -20,11 +26,6 @@ function smoothstep(e0: number, e1: number, x: number): number {
 function gauss(d: number, sigma: number): number {
   const s = d / Math.max(1e-5, sigma);
   return Math.exp(-0.5 * s * s);
-}
-
-function hash2(x: number, y: number): number {
-  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
-  return n - Math.floor(n);
 }
 
 export interface SkinLandmarks {
@@ -78,7 +79,12 @@ export class SkinTextureEngine {
 
   constructor(_bodyMesh: THREE.SkinnedMesh, lm: SkinLandmarks, manifest: TemplateManifest, size = 512) {
     this.faceSize = size;
-    this.bodySize = Math.min(384, size);
+    // Body texture raised 384 → 1024 (compact 768): at 384 the whole body
+    // cylinder had ~0.22 px/mm vertically — too coarse for the manga solid-line
+    // body-hair strokes to form clean shapes. 1024 gives ~0.59 px/mm, enough
+    // for 10–16mm tapered ink strokes. The per-pixel base pass is signature-
+    // cached, so the extra cost lands only when appearance actually changes.
+    this.bodySize = size >= 512 ? 1024 : 768;
     this.lm = lm;
     this.isFemale = manifest.genderPreset === 'female';
     this.bodyHeight = lm.height;
@@ -115,7 +121,7 @@ export class SkinTextureEngine {
    * - Crisp upper-eyelid lashline & soft lower-lid contour
    * - Sculpted cupid's bow lips with soft rosy lip parting line
    * - 4 crisp hair-stroke Eyebrow Styles (natural / thick / thin / sword)
-   * - 5 realistic Facial Hair / Beard Styles (none / stubble / mustache / goatee / fullBeard)
+   * - 5 Facial Hair / Beard Styles (none / stubble / mustache / goatee / fullBeard) — manga solid-line strokes
    */
   updateFaceTexture(app: AppearanceSettings): THREE.CanvasTexture | null {
     if (typeof document === 'undefined') return null;
@@ -185,7 +191,6 @@ export class SkinTextureEngine {
         const aAng = Math.abs(angle);
         // Arc-length lateral coordinate along face surface in meters (exact symmetry!)
         const sx = aAng * R;
-        const signedX = angle * R;
 
         let r = sr, g = sg, b = sb;
 
@@ -344,11 +349,10 @@ export class SkinTextureEngine {
 
           fhMask *= lipCut;
           if (fhMask > 0.025) {
-            const fol =
-              facialStyle === 'stubble'
-                ? 0.42 + 0.58 * hash2(Math.floor(signedX * 680), Math.floor(y * 680))
-                : 0.70 + 0.30 * hash2(Math.floor(signedX * 480), Math.floor(y * 260));
-            const alpha = clamp(fhMask * beardDen * fol * (0.55 + 0.40 * beardLen), 0, 0.92);
+            // Manga redesign: the per-pixel layer is only a faint "hair mass
+            // shadow" under the ink strokes (painted after putImageData) — the
+            // old hash follicle speckle read as photographic noise and is gone.
+            const alpha = clamp(fhMask * beardDen * (facialStyle === 'stubble' ? 0.30 : 0.17), 0, 0.34);
             r += (beardC.r - r) * alpha;
             g += (beardC.g - g) * alpha;
             b += (beardC.b - b) * alpha;
@@ -364,6 +368,32 @@ export class SkinTextureEngine {
     }
 
     ctx.putImageData(img, 0, 0);
+
+    // Manga solid-line beard strokes over the mass shadow: deterministic
+    // tapered ink slivers flowing along the jaw / mustache growth direction.
+    // Density activates a stable centre-first subset — the slider honestly
+    // adds strokes and widens coverage.
+    if (facialStyle !== 'none' && beardDen > 0.02) {
+      const toPxY = (ym: number) => ((this.headTopY - ym) / ySpan) * S;
+      const strokes = activateStrokes(
+        generateBeardStrokes(
+          facialStyle,
+          {
+            mouthX: S / 2,
+            mouthY: toPxY(mouthY),
+            chinX: S / 2,
+            chinY: toPxY(chinY),
+            noseY: toPxY(noseY),
+            pxPerMx: S / (2.25 * R),
+            pxPerMy: S / ySpan,
+          },
+          { length01: beardLen }
+        ),
+        beardDen
+      );
+      paintHairStrokes(ctx, strokes, { r: beardC.r, g: beardC.g, b: beardC.b });
+    }
+
     if (!this.faceTex) {
       this.faceTex = new THREE.CanvasTexture(this.faceCanvas);
       this.faceTex.flipY = false;
@@ -437,7 +467,7 @@ export class SkinTextureEngine {
           b *= 1 - ao * 0.92;
         }
 
-        // 4 Basic Body Hair Zones (low-cost procedural follicle mask!)
+        // 4 Body Hair Zones — mass-shadow masks beneath the manga stroke fields
         let bhMask = 0;
         if (bh.chest > 1 && isFront > 0.35 && y > lm.chestY - 0.13 && y < lm.shoulderY - 0.02) {
           const cm = gauss(y - (lm.chestY - 0.02), 0.075) * (1 - smoothstep(0.55, 1.05, aAng)) * isFront;
@@ -456,13 +486,13 @@ export class SkinTextureEngine {
           bhMask = Math.max(bhMask, legM * (bh.legs / 100) * 0.65);
         }
         if (bhMask > 0.03) {
-          const strand = hash2(px * 2 + Math.floor(ang * 40), py * 2);
-          if (strand > 0.45) {
-            const alpha = clamp(bhMask * (strand - 0.40) * 0.95, 0, 0.58);
-            r += (bHairC.r - r) * alpha;
-            g += (bHairC.g - g) * alpha;
-            b += (bHairC.b - b) * alpha;
-          }
+          // Manga redesign: faint mass shadow only — the visible hair is the
+          // solid-line stroke field painted after putImageData. The old hash
+          // speckle (photographic noise) is removed.
+          const alpha = clamp(bhMask * 0.16, 0, 0.20);
+          r += (bHairC.r - r) * alpha;
+          g += (bHairC.g - g) * alpha;
+          b += (bHairC.b - b) * alpha;
         }
 
         const o = (rowOff + px) * 4;
@@ -474,6 +504,32 @@ export class SkinTextureEngine {
     }
 
     ctx.putImageData(img, 0, 0);
+
+    // Manga solid-line body hair: per-zone deterministic stroke fields,
+    // each zone's density slider activates its own stable subset.
+    {
+      const lmPx = {
+        size: S,
+        chestY: lm.chestY,
+        waistY: lm.waistY,
+        pelvisY: lm.pelvisY,
+        shoulderY: lm.shoulderY,
+        yToPx: (ym: number) => (1 - ym / H) * S,
+      };
+      const rgb = { r: bHairC.r, g: bHairC.g, b: bHairC.b };
+      const zones = [
+        { id: 'chest' as const, v: bh.chest, seed: 0xc4e57 },
+        { id: 'abdomen' as const, v: bh.abdomen, seed: 0xabd0 },
+        { id: 'arms' as const, v: bh.arms, seed: 0xa245 },
+        { id: 'legs' as const, v: bh.legs, seed: 0x1e65 },
+      ];
+      for (const z of zones) {
+        if (z.v <= 1) continue;
+        const strokes = activateStrokes(generateBodyHairStrokes(z.id, lmPx, { seed: z.seed }), z.v / 100);
+        paintHairStrokes(ctx, strokes, rgb, S);
+      }
+    }
+
     if (!this.bodyTex) {
       this.bodyTex = new THREE.CanvasTexture(this.bodyCanvas);
       this.bodyTex.flipY = false;
