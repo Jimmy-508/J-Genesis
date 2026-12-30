@@ -120,6 +120,11 @@ export class SculptEditorController {
   private readonly extraPanel: HTMLElement;
   private readonly rows = new Map<string, SculptRowDom>();
   private readonly categoryBlocks = new Map<SculptCategoryId, { details: HTMLDetailsElement; countEl: HTMLElement; lockBtn: HTMLButtonElement }>();
+  // Collapse state for the extra-panel tabs' sections (appearance / presets / table /
+  // characters). Same mechanism as the sculpt tab's category <details>: native
+  // details+summary, state held by this component for the session only — never
+  // written into the project document.
+  private readonly extraSectionOpen = new Map<string, boolean>();
 
   private activeSubTab: HumanSubTab = 'sculpt';
   private activeDefs: SculptParamDef[] = [];
@@ -815,6 +820,50 @@ export class SculptEditorController {
     return { visibleCount, modifiedCount, lockedCount };
   }
 
+  /**
+   * Wraps every section of the extra panel (appearance / presets / table /
+   * characters tabs) in the SAME collapsible <details> mechanism the sculpt tab
+   * uses for its categories: a summary header carrying the section title, native
+   * toggle behaviour, and open state remembered per section for this session
+   * (component-held, exactly like the sculpt categories — never persisted).
+   * Runs right after innerHTML is set and before listeners are bound, so all
+   * existing bindings keep working on the moved nodes.
+   */
+  private wrapExtraSections(): void {
+    const stack = this.extraPanel.querySelector('.sculpt-extra-stack');
+    if (!stack) return;
+    const blocks = Array.from(stack.children).filter(
+      (el): el is HTMLElement =>
+        el instanceof HTMLElement &&
+        (el.matches('section.sculpt-card') || el.classList.contains('param-table-wrap'))
+    );
+    blocks.forEach((block, i) => {
+      const id = `${this.activeSubTab}:${i}`;
+      const titleEl = block.querySelector<HTMLElement>('.sculpt-card-title');
+      const tableEl = block.querySelector('table');
+      const title = titleEl?.textContent?.trim() || tableEl?.getAttribute('aria-label') || '';
+
+      const details = document.createElement('details');
+      details.className = 'sculpt-cat-group xsec-group';
+      details.open = this.extraSectionOpen.get(id) !== false;
+      details.addEventListener('toggle', () => {
+        this.extraSectionOpen.set(id, details.open);
+      });
+
+      const summary = document.createElement('summary');
+      summary.className = 'sculpt-cat-summary';
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'sculpt-cat-title';
+      titleSpan.textContent = title;
+      summary.append(titleSpan);
+      details.append(summary);
+
+      block.parentElement?.insertBefore(details, block);
+      titleEl?.remove();
+      details.append(block);
+    });
+  }
+
   private renderExtraPanel(): void {
     const doc = this.host.getDoc();
     const manifest = this.host.getManifest();
@@ -919,6 +968,7 @@ export class SculptEditorController {
         </div>
       `;
 
+      this.wrapExtraSections();
       this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-hair-style]').forEach((b) => {
         b.addEventListener('click', () => {
           this.setAppearance({ hairStyleId: b.dataset.hairStyle as HairStyleId }, true);
@@ -1095,6 +1145,7 @@ export class SculptEditorController {
         </div>
       `;
 
+      this.wrapExtraSections();
       this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-face-preset]').forEach((b) => {
         b.addEventListener('click', () => this.applyFacePreset(b.dataset.facePreset!));
       });
@@ -1190,6 +1241,7 @@ export class SculptEditorController {
         </div>
       `;
 
+      this.wrapExtraSections();
       this.extraPanel.querySelector('#btn-export-shape-json')?.addEventListener('click', () => {
         const text = this.exportCurrentJModelText();
         const blob = new Blob([text], { type: 'application/json' });
@@ -1260,6 +1312,7 @@ export class SculptEditorController {
         </div>
       `;
 
+      this.wrapExtraSections();
       const nameEl = this.extraPanel.querySelector<HTMLInputElement>('#input-char-name')!;
       this.extraPanel.querySelector('#btn-save-char')?.addEventListener('click', () => {
         void this.saveCurrentAsCharacter(nameEl.value, false);

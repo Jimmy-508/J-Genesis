@@ -2340,6 +2340,16 @@ html:-webkit-full-screen,
   color: var(--text-primary);
 }
 
+/* Extra-panel sections wrapped in collapsible <details> (same mechanism as the
+   sculpt tab's categories): the group frame provides the box, so the nested
+   card / table wrap drops its own border and background — no double frame. */
+.xsec-group > .sculpt-card,
+.xsec-group > .param-table-wrap {
+  border: none;
+  background: transparent;
+  border-radius: 0;
+}
+
 .skin-swatch-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
