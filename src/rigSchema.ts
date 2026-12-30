@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import {
+  buildCollisionSafeHandPose,
+  digitDegToQuaternion,
+  quaternionToDigitDeg,
+} from './handSolver';
 import type { IkChainId, PoseDomain, PoseLimitMode, TemplateManifest } from './types';
 
 export const STANDARD_RIG_ID = 'jg-human-rig';
@@ -555,52 +560,22 @@ export function clampJointEulerDeg(
 
 const _eulerTmp = new THREE.Euler(0, 0, 0, 'XYZ');
 const _axisTmp = new THREE.Vector3();
-const _axisSpreadTmp = new THREE.Vector3();
-const _axisRollTmp = new THREE.Vector3();
-const _matFingerTmp = new THREE.Matrix4();
-const _qLocalTmp = new THREE.Quaternion();
-const _qBasisTmp = new THREE.Quaternion();
-const _qBasisInvTmp = new THREE.Quaternion();
-
-/**
- * Computes an exact anatomical local basis quaternion for MPFB2 A-pose finger/thumb bones,
- * so +X rotation ALWAYS curls palmarly into the palm and Y spreads in the palm plane.
- */
-function getDigitBasisQuaternion(bone: string, out: THREE.Quaternion): boolean {
-  const m = /^(thumb|index|middle|ring|pinky)_0[123]_(l|r)$/.exec(bone);
-  if (!m) return false;
-  const digit = m[1];
-  const isLeft = m[2] === 'l';
-  if (digit === 'thumb') {
-    // Right thumb curls inward/down across palm; left mirrors axial vector (ax, -ay, -az)
-    _axisTmp.set(0.55, isLeft ? 0.45 : -0.45, isLeft ? 0.70 : -0.70).normalize();
-    _axisRollTmp.set(isLeft ? -0.68 : 0.68, -0.25, 0.69).normalize();
-  } else {
-    // Verified MPFB2 palmar flexion axis from jg-adult-male.template.json rightIndexPipDeg
-    _axisTmp.set(0.586506, isLeft ? -0.605154 : 0.605154, isLeft ? -0.53833 : 0.53833).normalize();
-    _axisRollTmp.set(isLeft ? 0.13 : -0.13, -0.55, 0.82).normalize();
-  }
-  _axisSpreadTmp.crossVectors(_axisRollTmp, _axisTmp).normalize();
-  _axisRollTmp.crossVectors(_axisTmp, _axisSpreadTmp).normalize();
-  _matFingerTmp.makeBasis(_axisTmp, _axisSpreadTmp, _axisRollTmp);
-  out.setFromRotationMatrix(_matFingerTmp);
-  return true;
-}
 
 /**
  * Computes the local bone quaternion from anatomical Euler degrees.
  * - For limb twist bones (upperarm_twist_l/r, lowerarm_twist_l/r), rotates purely around rest longitudinal limb vector.
- * - For finger/thumb bones, conjugates into the verified anatomical palmar-flexion basis so +X curls cleanly into the palm!
+ * - For finger/thumb bones, delegates to per-digit palm-aligned orthonormal bases (src/handSolver.ts) so +X curls cleanly toward palm!
  */
 export function jointDegToQuaternion(
   bone: string,
   deg: [number, number, number],
   manifest?: TemplateManifest,
-  out = new THREE.Quaternion()
+  out = new THREE.Quaternion(),
+  liveRestPositions?: Record<string, [number, number, number]>
 ): THREE.Quaternion {
   const spec = JOINT_SPEC_BY_BONE.get(bone);
   if (spec?.twistSegment && manifest) {
-    const childLocal = manifest.skeleton.restLocalPositions[spec.twistSegment.child];
+    const childLocal = liveRestPositions?.[spec.twistSegment.child] ?? manifest.skeleton.restLocalPositions[spec.twistSegment.child];
     if (childLocal) {
       _axisTmp.set(childLocal[0], childLocal[1], childLocal[2]);
       if (_axisTmp.lengthSq() > 1e-8) {
@@ -609,17 +584,9 @@ export function jointDegToQuaternion(
       }
     }
   }
-  if (getDigitBasisQuaternion(bone, _qBasisTmp)) {
-    _eulerTmp.set(
-      THREE.MathUtils.degToRad(deg[0]),
-      THREE.MathUtils.degToRad(deg[1]),
-      THREE.MathUtils.degToRad(deg[2]),
-      'XYZ'
-    );
-    _qLocalTmp.setFromEuler(_eulerTmp);
-    _qBasisInvTmp.copy(_qBasisTmp).invert();
-    return out.copy(_qBasisTmp).multiply(_qLocalTmp).multiply(_qBasisInvTmp).normalize();
-  }
+  const digitQ = digitDegToQuaternion(bone, deg, manifest, out, liveRestPositions);
+  if (digitQ) return digitQ;
+
   _eulerTmp.set(
     THREE.MathUtils.degToRad(deg[0]),
     THREE.MathUtils.degToRad(deg[1]),
@@ -639,7 +606,6 @@ export function quaternionToJointDeg(
     const childLocal = manifest.skeleton.restLocalPositions[spec.twistSegment.child];
     if (childLocal) {
       _axisTmp.set(childLocal[0], childLocal[1], childLocal[2]).normalize().multiplyScalar(spec.twistSegment.sign);
-      // Signed twist angle around longitudinal axis
       const dotV = q.x * _axisTmp.x + q.y * _axisTmp.y + q.z * _axisTmp.z;
       const angleRad = 2 * Math.atan2(dotV, q.w);
       let deg = THREE.MathUtils.radToDeg(angleRad);
@@ -648,16 +614,9 @@ export function quaternionToJointDeg(
       return [+deg.toFixed(2), 0, 0];
     }
   }
-  if (getDigitBasisQuaternion(bone, _qBasisTmp)) {
-    _qBasisInvTmp.copy(_qBasisTmp).invert();
-    _qLocalTmp.copy(_qBasisInvTmp).multiply(q).multiply(_qBasisTmp).normalize();
-    _eulerTmp.setFromQuaternion(_qLocalTmp, 'XYZ');
-    return [
-      +THREE.MathUtils.radToDeg(_eulerTmp.x).toFixed(2),
-      +THREE.MathUtils.radToDeg(_eulerTmp.y).toFixed(2),
-      +THREE.MathUtils.radToDeg(_eulerTmp.z).toFixed(2),
-    ];
-  }
+  const digitDeg = quaternionToDigitDeg(bone, q, manifest);
+  if (digitDeg) return digitDeg;
+
   _eulerTmp.setFromQuaternion(q, 'XYZ');
   return [
     +THREE.MathUtils.radToDeg(_eulerTmp.x).toFixed(2),
@@ -719,44 +678,20 @@ export function mirrorPoseDomain(pose: PoseDomain): PoseDomain {
 }
 
 /**
- * Generates clean anatomically-coordinated 15-bone hand rotations for whole-hand Fist/Open/Spread/Thumb-Opposition macros.
- * Finger flexion curls cleanly along each digit's natural palmar flexion direction.
+ * Generates collision-safe 15-bone hand rotations using per-finger length curves,
+ * independent thumb CMC/MCP/IP kinematics, and real palm/capsule collision resolution (Phase 2.2).
  */
 export function buildHandMacroRotations(
   side: 'l' | 'r',
-  curl: number, // -0.25 (hyper-open) .. 0 (relaxed) .. 1.0 (full fist)
-  spread = 0, // -0.5 (closed together) .. 1.0 (wide open spread)
-  thumbOpp = 0 // 0 (relaxed) .. 1.0 (full thumb opposition across palm)
+  curl: number, // -0.15 (open) .. 0.25 (relaxed) .. 1.0 (full fist)
+  spread = 0, // -0.5 .. 1.0
+  thumbOpp?: number, // 0 .. 1.0 (optional; defaults to smooth grip curve)
+  manifest?: TemplateManifest
 ): Record<string, [number, number, number]> {
-  const s = side === 'l' ? 1 : -1;
-  const out: Record<string, [number, number, number]> = {};
-  const c = Math.max(-0.25, Math.min(1.1, curl));
-  const sp = Math.max(-0.6, Math.min(1.0, spread));
-  const to = Math.max(-0.3, Math.min(1.0, thumbOpp));
-
-  // Four fingers curl inward (+X flexion bends palmarly because rest fingers point +Z and slightly -Y)
-  const fingerMap: Array<{ name: string; spreadMul: number; curlBias: number }> = [
-    { name: 'index', spreadMul: -1.0, curlBias: 0.96 },
-    { name: 'middle', spreadMul: -0.2, curlBias: 1.0 },
-    { name: 'ring', spreadMul: 0.6, curlBias: 1.03 },
-    { name: 'pinky', spreadMul: 1.2, curlBias: 1.06 },
-  ];
-  for (const f of fingerMap) {
-    const fc = c * f.curlBias;
-    out[`${f.name}_01_${side}`] = [+(fc * 82).toFixed(1), +(sp * f.spreadMul * 18 * s).toFixed(1), 0];
-    out[`${f.name}_02_${side}`] = [+(Math.max(0, fc) * 95).toFixed(1), 0, 0];
-    out[`${f.name}_03_${side}`] = [+(Math.max(0, fc) * 72).toFixed(1), 0, 0];
-  }
-
-  // Thumb opposition & curl
-  out[`thumb_01_${side}`] = [
-    +(to * 42 + Math.max(0, c) * 18).toFixed(1),
-    +((to * 48 + Math.max(0, c) * 14) * s).toFixed(1),
-    +((-to * 24 + sp * 20) * s).toFixed(1),
-  ];
-  out[`thumb_02_${side}`] = [+(Math.max(0, c) * 52 + to * 18).toFixed(1), 0, 0];
-  out[`thumb_03_${side}`] = [+(Math.max(0, c) * 58).toFixed(1), 0, 0];
-  return out;
+  const gripPct = Math.max(0, Math.min(100, curl <= 0 ? 0 : curl * 100));
+  const spreadPct = Math.max(-50, Math.min(100, spread * 100));
+  const thumbPct = thumbOpp !== undefined ? Math.max(0, Math.min(100, thumbOpp * 100)) : undefined;
+  return buildCollisionSafeHandPose(side, gripPct, spreadPct, thumbPct, manifest);
 }
 
 export function getDefaultIkChains(): Record<IkChainId, { enabled: boolean; pinned: boolean; target: [number, number, number]; poleOffset: [number, number, number] }> {

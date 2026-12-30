@@ -20,8 +20,8 @@ const gitCommit = resolveGitShortSha();
 export default defineConfig({
   base: '/J-Genesis/',
   define: {
-    __APP_VERSION__: JSON.stringify('v0.2.1'),
-    __APP_PHASE__: JSON.stringify('Phase 2.1'),
+    __APP_VERSION__: JSON.stringify('v0.2.2'),
+    __APP_PHASE__: JSON.stringify('Phase 2.2'),
     __BUILD_DATE__: JSON.stringify(buildDate),
     __GIT_COMMIT__: JSON.stringify(gitCommit),
   },

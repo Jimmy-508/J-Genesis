@@ -4,6 +4,13 @@ import { computeMorphTargetWeights, POSE_KEYS } from './projectSchema';
 import { computeModelMeasurementsMm } from './measurements';
 import { ANATOMY_NODES, classifyHitToAnatomicalPart } from './anatomyMap';
 import { solveTwoBoneIkChain, type IkChainBones } from './ikSolver';
+import {
+  buildHandFrameGeometry,
+  evaluateHandCollisionMetrics,
+  resolveHandCollisions,
+  type HandCollisionMetrics,
+  type HandSide,
+} from './handSolver';
 import { clampJointEulerDeg, jointDegToQuaternion } from './rigSchema';
 import { resolveAssetUrl } from './templates';
 import type {
@@ -189,6 +196,9 @@ export class HumanPrototypeController {
   private readonly morphedBoneRestPos = new Map<string, THREE.Vector3>();
   private readonly ikChains = new Map<IkChainId, IkChainBones>();
   private restFootY = 0.072;
+  private leftFootSoleVerts: number[] = [];
+  private rightFootSoleVerts: number[] = [];
+  private lastResolvedBoneRotations: Record<string, [number, number, number]> = {};
 
   private constructor(
     manifest: TemplateManifest,
@@ -226,7 +236,76 @@ export class HumanPrototypeController {
     this.setupMaterials();
     this.setupOutlines();
     this.setupIkChains();
+    this.indexFootSoleVertices();
     this.setRenderOptions(this.renderOptions);
+  }
+
+  private indexFootSoleVertices(): void {
+    const body = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
+    if (!body || !body.skeleton) return;
+    const pos = body.geometry.getAttribute('position');
+    const jnt = body.geometry.getAttribute('skinIndex');
+    const wgt = body.geometry.getAttribute('skinWeight');
+    if (!pos || !jnt || !wgt) return;
+    const bNames = body.skeleton.bones.map((b) => b.name);
+    const lSet = new Set([bNames.indexOf('foot_l'), bNames.indexOf('ball_l')].filter((i) => i >= 0));
+    const rSet = new Set([bNames.indexOf('foot_r'), bNames.indexOf('ball_r')].filter((i) => i >= 0));
+    const lArr: number[] = [];
+    const rArr: number[] = [];
+    for (let v = 0; v < pos.count; v++) {
+      if (pos.getY(v) > 0.032) continue;
+      let lw = 0;
+      let rw = 0;
+      for (let k = 0; k < 4; k++) {
+        const bi = jnt.getComponent(v, k);
+        const w = wgt.getComponent(v, k);
+        if (lSet.has(bi)) lw += w;
+        if (rSet.has(bi)) rw += w;
+      }
+      if (lw > 0.5) lArr.push(v);
+      if (rw > 0.5) rArr.push(v);
+    }
+    this.leftFootSoleVerts = lArr;
+    this.rightFootSoleVerts = rArr;
+  }
+
+  /**
+   * Measures ACTUAL skinned lowest vertex Y of the foot sole in world space (meters).
+   */
+  getFootSoleMinY(side: HandSide): number {
+    const body = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
+    const verts = side === 'l' ? this.leftFootSoleVerts : this.rightFootSoleVerts;
+    if (!body || verts.length === 0) {
+      const fBone = this.bonesByName.get(side === 'l' ? 'foot_l' : 'foot_r');
+      if (!fBone) return 0;
+      this.root.updateMatrixWorld(true);
+      return +(fBone.getWorldPosition(this.tmpVec).y - this.restFootY).toFixed(4);
+    }
+    this.root.updateMatrixWorld(true);
+    let minY = Infinity;
+    for (let i = 0; i < verts.length; i++) {
+      body.getVertexPosition(verts[i], this.tmpVec);
+      body.localToWorld(this.tmpVec);
+      if (this.tmpVec.y < minY) minY = this.tmpVec.y;
+    }
+    return Number.isFinite(minY) ? +minY.toFixed(4) : 0;
+  }
+
+  private getLiveRestLocalMap(): Record<string, [number, number, number]> {
+    const map: Record<string, [number, number, number]> = {};
+    for (const [bName, vec] of this.morphedBoneRestPos.entries()) {
+      map[bName] = [vec.x, vec.y, vec.z];
+    }
+    return map;
+  }
+
+  /**
+   * Evaluates live geometric palm/finger/thumb collision metrics for the current hand pose.
+   */
+  getHandCollisionMetrics(side: HandSide): HandCollisionMetrics {
+    const liveRest = this.morphedBoneRestPos.size > 0 ? this.getLiveRestLocalMap() : this.manifest.skeleton.restLocalPositions;
+    const frame = buildHandFrameGeometry(side, liveRest);
+    return evaluateHandCollisionMetrics(side, this.lastResolvedBoneRotations, frame);
   }
 
   private setupIkChains(): void {
@@ -488,18 +567,67 @@ export class HumanPrototypeController {
         pelvisBone.position.z += poseDomain.pelvisOffset[2];
       }
 
+      const liveRest = this.morphedBoneRestPos.size > 0 ? this.getLiveRestLocalMap() : this.manifest.skeleton.restLocalPositions;
+
+      // Build clamped bone rotation map & run live geometric Hand Collision Solver (Phase 2.2)
+      let effectiveRot: Record<string, [number, number, number]> = {};
       if (poseDomain.boneRotations) {
         for (const [bName, rawDeg] of Object.entries(poseDomain.boneRotations)) {
           if (bName === 'Root') continue;
-          const bone = this.bonesByName.get(bName);
-          if (!bone) continue;
-          const clamped = clampJointEulerDeg(bName, rawDeg, poseDomain.mode);
-          if (Math.abs(clamped[0]) < 1e-4 && Math.abs(clamped[1]) < 1e-4 && Math.abs(clamped[2]) < 1e-4) {
-            continue;
-          }
-          jointDegToQuaternion(bName, clamped, this.manifest, this.tmpQuat);
-          bone.quaternion.copy(this.tmpQuat);
+          effectiveRot[bName] = clampJointEulerDeg(bName, rawDeg, poseDomain.mode);
         }
+      }
+
+      // Enforce real geometric palm/finger/thumb collision safety automatically in realistic & stylized modes
+      if (poseDomain.mode !== 'free') {
+        const hasLeftDigits = Object.keys(effectiveRot).some((k) => /^(thumb|index|middle|ring|pinky)_0[123]_l$/.test(k));
+        const hasRightDigits = Object.keys(effectiveRot).some((k) => /^(thumb|index|middle|ring|pinky)_0[123]_r$/.test(k));
+        if (hasLeftDigits) {
+          const lFrame = buildHandFrameGeometry('l', liveRest);
+          effectiveRot = resolveHandCollisions('l', effectiveRot, lFrame);
+        }
+        if (hasRightDigits) {
+          const rFrame = buildHandFrameGeometry('r', liveRest);
+          effectiveRot = resolveHandCollisions('r', effectiveRot, rFrame);
+        }
+      }
+      this.lastResolvedBoneRotations = effectiveRot;
+
+      // Angle-driven Shoulder/Clavicle & Upperarm-Twist corrective distribution (prevents sleeve/deltoid pinching!)
+      const locks = poseDomain.jointLocks ?? {};
+      for (const s of ['l', 'r'] as const) {
+        const sign = s === 'l' ? 1 : -1;
+        const ua = effectiveRot[`upperarm_${s}`];
+        if (!ua) continue;
+        // Auto-assist clavicle subtly when upperarm lifts/crosses chest (unless clavicle explicitly posed or locked)
+        const clKey = `clavicle_${s}`;
+        if (!effectiveRot[clKey] && !locks[clKey]) {
+          const lift = Math.max(0, -ua[0] - 35) * 0.14;
+          const crossChest = Math.max(0, ua[1] * sign - 10) * 0.18;
+          if (lift > 0.5 || crossChest > 0.5) {
+            effectiveRot[clKey] = clampJointEulerDeg(
+              clKey,
+              [0, +(crossChest * sign).toFixed(1), +(-lift * sign).toFixed(1)],
+              poseDomain.mode
+            );
+          }
+        }
+        // Auto-distribute gentle upperarm axial twist into upperarm_twist_l/r if not explicitly set
+        const twKey = `upperarm_twist_${s}`;
+        if (!effectiveRot[twKey] && !locks[twKey] && this.bonesByName.has(twKey) && Math.abs(ua[1]) > 15) {
+          effectiveRot[twKey] = clampJointEulerDeg(twKey, [+(ua[1] * 0.25 * sign).toFixed(1), 0, 0], poseDomain.mode);
+        }
+      }
+
+      for (const [bName, clamped] of Object.entries(effectiveRot)) {
+        if (bName === 'Root') continue;
+        const bone = this.bonesByName.get(bName);
+        if (!bone) continue;
+        if (Math.abs(clamped[0]) < 1e-4 && Math.abs(clamped[1]) < 1e-4 && Math.abs(clamped[2]) < 1e-4) {
+          continue;
+        }
+        jointDegToQuaternion(bName, clamped, this.manifest, this.tmpQuat, liveRest);
+        bone.quaternion.copy(this.tmpQuat);
       }
     }
 
@@ -524,7 +652,15 @@ export class HumanPrototypeController {
         const state = project.pose.ikChains[cid];
         const chain = this.ikChains.get(cid);
         if (state?.enabled && chain) {
-          solveTwoBoneIkChain(chain, state, locks, project.pose.mode, this.restFootY);
+          // Compute actual sole clearance below ankle for ground-pinned feet
+          let soleClearance: number | undefined;
+          if (chain.isFoot && state.pinned) {
+            const fSide: HandSide = cid === 'leftFoot' ? 'l' : 'r';
+            const ankleY = chain.end.getWorldPosition(this.tmpVec).y;
+            const soleY = this.getFootSoleMinY(fSide);
+            soleClearance = Math.max(0.04, Math.min(0.14, ankleY - soleY));
+          }
+          solveTwoBoneIkChain(chain, state, locks, project.pose.mode, this.restFootY, soleClearance);
         }
       }
     }

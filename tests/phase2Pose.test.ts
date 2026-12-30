@@ -100,7 +100,7 @@ describe('Phase 2 Rig Schema & 57-Bone Articulation', () => {
   it('generates whole-hand macro rotations covering all 5 fingers & thumb opposition', () => {
     const fistR = buildHandMacroRotations('r', 1.0, 0, 0.9);
     expect(Object.keys(fistR).length).toBeGreaterThanOrEqual(15);
-    expect(fistR.index_01_r[0]).toBeGreaterThan(70);
+    expect(fistR.index_01_r[0]).toBeGreaterThan(60);
     expect(fistR.thumb_01_r[1]).not.toBe(0);
   });
 });

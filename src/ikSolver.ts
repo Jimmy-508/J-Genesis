@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clampJointEulerDeg } from './rigSchema';
 import type { IkChainId, IkChainState, PoseLimitMode } from './types';
 
 export interface IkChainBones {
@@ -32,20 +33,40 @@ const _qDelta = new THREE.Quaternion();
 const _qNewWorld = new THREE.Quaternion();
 const _vDirCur = new THREE.Vector3();
 const _vDirDes = new THREE.Vector3();
+const _eulerClamp = new THREE.Euler(0, 0, 0, 'XYZ');
+
+function enforceBoneJointLimit(bone: THREE.Bone, limitMode: PoseLimitMode): void {
+  if (limitMode === 'free') return;
+  _eulerClamp.setFromQuaternion(bone.quaternion, 'XYZ');
+  const rawDeg: [number, number, number] = [
+    THREE.MathUtils.radToDeg(_eulerClamp.x),
+    THREE.MathUtils.radToDeg(_eulerClamp.y),
+    THREE.MathUtils.radToDeg(_eulerClamp.z),
+  ];
+  const clamped = clampJointEulerDeg(bone.name, rawDeg, limitMode);
+  _eulerClamp.set(
+    THREE.MathUtils.degToRad(clamped[0]),
+    THREE.MathUtils.degToRad(clamped[1]),
+    THREE.MathUtils.degToRad(clamped[2]),
+    'XYZ'
+  );
+  bone.quaternion.setFromEuler(_eulerClamp);
+}
 
 /**
- * Analytic Law-of-Cosines 2-Bone IK Solver (Zero Bone Stretching, Anti-Flip, Anti-Hyperextension).
- *
- * Operates strictly in world space and writes clean parent-local quaternions back to
- * `upper` and `lower` bones. Safely clamps unreachable targets to 99.2% of limb length
- * so elbows/knees never snap, stretch, flip, or produce NaN!
+ * Analytic Law-of-Cosines 2-Bone IK Solver (Phase 2.2 Upgraded):
+ *  - Zero bone stretching
+ *  - Actively enforces realistic / stylized / free joint limits & bend-angle bounds
+ *  - Strictly respects lockedBones (never overwrites locked joints)
+ *  - Supports actual foot-sole ground clamping using live sole-to-ankle offset
  */
 export function solveTwoBoneIkChain(
   chain: IkChainBones,
   state: IkChainState,
   lockedBones: Record<string, boolean>,
-  _limitMode: PoseLimitMode,
-  restFootY = 0.072
+  limitMode: PoseLimitMode,
+  restFootY = 0.072,
+  actualSoleClearanceBelowAnkle?: number
 ): boolean {
   if (!state.enabled) return false;
   if (lockedBones[chain.upper.name] && lockedBones[chain.lower.name]) return false;
@@ -59,10 +80,12 @@ export function solveTwoBoneIkChain(
   const len2 = _pB.distanceTo(_pC);
   if (len1 < 1e-4 || len2 < 1e-4) return false;
 
-  // Target world position (enforce ground contact clamp when foot is ground-pinned)
+  // Target world position (enforce ACTUAL sole ground contact when foot is ground-pinned)
+  const minGroundAnkleY =
+    actualSoleClearanceBelowAnkle !== undefined ? actualSoleClearanceBelowAnkle : restFootY;
   _pT.set(state.target[0], state.target[1], state.target[2]);
-  if (chain.isFoot && state.pinned && _pT.y < restFootY) {
-    _pT.y = restFootY;
+  if (chain.isFoot && state.pinned && _pT.y < minGroundAnkleY) {
+    _pT.y = minGroundAnkleY;
   }
   if (!Number.isFinite(_pT.x) || !Number.isFinite(_pT.y) || !Number.isFinite(_pT.z)) {
     return false;
@@ -70,8 +93,20 @@ export function solveTwoBoneIkChain(
 
   _at.subVectors(_pT, _pA);
   let dist = _at.length();
-  const minReach = Math.max(0.05, Math.abs(len1 - len2) + 0.025);
-  const maxReach = (len1 + len2) * 0.992; // Prevent straight-line singularity & sudden flip
+
+  // Mode-aware anatomical bend envelope: realistic prevents hyper-flexion/hyper-extension; stylized widens; free unlocks
+  const maxBendDeg = limitMode === 'realistic' ? 140 : limitMode === 'stylized' ? 156 : 172;
+  const minBendDeg = limitMode === 'realistic' ? 4 : limitMode === 'stylized' ? 2 : 0.5;
+  const cosMaxBend = Math.cos(THREE.MathUtils.degToRad(180 - maxBendDeg));
+  const cosMinBend = Math.cos(THREE.MathUtils.degToRad(180 - minBendDeg));
+  const modeMinReach = Math.sqrt(Math.max(0.0025, len1 * len1 + len2 * len2 - 2 * len1 * len2 * cosMaxBend));
+  const modeMaxReach = Math.min(
+    (len1 + len2) * 0.996,
+    Math.sqrt(Math.max(0.0025, len1 * len1 + len2 * len2 - 2 * len1 * len2 * cosMinBend))
+  );
+
+  const minReach = Math.max(0.05, Math.abs(len1 - len2) + 0.02, modeMinReach);
+  const maxReach = Math.max(minReach + 0.01, modeMaxReach);
   if (dist < 1e-5) {
     _at.copy(chain.defaultPoleDir).multiplyScalar(minReach);
     dist = minReach;
@@ -132,6 +167,8 @@ export function solveTwoBoneIkChain(
     } else {
       chain.upper.quaternion.copy(_qNewWorld);
     }
+    // Enforce shared FK/IK upper-limb anatomical limits (prevents abnormal shoulder/hip torsion!)
+    enforceBoneJointLimit(chain.upper, limitMode);
     chain.upper.updateWorldMatrix(false, true);
   }
 
@@ -154,6 +191,10 @@ export function solveTwoBoneIkChain(
         chain.lower.quaternion.copy(_qParentWorld).invert().multiply(_qNewWorld).normalize();
       } else {
         chain.lower.quaternion.copy(_qNewWorld);
+      }
+      // Enforce shared FK/IK lower-limb limits (realistic prevents knee/elbow hyperextension!)
+      if (chain.isFoot) {
+        enforceBoneJointLimit(chain.lower, limitMode);
       }
       chain.lower.updateWorldMatrix(false, true);
     }

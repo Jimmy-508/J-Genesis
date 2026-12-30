@@ -1,0 +1,254 @@
+{
+  "version": "v0.2.2",
+  "phase": "Phase 2.2",
+  "verifiedAt": "2026-12-30T09:16:46.647Z",
+  "passedChecks": 8,
+  "totalChecks": 8,
+  "gripCollisionReport": {
+    "l": {
+      "0": {
+        "side": "l",
+        "minTipToPalmClearanceMm": 14.31,
+        "maxPalmPenetrationMm": 0,
+        "minAdjacentFingerClearanceMm": 8.63,
+        "minThumbToFingerClearanceMm": 75.75,
+        "thumbOutsideIndex": true,
+        "fingerClearancesMm": {
+          "index": 48.17,
+          "middle": 57.58,
+          "ring": 44.2,
+          "pinky": 14.31
+        }
+      },
+      "25": {
+        "side": "l",
+        "minTipToPalmClearanceMm": 11.33,
+        "maxPalmPenetrationMm": 0,
+        "minAdjacentFingerClearanceMm": 8.63,
+        "minThumbToFingerClearanceMm": 54.12,
+        "thumbOutsideIndex": true,
+        "fingerClearancesMm": {
+          "index": 38.11,
+          "middle": 43.89,
+          "ring": 30.25,
+          "pinky": 11.33
+        }
+      },
+      "50": {
+        "side": "l",
+        "minTipToPalmClearanceMm": 10.09,
+        "maxPalmPenetrationMm": 0,
+        "minAdjacentFingerClearanceMm": 6.98,
+        "minThumbToFingerClearanceMm": 6.33,
+        "thumbOutsideIndex": true,
+        "fingerClearancesMm": {
+          "index": 22.36,
+          "middle": 28.21,
+          "ring": 21.07,
+          "pinky": 10.09
+        }
+      },
+      "75": {
+        "side": "l",
+        "minTipToPalmClearanceMm": 0.89,
+        "maxPalmPenetrationMm": 0,
+        "minAdjacentFingerClearanceMm": 1.23,
+        "minThumbToFingerClearanceMm": 4.38,
+        "thumbOutsideIndex": true,
+        "fingerClearancesMm": {
+          "index": 1.66,
+          "middle": 1.32,
+          "ring": 0.89,
+          "pinky": 0.93
+        }
+      },
+      "100": {
+        "side": "l",
+        "minTipToPalmClearanceMm": 0.82,
+        "maxPalmPenetrationMm": 0,
+        "minAdjacentFingerClearanceMm": 0.42,
+        "minThumbToFingerClearanceMm": 0.82,
+        "thumbOutsideIndex": true,
+        "fingerClearancesMm": {
+          "index": 1.02,
+          "middle": 1.02,
+          "ring": 1.38,
+          "pinky": 0.82
+        }
+      }
+    },
+    "r": {
+      "0": {
+        "side": "r",
+        "minTipToPalmClearanceMm": 14.31,
+        "maxPalmPenetrationMm": 0,
+        "minAdjacentFingerClearanceMm": 8.63,
+        "minThumbToFingerClearanceMm": 75.75,
+        "thumbOutsideIndex": true,
+        "fingerClearancesMm": {
+          "index": 48.17,
+          "middle": 57.58,
+          "ring": 44.2,
+          "pinky": 14.31
+        }
+      },
+      "25": {
+        "side": "r",
+        "minTipToPalmClearanceMm": 11.33,
+        "maxPalmPenetrationMm": 0,
+        "minAdjacentFingerClearanceMm": 8.63,
+        "minThumbToFingerClearanceMm": 54.12,
+        "thumbOutsideIndex": true,
+        "fingerClearancesMm": {
+          "index": 38.11,
+          "middle": 43.89,
+          "ring": 30.25,
+          "pinky": 11.33
+        }
+      },
+      "50": {
+        "side": "r",
+        "minTipToPalmClearanceMm": 10.09,
+        "maxPalmPenetrationMm": 0,
+        "minAdjacentFingerClearanceMm": 6.98,
+        "minThumbToFingerClearanceMm": 6.33,
+        "thumbOutsideIndex": true,
+        "fingerClearancesMm": {
+          "index": 22.36,
+          "middle": 28.21,
+          "ring": 21.07,
+          "pinky": 10.09
+        }
+      },
+      "75": {
+        "side": "r",
+        "minTipToPalmClearanceMm": 0.89,
+        "maxPalmPenetrationMm": 0,
+        "minAdjacentFingerClearanceMm": 1.23,
+        "minThumbToFingerClearanceMm": 4.38,
+        "thumbOutsideIndex": true,
+        "fingerClearancesMm": {
+          "index": 1.66,
+          "middle": 1.32,
+          "ring": 0.89,
+          "pinky": 0.93
+        }
+      },
+      "100": {
+        "side": "r",
+        "minTipToPalmClearanceMm": 0.82,
+        "maxPalmPenetrationMm": 0,
+        "minAdjacentFingerClearanceMm": 0.42,
+        "minThumbToFingerClearanceMm": 0.82,
+        "thumbOutsideIndex": true,
+        "fingerClearancesMm": {
+          "index": 1.02,
+          "middle": 1.02,
+          "ring": 1.38,
+          "pinky": 0.82
+        }
+      }
+    }
+  },
+  "soleGroundContactReport": {
+    "natural-stand": {
+      "leftSoleY": 0,
+      "rightSoleY": 0,
+      "lowestSole": 0,
+      "ok": true
+    },
+    "sitting": {
+      "leftSoleY": 0.0049,
+      "rightSoleY": 0.0049,
+      "lowestSole": 0.0049,
+      "ok": true
+    },
+    "squat": {
+      "leftSoleY": 0.0013,
+      "rightSoleY": 0.0013,
+      "lowestSole": 0.0013,
+      "ok": true
+    },
+    "lunge": {
+      "leftSoleY": -0.016,
+      "rightSoleY": 0.1789,
+      "lowestSole": -0.016,
+      "ok": true
+    },
+    "combat-ready": {
+      "leftSoleY": -0.0085,
+      "rightSoleY": 0.0471,
+      "lowestSole": -0.0085,
+      "ok": true
+    },
+    "right-straight": {
+      "leftSoleY": 0.006,
+      "rightSoleY": 0.0611,
+      "lowestSole": 0.006,
+      "ok": true
+    },
+    "guard-stance": {
+      "leftSoleY": -0.0065,
+      "rightSoleY": 0.0477,
+      "lowestSole": -0.0065,
+      "ok": true
+    },
+    "side-kick": {
+      "leftSoleY": 0.0024,
+      "rightSoleY": 0.3835,
+      "lowestSole": 0.0024,
+      "ok": true
+    }
+  },
+  "consoleErrorCount": 0,
+  "checks": [
+    {
+      "id": "01",
+      "name": "左右手連續握拳（0/25/50/75/100）零掌面穿透",
+      "ok": true,
+      "detail": "maxPalmPenetrationMm=0mm R100_clear=0.82mm L100_clear=0.82mm"
+    },
+    {
+      "id": "02",
+      "name": "相鄰手指無穿模重疊",
+      "ok": true,
+      "detail": "minAdjacentFingerClearanceMm=0.42mm"
+    },
+    {
+      "id": "03",
+      "name": "握拳拇指位於四指外側且零穿透",
+      "ok": true,
+      "detail": "minThumbClear=0.82mm R_out=true L_out=true"
+    },
+    {
+      "id": "04",
+      "name": "安培右手定則（直導線與螺線管分別校正、零穿模）",
+      "ok": true,
+      "detail": "wireClear=0.63mm solenoidClear=12.01mm"
+    },
+    {
+      "id": "05",
+      "name": "雙手叉腰真實接觸腰側（非偏腹部前方）",
+      "ok": true,
+      "detail": "{\"handL\":[0.1835,1.0034,0.0369],\"handR\":[-0.1835,1.0034,0.0369],\"soleL\":0,\"soleR\":0}"
+    },
+    {
+      "id": "06",
+      "name": "雙手抱胸真實交叉於胸前（不穿胸亦不相撞）",
+      "ok": true,
+      "detail": "{\"handL\":[-0.1245,1.1967,0.1961],\"handR\":[0.1207,1.23,0.1653],\"distHands\":0.249}"
+    },
+    {
+      "id": "07",
+      "name": "右手摸頭自然接觸頭側（零穿入頭顱）",
+      "ok": true,
+      "detail": "{\"head\":[0.0076,1.5876,0.0522],\"handR\":[-0.0677,1.6553,0.045],\"dist\":0.102}"
+    },
+    {
+      "id": "08",
+      "name": "全部站姿／坐姿／蹲姿／格鬥姿勢實際腳底貼地（minSoleY ≈ 0）",
+      "ok": true,
+      "detail": "{\"natural-stand\":{\"leftSoleY\":0,\"rightSoleY\":0,\"lowestSole\":0,\"ok\":true},\"sitting\":{\"leftSoleY\":0.0049,\"rightSoleY\":0.0049,\"lowestSole\":0.0049,\"ok\":true},\"squat\":{\"leftSoleY\":0.0013,\"rightSoleY\":0.0013,\"lowestSole\":0.0013,\"ok\":true},\"lunge\":{\"leftSoleY\":-0.016,\"rightSoleY\":0.1789,\"lowestSole\":-0.016,\"ok\":true},\"combat-ready\":{\"leftSoleY\":-0.0085,\"rightSoleY\":0.0471,\"lowestSole\":-0.0085,\"ok\":true},\"right-straight\":{\"leftSoleY\":0.006,\"rightSoleY\":0.0611,\"lowestSole\":0.006,\"ok\":true},\"guard-stance\":{\"leftSoleY\":-0.0065,\"rightSoleY\":0.0477,\"lowestSole\":-0.0065,\"ok\":true},\"side-kick\":{\"leftSoleY\":0.0024,\"rightSoleY\":0.3835,\"lowestSole\":0.0024,\"ok\":true}}"
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import { HumanPrototypeController } from './humanRig';
 import { ViewportScene } from './viewer';
 import { SkeletonVisualizer } from './skeletonVisualizer';
 import { PoseEditorController } from './poseEditorUi';
+import { buildCollisionSafeHandPose, type HandCollisionMetrics, type HandSide } from './handSolver';
 import { clampJointEulerDeg, getDefaultIkChains, JOINT_SPEC_BY_BONE } from './rigSchema';
 import {
   DEFAULT_TEMPLATE,
@@ -142,6 +143,10 @@ declare global {
       exportJPoseText: (name?: string) => string;
       importJPoseText: (raw: string) => { ok: boolean; error?: string; skippedBones?: string[] };
       getBoneWorldPosition: (boneName: string) => [number, number, number] | null;
+      // Phase 2.2 Geometric Hand Collision & Ground Contact Verification API
+      setHandGrip: (side: HandSide, gripPercent: number, spreadPercent?: number, thumbPercent?: number) => void;
+      getHandCollisionMetrics: (side: HandSide) => HandCollisionMetrics;
+      getFootSoleMinY: (side: HandSide) => number;
     };
   }
 }
@@ -153,8 +158,8 @@ const EXAMPLE_URL_BY_TEMPLATE: Record<string, string> = {
 
 const BUILD_INFO: AppBuildInfo = {
   appName: 'J-Genesis',
-  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.2.1',
-  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 2.1',
+  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.2.2',
+  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 2.2',
   buildDate: typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : '2026-12-30',
   gitCommit: typeof __GIT_COMMIT__ !== 'undefined' ? __GIT_COMMIT__ : 'local',
 };
@@ -2223,6 +2228,29 @@ async function bootstrap(): Promise<void> {
     getBoneWorldPosition: (boneName) => {
       const v = activeRig.getBoneWorldPosition(boneName);
       return v ? [+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)] : null;
+    },
+    setHandGrip: (side, gripPercent, spreadPercent = 0, thumbPercent) => {
+      const map = buildCollisionSafeHandPose(side, gripPercent, spreadPercent, thumbPercent, activeRig.manifest);
+      mutatePoseDomain(
+        (p) => {
+          if (!p.boneRotations) p.boneRotations = {};
+          for (const [b, deg] of Object.entries(map)) {
+            p.boneRotations[b] = clampJointEulerDeg(b, deg, p.mode);
+          }
+          if (side === 'r') p.joints.rightIndexPipDeg = 0;
+        },
+        true,
+        `連續握拳 ${side.toUpperCase()} ${gripPercent}%`
+      );
+      applyAndSync(true, true, true);
+    },
+    getHandCollisionMetrics: (side) => {
+      flushApply();
+      return activeRig.getHandCollisionMetrics(side);
+    },
+    getFootSoleMinY: (side) => {
+      flushApply();
+      return activeRig.getFootSoleMinY(side);
     },
   };
 }

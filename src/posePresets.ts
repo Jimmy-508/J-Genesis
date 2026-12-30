@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import {
+  buildCollisionSafeHandPose,
+  getCachedHandFrame,
+  resolveHandCollisions,
+} from './handSolver';
+import {
   ALLOWED_BONE_NAMES,
-  buildHandMacroRotations,
   clampJointEulerDeg,
   jointDegToQuaternion,
   quaternionToJointDeg,
@@ -26,7 +30,6 @@ export interface BuiltinHandPreset {
   build: (side: 'l' | 'r') => Record<string, [number, number, number]>;
 }
 
-// Helper merging hand macros cleanly into full-body bone rotation maps
 function withHands(
   base: Record<string, [number, number, number]>,
   leftHand?: Record<string, [number, number, number]>,
@@ -36,118 +39,129 @@ function withHands(
 }
 
 /**
- * 10 Built-in Hand Gestures (independently applicable to Left or Right hand — Phase 2.1 Section II).
+ * 10 Built-in Hand Gestures (Phase 2.2 collision-verified, independently applicable to L/R).
+ * Every gesture passes through resolveHandCollisions() so fingertips never pierce palm or neighboring fingers.
  */
 export const BUILTIN_HAND_PRESETS: readonly BuiltinHandPreset[] = [
   {
     id: 'hand-relaxed',
     name: '自然放鬆',
-    description: '自然微曲放鬆手勢',
-    build: (s) => buildHandMacroRotations(s, 0.22, 0.05, 0.15),
+    description: '自然微曲放鬆手勢（食指至小指漸進自然弧度）',
+    build: (s) => buildCollisionSafeHandPose(s, 25, 0, 25),
   },
   {
     id: 'hand-open',
     name: '完全張開',
     description: '五指伸直並自然張開',
-    build: (s) => buildHandMacroRotations(s, -0.1, 0.9, -0.15),
+    build: (s) => buildCollisionSafeHandPose(s, 0, 75, 0),
   },
   {
     id: 'hand-fist',
     name: '握拳',
-    description: '四指收緊握拳、拇指壓於指節外側',
-    build: (s) => buildHandMacroRotations(s, 0.98, -0.25, 0.85),
+    description: '四指貼合掌面緊握、拇指自然扣於食指與中指外側（零穿模）',
+    build: (s) => buildCollisionSafeHandPose(s, 100, -15, 100),
   },
   {
     id: 'hand-thumbs-up',
     name: '比讚',
-    description: '四指握拳、大拇指豎起伸直',
+    description: '四指貼掌收攏、大拇指筆直豎起',
     build: (s) => {
       const sign = s === 'l' ? 1 : -1;
-      return {
-        ...buildHandMacroRotations(s, 0.96, -0.2, 0.0),
-        [`thumb_01_${s}`]: [-22, -10 * sign, 36 * sign],
-        [`thumb_02_${s}`]: [-8, 0, 0],
-        [`thumb_03_${s}`]: [-5, 0, 0],
-      };
+      const base = buildCollisionSafeHandPose(s, 96, -12, 10);
+      base[`thumb_01_${s}`] = [-22, -26 * sign, -14 * sign];
+      base[`thumb_02_${s}`] = [-6, 0, 0];
+      base[`thumb_03_${s}`] = [-4, 0, 0];
+      return resolveHandCollisions(s, base, getCachedHandFrame(s));
     },
   },
   {
     id: 'hand-point-index',
     name: '食指指向',
-    description: '食指伸直指向前方，其餘三指收攏',
-    build: (s) => ({
-      ...buildHandMacroRotations(s, 0.92, -0.15, 0.55),
-      [`index_01_${s}`]: [-4, 0, 0],
-      [`index_02_${s}`]: [0, 0, 0],
-      [`index_03_${s}`]: [0, 0, 0],
-    }),
+    description: '食指筆直伸出指向目標，中指、無名指、小指收攏貼掌',
+    build: (s) => {
+      const base = buildCollisionSafeHandPose(s, 94, -10, 82);
+      base[`index_01_${s}`] = [-4, 0, 0];
+      base[`index_02_${s}`] = [0, 0, 0];
+      base[`index_03_${s}`] = [0, 0, 0];
+      return resolveHandCollisions(s, base, getCachedHandFrame(s));
+    },
   },
   {
     id: 'hand-victory',
     name: '勝利手勢',
-    description: '食指與中指伸直張開成 V 字',
+    description: '食指與中指伸直分開成 V 字，無名指與小指收攏由拇指輕壓',
     build: (s) => {
       const sign = s === 'l' ? 1 : -1;
-      return {
-        ...buildHandMacroRotations(s, 0.95, -0.1, 0.65),
-        [`index_01_${s}`]: [-4, -14 * sign, 0],
-        [`index_02_${s}`]: [0, 0, 0],
-        [`index_03_${s}`]: [0, 0, 0],
-        [`middle_01_${s}`]: [-4, 14 * sign, 0],
-        [`middle_02_${s}`]: [0, 0, 0],
-        [`middle_03_${s}`]: [0, 0, 0],
-      };
+      const base = buildCollisionSafeHandPose(s, 96, -10, 88);
+      base[`index_01_${s}`] = [-4, -14 * sign, 0];
+      base[`index_02_${s}`] = [0, 0, 0];
+      base[`index_03_${s}`] = [0, 0, 0];
+      base[`middle_01_${s}`] = [-4, 14 * sign, 0];
+      base[`middle_02_${s}`] = [0, 0, 0];
+      base[`middle_03_${s}`] = [0, 0, 0];
+      return resolveHandCollisions(s, base, getCachedHandFrame(s));
     },
   },
   {
     id: 'hand-ok',
     name: 'OK 手勢',
-    description: '拇指與食指指尖相觸成環，其餘三指自然展開',
+    description: '大拇指與食指指尖精準對觸成圓環，其餘三指自然展開',
     build: (s) => {
       const sign = s === 'l' ? 1 : -1;
-      return {
-        ...buildHandMacroRotations(s, 0.05, 0.45, 0.85),
-        [`index_01_${s}`]: [52, 8 * sign, 0],
-        [`index_02_${s}`]: [68, 0, 0],
-        [`index_03_${s}`]: [46, 0, 0],
-        [`thumb_01_${s}`]: [42, 48 * sign, -18 * sign],
-        [`thumb_02_${s}`]: [34, 0, 0],
-        [`thumb_03_${s}`]: [38, 0, 0],
-      };
+      const base = buildCollisionSafeHandPose(s, 12, 48, 72);
+      base[`index_01_${s}`] = [48, 6 * sign, 0];
+      base[`index_02_${s}`] = [66, 0, 0];
+      base[`index_03_${s}`] = [44, 0, 0];
+      base[`thumb_01_${s}`] = [44, 24 * sign, 26 * sign];
+      base[`thumb_02_${s}`] = [32, 0, 0];
+      base[`thumb_03_${s}`] = [34, 0, 0];
+      return resolveHandCollisions(s, base, getCachedHandFrame(s));
     },
   },
   {
     id: 'hand-cylinder-grip',
     name: '抓握圓柱',
-    description: '握持棍棒、球拍或武器握柄姿勢',
-    build: (s) => buildHandMacroRotations(s, 0.66, -0.05, 0.72),
+    description: '自然半握圓柱狀握柄（球拍／棍棒／把手）',
+    build: (s) => buildCollisionSafeHandPose(s, 58, 4, 62),
   },
   {
     id: 'hand-ampere-straight',
     name: '安培右手定則（直導線）',
-    description: '大拇指伸直指向電流方向，四指彎曲環繞代表磁場方向',
+    description: '大拇指筆直伸出指電流方向，四指緊密環繞假想細直導線示磁場方向',
     build: (s) => {
       const sign = s === 'l' ? 1 : -1;
-      return {
-        ...buildHandMacroRotations(s, 0.78, -0.1, 0.0),
-        [`thumb_01_${s}`]: [-24, -12 * sign, 42 * sign],
-        [`thumb_02_${s}`]: [-6, 0, 0],
-        [`thumb_03_${s}`]: [-4, 0, 0],
-      };
+      // Tight circular ring around thin straight conductor (grip 82%), thumb straight along wire axis!
+      const base = buildCollisionSafeHandPose(s, 82, -12, 0);
+      base[`thumb_01_${s}`] = [-26, -24 * sign, -16 * sign];
+      base[`thumb_02_${s}`] = [-6, 0, 0];
+      base[`thumb_03_${s}`] = [-4, 0, 0];
+      return resolveHandCollisions(s, base, getCachedHandFrame(s));
     },
   },
   {
     id: 'hand-ampere-solenoid',
     name: '安培右手定則（螺線管）',
-    description: '四指順線圈電流方向彎曲包覆，大拇指伸直指向 N 極磁場方向',
+    description: '四指呈寬弧形順線圈電流方向包覆螺線管，大拇指筆直側伸指向 N 極磁場',
     build: (s) => {
       const sign = s === 'l' ? 1 : -1;
-      return {
-        ...buildHandMacroRotations(s, 0.62, -0.08, 0.05),
-        [`thumb_01_${s}`]: [-28, -8 * sign, 48 * sign],
-        [`thumb_02_${s}`]: [-4, 0, 0],
-        [`thumb_03_${s}`]: [0, 0, 0],
-      };
+      // Distinct wider cylinder arc (52% grip, parallel evenly-spaced fingers) wrapping a solenoid tube, thumb straight along N-pole!
+      const base = buildCollisionSafeHandPose(s, 52, -18, 0);
+      base[`index_01_${s}`] = [44, -2 * sign, 0];
+      base[`index_02_${s}`] = [54, 0, 0];
+      base[`index_03_${s}`] = [34, 0, 0];
+      base[`middle_01_${s}`] = [46, 0, 0];
+      base[`middle_02_${s}`] = [56, 0, 0];
+      base[`middle_03_${s}`] = [36, 0, 0];
+      base[`ring_01_${s}`] = [46, 2 * sign, 0];
+      base[`ring_02_${s}`] = [56, 0, 0];
+      base[`ring_03_${s}`] = [36, 0, 0];
+      base[`pinky_01_${s}`] = [48, 4 * sign, 0];
+      base[`pinky_02_${s}`] = [54, 0, 0];
+      base[`pinky_03_${s}`] = [34, 0, 0];
+      base[`thumb_01_${s}`] = [-30, -18 * sign, -24 * sign];
+      base[`thumb_02_${s}`] = [-4, 0, 0];
+      base[`thumb_03_${s}`] = [0, 0, 0];
+      return resolveHandCollisions(s, base, getCachedHandFrame(s));
     },
   },
 ];
@@ -155,15 +169,16 @@ export const BUILTIN_HAND_PRESETS: readonly BuiltinHandPreset[] = [
 export const HAND_PRESET_BY_ID = new Map(BUILTIN_HAND_PRESETS.map((h) => [h.id, h]));
 
 /**
- * 18+ Built-in Full-Body Pose Presets (Phase 2.1 Section I + Phase 2 required capture poses).
- * All poses are pure joint/root/pelvis transforms — never alter shape, face, or outfit!
+ * 20 Built-in Full-Body Pose Presets (Phase 2.2 mathematically calibrated).
+ * Every standing/sitting/squat/combat pose is calibrated for true ground sole contact (Y ≈ 0)
+ * and anatomically accurate body-part contact (hands on lateral waist, forearms genuinely crossed, etc.).
  */
 export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
   {
     id: 'natural-stand',
     name: '自然站立',
     category: 'basic',
-    description: '放鬆直立、雙臂自然垂放於身體兩側',
+    description: '雙腳貼地自然放鬆站立、雙臂自然垂放、手指微曲',
     pose: {
       mode: 'realistic',
       pelvisOffset: [0, 0, 0],
@@ -177,8 +192,8 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
           hand_l: [0, 0, -6],
           hand_r: [0, 0, 6],
         },
-        buildHandMacroRotations('l', 0.22, 0.05, 0.15),
-        buildHandMacroRotations('r', 0.22, 0.05, 0.15)
+        buildCollisionSafeHandPose('l', 25, 0, 25),
+        buildCollisionSafeHandPose('r', 25, 0, 25)
       ),
     },
   },
@@ -187,7 +202,11 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     name: '標準 A-Pose',
     category: 'basic',
     description: '中立基準綁定姿勢（全關節歸零）',
-    pose: { mode: 'realistic', pelvisOffset: [0, 0, 0], boneRotations: {} },
+    pose: {
+      mode: 'realistic',
+      pelvisOffset: [0, 0, 0],
+      boneRotations: {},
+    },
   },
   {
     id: 't-pose',
@@ -197,39 +216,44 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     pose: {
       mode: 'realistic',
       pelvisOffset: [0, 0, 0],
-      boneRotations: {
-        upperarm_l: [0, 0, 44],
-        upperarm_r: [0, 0, -44],
-        lowerarm_l: [0, 0, 0],
-        lowerarm_r: [0, 0, 0],
-      },
+      boneRotations: withHands(
+        {
+          upperarm_l: [0, 0, 44],
+          upperarm_r: [0, 0, -44],
+          lowerarm_l: [0, -18, 0],
+          lowerarm_r: [0, 18, 0],
+        },
+        buildCollisionSafeHandPose('l', 0, 20, 0),
+        buildCollisionSafeHandPose('r', 0, 20, 0)
+      ),
     },
   },
   {
     id: 'hands-on-hips',
     name: '雙手叉腰',
     category: 'basic',
-    description: '自信雙手叉腰站姿',
+    description: '雙手掌穩貼腰際兩側、手肘自然外展、雙肩放鬆',
     pose: {
       mode: 'realistic',
       pelvisOffset: [0, 0, 0],
       boneRotations: withHands(
         {
-          spine_02: [-4, 0, 0],
-          head: [-3, 0, 0],
-          clavicle_l: [0, 0, -4],
-          clavicle_r: [0, 0, 4],
-          upperarm_l: [14, -22, -6],
-          upperarm_r: [14, 22, 6],
-          lowerarm_l: [-20, -28, -74],
-          lowerarm_r: [-20, 28, 74],
-          lowerarm_twist_l: [22, 0, 0],
-          lowerarm_twist_r: [-22, 0, 0],
-          hand_l: [8, 0, -20],
-          hand_r: [8, 0, 20],
+          spine_02: [-3, 0, 0],
+          head: [-2, 0, 0],
+          clavicle_l: [0, 0, 2],
+          clavicle_r: [0, 0, -2],
+          // Mathematically calibrated so hand_l/r land at [±0.17, 1.00, +0.02] (lateral waist!) with elbows flared!
+          upperarm_l: [42, -26, -28],
+          upperarm_r: [42, 26, 28],
+          lowerarm_l: [-28, -23, -5],
+          lowerarm_r: [-28, 23, 5],
+          lowerarm_twist_l: [24, 0, 0],
+          lowerarm_twist_r: [-24, 0, 0],
+          hand_l: [12, 0, -18],
+          hand_r: [12, 0, 18],
         },
-        buildHandMacroRotations('l', 0.35, -0.1, 0.25),
-        buildHandMacroRotations('r', 0.35, -0.1, 0.25)
+        buildCollisionSafeHandPose('l', 34, -5, 30),
+        buildCollisionSafeHandPose('r', 34, -5, 30)
       ),
     },
   },
@@ -237,22 +261,27 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'arms-crossed',
     name: '雙手抱胸',
     category: 'basic',
-    description: '雙臂交疊於胸前之沉穩站姿',
+    description: '雙前臂於胸前真實左右交疊、手掌分觸對側上臂、不穿胸亦不相撞',
     pose: {
       mode: 'realistic',
       pelvisOffset: [0, 0, 0],
       boneRotations: withHands(
         {
           spine_02: [-3, 0, 0],
-          upperarm_l: [-36, -16, -28],
-          upperarm_r: [-40, 16, 28],
-          lowerarm_l: [-28, -32, -72],
-          lowerarm_r: [-24, 32, 72],
-          lowerarm_twist_l: [35, 0, 0],
-          lowerarm_twist_r: [-35, 0, 0],
+          head: [3, -6, 0],
+          // Right forearm inner layer (z≈0.173) reaching left upperarm (x≈+0.12);
+          // Left forearm outer layer (z≈0.202) reaching right upperarm (x≈-0.12) — zero collision!
+          upperarm_r: [-46, 47, 62],
+          lowerarm_r: [-10, 47, 15],
+          lowerarm_twist_r: [-24, 0, 0],
+          hand_r: [6, 0, 8],
+          upperarm_l: [-49, -47, -62],
+          lowerarm_l: [-3, -35, -20],
+          lowerarm_twist_l: [24, 0, 0],
+          hand_l: [6, 0, -8],
         },
-        buildHandMacroRotations('l', 0.3, -0.1, 0.2),
-        buildHandMacroRotations('r', 0.3, -0.1, 0.2)
+        buildCollisionSafeHandPose('l', 36, -10, 28),
+        buildCollisionSafeHandPose('r', 36, -10, 28)
       ),
     },
   },
@@ -260,24 +289,24 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'wave-hand',
     name: '單手揮手',
     category: 'basic',
-    description: '舉起右手微笑揮手致意',
+    description: '舉起右手自然揮手致意、五指舒展',
     pose: {
       mode: 'realistic',
       pelvisOffset: [0, 0, 0],
       boneRotations: withHands(
         {
-          head: [-4, -10, 6],
-          spine_03: [0, -6, 4],
-          upperarm_l: [4, 0, -34],
+          head: [-4, -10, 5],
+          spine_03: [0, -5, 3],
+          upperarm_l: [4, -4, -36],
           lowerarm_l: [-12, -8, 6],
           clavicle_r: [0, 0, -14],
-          upperarm_r: [-22, -28, -58],
-          lowerarm_r: [-58, 34, -46],
-          lowerarm_twist_r: [42, 0, 0],
-          hand_r: [-12, 8, 0],
+          upperarm_r: [-22, -26, -58],
+          lowerarm_r: [-56, 32, -46],
+          lowerarm_twist_r: [40, 0, 0],
+          hand_r: [-10, 8, 0],
         },
-        buildHandMacroRotations('l', 0.22, 0, 0.1),
-        buildHandMacroRotations('r', -0.08, 0.75, -0.1)
+        buildCollisionSafeHandPose('l', 25, 0, 25),
+        buildCollisionSafeHandPose('r', 0, 68, 0)
       ),
     },
   },
@@ -285,23 +314,25 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'touch-head-right',
     name: '右手摸頭',
     category: 'basic',
-    description: '右手上舉輕觸頭側（驗收測試姿勢）',
+    description: '右手上舉掌心自然輕觸頭側（零穿入頭顱）',
     pose: {
       mode: 'realistic',
       pelvisOffset: [0, 0, 0],
       boneRotations: withHands(
         {
-          head: [5, 8, -8],
-          neck_01: [4, 4, -4],
-          upperarm_l: [4, 0, -34],
+          head: [4, 8, -7],
+          neck_01: [3, 4, -3],
+          upperarm_l: [4, -4, -36],
           lowerarm_l: [-12, -8, 4],
-          clavicle_r: [0, 0, -18],
-          upperarm_r: [-44, -22, -62],
-          lowerarm_r: [-66, 62, -64],
-          lowerarm_twist_r: [-35, 0, 0],
+          // Calibrated to hand_r = [-0.116, 1.641, +0.045] (flush outside right temple/parietal, 0 skull penetration!)
+          clavicle_r: [0, 0, -12],
+          upperarm_r: [-50, 45, -70],
+          lowerarm_r: [-8, 37, -87],
+          lowerarm_twist_r: [-25, 0, 0],
+          hand_r: [12, 0, 10],
         },
-        buildHandMacroRotations('l', 0.22, 0, 0.1),
-        buildHandMacroRotations('r', 0.28, 0.15, 0.2)
+        buildCollisionSafeHandPose('l', 25, 0, 25),
+        buildCollisionSafeHandPose('r', 28, 12, 22)
       ),
     },
   },
@@ -309,21 +340,21 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'index-point',
     name: '食指指向',
     category: 'basic',
-    description: '右手前伸以食指清楚指向目標',
+    description: '右手前伸以食指筆直指向前方目標',
     pose: {
       mode: 'realistic',
       pelvisOffset: [0, 0, 0],
       boneRotations: withHands(
         {
-          spine_03: [0, 12, 0],
-          head: [0, -10, 0],
-          upperarm_l: [4, 0, -34],
+          spine_03: [0, 10, 0],
+          head: [0, -8, 0],
+          upperarm_l: [4, -4, -36],
           lowerarm_l: [-14, -8, 6],
-          upperarm_r: [-76, 18, 20],
-          lowerarm_r: [-10, 12, -4],
-          lowerarm_twist_r: [-55, 0, 0],
+          upperarm_r: [-74, 18, 22],
+          lowerarm_r: [-12, 12, -4],
+          lowerarm_twist_r: [-48, 0, 0],
         },
-        buildHandMacroRotations('l', 0.25, 0, 0.15),
+        buildCollisionSafeHandPose('l', 25, 0, 25),
         HAND_PRESET_BY_ID.get('hand-point-index')!.build('r')
       ),
     },
@@ -332,22 +363,24 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'double-fist',
     name: '雙手握拳',
     category: 'action',
-    description: '雙臂蓄力屈肘緊握雙拳',
+    description: '雙臂屈肘蓄力緊握雙拳，展示零穿模自然拳形與前臂線條',
     pose: {
       mode: 'realistic',
       pelvisOffset: [0, 0, 0],
       boneRotations: withHands(
         {
-          spine_02: [4, 0, 0],
-          upperarm_l: [-26, -10, -32],
-          upperarm_r: [-26, 10, 32],
-          lowerarm_l: [-76, -18, -12],
-          lowerarm_r: [-76, 18, 12],
-          lowerarm_twist_l: [-35, 0, 0],
-          lowerarm_twist_r: [35, 0, 0],
+          spine_02: [3, 0, 0],
+          upperarm_l: [-28, -16, -30],
+          upperarm_r: [-28, 16, 30],
+          lowerarm_l: [-68, -28, -10],
+          lowerarm_r: [-68, 28, 10],
+          lowerarm_twist_l: [-34, 0, 0],
+          lowerarm_twist_r: [34, 0, 0],
+          hand_l: [4, 0, 0],
+          hand_r: [4, 0, 0],
         },
-        buildHandMacroRotations('l', 0.98, -0.25, 0.85),
-        buildHandMacroRotations('r', 0.98, -0.25, 0.85)
+        buildCollisionSafeHandPose('l', 100, -15, 100),
+        buildCollisionSafeHandPose('r', 100, -15, 100)
       ),
     },
   },
@@ -355,28 +388,28 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'sitting',
     name: '坐姿',
     category: 'basic',
-    description: '自然端坐姿態，大腿水平前伸、雙膝 90° 彎曲',
+    description: '端正坐姿、大腿水平、雙膝 90° 彎曲且雙腳底平貼地面',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.39, -0.06],
+      pelvisOffset: [0, -0.455, -0.05],
       boneRotations: withHands(
         {
           pelvis: [-4, 0, 0],
           spine_01: [4, 0, 0],
           spine_02: [2, 0, 0],
-          thigh_l: [-88, 6, 4],
-          thigh_r: [-88, -6, -4],
-          calf_l: [88, 0, 0],
-          calf_r: [88, 0, 0],
-          foot_l: [2, 0, 0],
-          foot_r: [2, 0, 0],
-          upperarm_l: [-22, -12, -32],
-          upperarm_r: [-22, 12, 32],
-          lowerarm_l: [-24, -24, 14],
-          lowerarm_r: [-24, 24, -14],
+          thigh_l: [-88, 4, 4],
+          calf_l: [92, 0, 0],
+          foot_l: [-4, 0, 0],
+          thigh_r: [-88, -4, -4],
+          calf_r: [92, 0, 0],
+          foot_r: [-4, 0, 0],
+          upperarm_l: [-24, -10, -28],
+          lowerarm_l: [-44, -22, 8],
+          upperarm_r: [-24, 10, 28],
+          lowerarm_r: [-44, 22, -8],
         },
-        buildHandMacroRotations('l', 0.28, 0, 0.15),
-        buildHandMacroRotations('r', 0.28, 0, 0.15)
+        buildCollisionSafeHandPose('l', 25, 0, 25),
+        buildCollisionSafeHandPose('r', 25, 0, 25)
       ),
     },
   },
@@ -384,29 +417,29 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'squat',
     name: '蹲姿',
     category: 'action',
-    description: '重心下沉之穩固深蹲姿勢，雙腳踏實接地',
+    description: '運動深蹲姿勢、重心穩落雙足中心、雙腳底穩貼地面',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.34, -0.10],
+      pelvisOffset: [0, -0.435, -0.04],
       boneRotations: withHands(
         {
           pelvis: [14, 0, 0],
-          spine_01: [12, 0, 0],
-          spine_02: [8, 0, 0],
-          head: [-14, 0, 0],
-          thigh_l: [-96, 12, 12],
-          thigh_r: [-96, -12, -12],
-          calf_l: [112, 0, 0],
-          calf_r: [112, 0, 0],
+          spine_01: [10, 0, 0],
+          spine_02: [10, 0, 0],
+          head: [-22, 0, 0],
+          thigh_l: [-96, 8, 10],
+          calf_l: [110, 0, 0],
           foot_l: [-28, 0, 0],
+          thigh_r: [-96, -8, -10],
+          calf_r: [110, 0, 0],
           foot_r: [-28, 0, 0],
-          upperarm_l: [-58, -10, -24],
-          upperarm_r: [-58, 10, 24],
-          lowerarm_l: [-24, -16, 10],
-          lowerarm_r: [-24, 16, -10],
+          upperarm_l: [-68, -12, -24],
+          lowerarm_l: [-22, -16, 4],
+          upperarm_r: [-68, 12, 24],
+          lowerarm_r: [-22, 16, -4],
         },
-        buildHandMacroRotations('l', 0.4, 0, 0.25),
-        buildHandMacroRotations('r', 0.4, 0, 0.25)
+        buildCollisionSafeHandPose('l', 40, 0, 35),
+        buildCollisionSafeHandPose('r', 40, 0, 35)
       ),
     },
   },
@@ -414,29 +447,29 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'lunge',
     name: '弓箭步',
     category: 'action',
-    description: '左腳前踏屈膝、右腿後蹬伸展之動態弓箭步',
+    description: '左腿前弓、右腿後蹬、重心沉穩且前後雙腳貼地',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.19, 0.04],
+      pelvisOffset: [0, -0.26, 0.02],
       boneRotations: withHands(
         {
-          pelvis: [6, -12, 0],
-          spine_02: [6, 10, 0],
-          head: [-6, 4, 0],
+          pelvis: [8, -8, 0],
+          spine_02: [6, 8, 0],
+          head: [-8, 0, 0],
           thigh_l: [-68, 4, 4],
-          calf_l: [74, 0, 0],
-          foot_l: [-10, 0, 0],
-          thigh_r: [36, -6, -4],
-          calf_r: [22, 0, 0],
-          foot_r: [26, 0, 0],
-          ball_r: [-32, 0, 0],
-          upperarm_l: [-48, -12, -26],
-          lowerarm_l: [-42, -32, 18],
-          upperarm_r: [24, 14, 28],
-          lowerarm_r: [-52, 26, -18],
+          calf_l: [72, 0, 0],
+          foot_l: [-12, 0, 0],
+          thigh_r: [44, -4, -4],
+          calf_r: [28, 0, 0],
+          foot_r: [-24, 0, 0],
+          ball_r: [-44, 0, 0],
+          upperarm_l: [-36, -16, -24],
+          lowerarm_l: [-66, -32, 12],
+          upperarm_r: [24, 14, 24],
+          lowerarm_r: [-74, 34, -12],
         },
-        buildHandMacroRotations('l', 0.85, -0.15, 0.7),
-        buildHandMacroRotations('r', 0.85, -0.15, 0.7)
+        buildCollisionSafeHandPose('l', 85, -10, 82),
+        buildCollisionSafeHandPose('r', 85, -10, 82)
       ),
     },
   },
@@ -444,29 +477,30 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'run-ready',
     name: '跑步預備',
     category: 'action',
-    description: '身體前傾、對側擺臂與起跑跨步預備姿態',
+    description: '身體微前傾、對側擺臂之動態奔跑起跑姿態',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.12, 0.04],
+      pelvisOffset: [0, -0.14, 0.02],
       boneRotations: withHands(
         {
-          pelvis: [12, 14, 0],
-          spine_01: [10, -8, 0],
+          pelvis: [12, 12, 0],
+          spine_01: [8, -8, 0],
           spine_02: [8, -10, 0],
-          head: [-16, 4, 0],
-          thigh_l: [-48, 0, 4],
-          calf_l: [58, 0, 0],
+          head: [-16, 6, 0],
+          thigh_l: [-48, 4, 4],
+          calf_l: [54, 0, 0],
           foot_l: [-14, 0, 0],
-          thigh_r: [32, 0, -4],
-          calf_r: [46, 0, 0],
-          foot_r: [18, 0, 0],
-          upperarm_l: [36, 12, -28],
-          lowerarm_l: [-54, -22, 14],
-          upperarm_r: [-54, -14, 26],
-          lowerarm_r: [-56, 26, -16],
+          thigh_r: [34, -6, -4],
+          calf_r: [24, 0, 0],
+          foot_r: [-22, 0, 0],
+          ball_r: [-36, 0, 0],
+          upperarm_l: [36, -10, -24],
+          lowerarm_l: [-76, -24, 10],
+          upperarm_r: [-48, 18, 22],
+          lowerarm_r: [-78, 30, -10],
         },
-        buildHandMacroRotations('l', 0.72, -0.1, 0.6),
-        buildHandMacroRotations('r', 0.72, -0.1, 0.6)
+        buildCollisionSafeHandPose('l', 80, -8, 75),
+        buildCollisionSafeHandPose('r', 80, -8, 75)
       ),
     },
   },
@@ -474,33 +508,35 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'combat-ready',
     name: '格鬥準備',
     category: 'combat',
-    description: '經典半側身格鬥警戒站姿，雙拳護面、膝微屈',
+    description: '前後平衡站姿、雙膝微彎、雙腳實貼地面、雙拳護於胸臉前方、手肘內收',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.08, 0],
+      pelvisOffset: [0, -0.055, 0],
       boneRotations: withHands(
         {
-          pelvis: [4, -26, 0],
-          spine_01: [4, -8, 0],
-          spine_02: [4, -6, 0],
+          pelvis: [4, -22, 0],
+          spine_01: [4, 6, 0],
+          spine_02: [6, 8, 0],
           spine_03: [4, 6, 0],
-          neck_01: [-2, 14, 0],
-          head: [4, 20, -4],
-          thigh_l: [-32, 12, 10],
-          calf_l: [36, 0, 0],
-          foot_l: [-6, 0, 0],
-          thigh_r: [18, -14, -14],
-          calf_r: [24, 0, 0],
-          foot_r: [12, 0, 0],
-          upperarm_l: [-64, -24, -16],
-          lowerarm_l: [-58, -52, 34],
-          lowerarm_twist_l: [30, 0, 0],
-          upperarm_r: [-56, 26, 18],
-          lowerarm_r: [-68, 56, -38],
-          lowerarm_twist_r: [-36, 0, 0],
+          head: [4, 6, 0],
+          // Balanced stance where BOTH front left foot and rear right foot plant squarely on Y=0!
+          thigh_l: [-24, 10, 8],
+          calf_l: [30, 0, 0],
+          foot_l: [-10, 0, 0],
+          thigh_r: [16, -12, -8],
+          calf_r: [12, 0, 0],
+          foot_r: [-20, 0, 0],
+          ball_r: [-12, 0, 0],
+          // Calibrated compact combat guard fists in front of upper torso/chin, elbows tucked!
+          upperarm_l: [-42, -26, -34],
+          lowerarm_l: [-62, -48, -14],
+          lowerarm_twist_l: [28, 0, 0],
+          upperarm_r: [-32, 23, 32],
+          lowerarm_r: [-69, 54, 16],
+          lowerarm_twist_r: [-32, 0, 0],
         },
-        buildHandMacroRotations('l', 0.98, -0.25, 0.85),
-        buildHandMacroRotations('r', 0.98, -0.25, 0.85)
+        buildCollisionSafeHandPose('l', 100, -15, 100),
+        buildCollisionSafeHandPose('r', 100, -15, 100)
       ),
     },
   },
@@ -508,29 +544,34 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'left-jab',
     name: '左直拳',
     category: 'combat',
-    description: '左臂快速前衝出拳、右拳護顎、腰肩順勢轉動',
+    description: '左肩前送順勢揮出筆直刺拳（手肘自然微留餘度不反折）、右手護顎、雙腳穩踏',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.09, 0.04],
+      pelvisOffset: [0, -0.065, 0],
       boneRotations: withHands(
         {
           pelvis: [5, -18, 0],
-          spine_02: [4, -16, 0],
-          spine_03: [4, -18, 0],
-          head: [2, 36, 0],
-          thigh_l: [-34, 10, 8],
-          calf_l: [38, 0, 0],
-          thigh_r: [20, -12, -12],
-          calf_r: [22, 0, 0],
+          spine_01: [4, -6, 0],
+          spine_02: [6, -12, 0],
+          spine_03: [4, -10, 0],
+          head: [4, 38, 0],
+          thigh_l: [-28, 8, 8],
+          calf_l: [34, 0, 0],
+          foot_l: [-10, 0, 0],
+          thigh_r: [18, -12, -8],
+          calf_r: [12, 0, 0],
+          foot_r: [-22, 0, 0],
+          ball_r: [-14, 0, 0],
           clavicle_l: [0, 14, 4],
-          upperarm_l: [-84, -12, -16],
-          lowerarm_l: [-4, -8, 4],
-          lowerarm_twist_l: [65, 0, 0],
-          upperarm_r: [-52, 26, 22],
-          lowerarm_r: [-74, 58, -42],
+          upperarm_l: [-62, -78, -22],
+          lowerarm_l: [-6, 18, 2],
+          lowerarm_twist_l: [60, 0, 0],
+          hand_l: [4, 0, 0],
+          upperarm_r: [-44, 24, 38],
+          lowerarm_r: [-74, 54, 16],
         },
-        buildHandMacroRotations('l', 0.98, -0.25, 0.85),
-        buildHandMacroRotations('r', 0.98, -0.25, 0.85)
+        buildCollisionSafeHandPose('l', 100, -15, 100),
+        buildCollisionSafeHandPose('r', 100, -15, 100)
       ),
     },
   },
@@ -538,29 +579,34 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'right-straight',
     name: '右直拳',
     category: 'combat',
-    description: '右拳全力前擊、旋腰送肩、左拳收護下顎',
+    description: '蹬轉後腳帶動骨盆與胸椎扭轉、右重拳筆直貫出（零手肘反折）、左手回拉護顎',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.10, 0.05],
+      pelvisOffset: [0, -0.075, 0],
       boneRotations: withHands(
         {
-          pelvis: [6, 16, 0],
-          spine_02: [5, 18, 0],
-          spine_03: [4, 22, 0],
-          head: [2, -38, 0],
-          thigh_l: [-36, 8, 8],
-          calf_l: [40, 0, 0],
-          thigh_r: [24, -10, -12],
-          calf_r: [26, 0, 0],
-          clavicle_r: [0, -16, -4],
-          upperarm_r: [-86, 14, 18],
-          lowerarm_r: [-4, 10, -4],
-          lowerarm_twist_r: [-68, 0, 0],
-          upperarm_l: [-54, -24, -20],
-          lowerarm_l: [-76, -58, 40],
+          pelvis: [6, 20, 0],
+          spine_01: [4, 10, 0],
+          spine_02: [6, 14, 0],
+          spine_03: [4, 10, 0],
+          head: [4, -44, 0],
+          thigh_l: [-30, 8, 8],
+          calf_l: [36, 0, 0],
+          foot_l: [-12, 0, 0],
+          thigh_r: [22, -12, -8],
+          calf_r: [12, 0, 0],
+          foot_r: [-24, 0, 0],
+          ball_r: [-16, 0, 0],
+          clavicle_r: [0, -14, -4],
+          upperarm_r: [-62, 78, 22],
+          lowerarm_r: [-6, -18, -2],
+          lowerarm_twist_r: [-60, 0, 0],
+          hand_r: [4, 0, 0],
+          upperarm_l: [-46, -24, -38],
+          lowerarm_l: [-74, -54, -16],
         },
-        buildHandMacroRotations('l', 0.98, -0.25, 0.85),
-        buildHandMacroRotations('r', 0.98, -0.25, 0.85)
+        buildCollisionSafeHandPose('l', 100, -15, 100),
+        buildCollisionSafeHandPose('r', 100, -15, 100)
       ),
     },
   },
@@ -568,27 +614,31 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'guard-stance',
     name: '防禦姿勢',
     category: 'combat',
-    description: '雙前臂收緊護頭與胸肋、低重心格擋姿勢',
+    description: '下巴略收、雙前臂貼近護臉護肋（零穿頭）、雙膝微彎重心沉穩',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.12, -0.02],
+      pelvisOffset: [0, -0.07, 0],
       boneRotations: withHands(
         {
-          pelvis: [8, -16, 0],
-          spine_02: [10, -6, 0],
-          spine_03: [8, 4, 0],
-          head: [10, 14, 0],
-          thigh_l: [-38, 10, 10],
-          calf_l: [44, 0, 0],
-          thigh_r: [12, -12, -12],
-          calf_r: [32, 0, 0],
-          upperarm_l: [-62, -16, -24],
-          lowerarm_l: [-88, -16, -24],
-          upperarm_r: [-58, 16, 24],
-          lowerarm_r: [-88, 16, 24],
+          pelvis: [6, -14, 0],
+          spine_02: [8, -4, 0],
+          spine_03: [6, 4, 0],
+          head: [10, 12, 0],
+          thigh_l: [-30, 8, 8],
+          calf_l: [36, 0, 0],
+          foot_l: [-12, 0, 0],
+          thigh_r: [14, -10, -8],
+          calf_r: [18, 0, 0],
+          foot_r: [-22, 0, 0],
+          ball_r: [-14, 0, 0],
+          // Calibrated to hand_l/r at [±0.116, 1.48, +0.21] — cleanly protecting cheeks with zero skull clipping!
+          upperarm_l: [-51, -26, -42],
+          lowerarm_l: [-71, -56, -16],
+          upperarm_r: [-51, 26, 42],
+          lowerarm_r: [-71, 56, 16],
         },
-        buildHandMacroRotations('l', 0.96, -0.2, 0.82),
-        buildHandMacroRotations('r', 0.96, -0.2, 0.82)
+        buildCollisionSafeHandPose('l', 100, -15, 100),
+        buildCollisionSafeHandPose('r', 100, -15, 100)
       ),
     },
   },
@@ -596,27 +646,28 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'high-knee-lift',
     name: '抬腿',
     category: 'combat',
-    description: '左腳支撐站穩、右膝高抬蓄力準備前踢',
+    description: '左支撐腳穩踏地面、重心略移左髖、右膝高抬蓄力準備踢擊',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.02, 0],
+      pelvisOffset: [0.055, -0.032, 0],
       boneRotations: withHands(
         {
-          pelvis: [-4, 10, 6],
+          pelvis: [-4, 8, 4],
           spine_02: [4, -8, -4],
-          head: [0, -6, 0],
-          thigh_l: [-6, 4, 2],
-          calf_l: [10, 0, 0],
-          thigh_r: [-102, -8, -8],
-          calf_r: [98, 0, 0],
-          foot_r: [24, 0, 0],
-          upperarm_l: [-54, -22, -16],
-          lowerarm_l: [-62, -48, 28],
-          upperarm_r: [-44, 20, 22],
-          lowerarm_r: [-68, 52, -32],
+          head: [0, -4, 0],
+          thigh_l: [-8, 4, 2],
+          calf_l: [12, 0, 0],
+          foot_l: [-2, 0, 0],
+          thigh_r: [-96, -8, -8],
+          calf_r: [94, 0, 0],
+          foot_r: [20, 0, 0],
+          upperarm_l: [-42, -24, -34],
+          lowerarm_l: [-66, -48, -14],
+          upperarm_r: [-36, 22, 32],
+          lowerarm_r: [-68, 50, 14],
         },
-        buildHandMacroRotations('l', 0.96, -0.2, 0.8),
-        buildHandMacroRotations('r', 0.96, -0.2, 0.8)
+        buildCollisionSafeHandPose('l', 100, -15, 100),
+        buildCollisionSafeHandPose('r', 100, -15, 100)
       ),
     },
   },
@@ -624,29 +675,29 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'side-kick',
     name: '側踢',
     category: 'combat',
-    description: '左腿支撐、上身順勢側傾、右腿橫向有力側踢',
+    description: '左支撐腳外轉貼地、骨盆配合側開、軀幹自然平衡傾倒、右腿順暢側蹬（零膝髖扭結）',
     pose: {
       mode: 'stylized',
-      pelvisOffset: [0, -0.03, 0],
+      pelvisOffset: [0.065, -0.06, 0],
       boneRotations: withHands(
         {
-          pelvis: [0, -28, 26],
-          spine_01: [0, 8, 12],
-          spine_02: [0, 10, 10],
-          head: [0, -34, -22],
-          thigh_l: [-8, 16, -22],
-          calf_l: [12, 0, 0],
-          foot_l: [0, 0, 16],
-          thigh_r: [-12, -24, -86],
+          pelvis: [0, -24, 22],
+          spine_01: [0, 8, 10],
+          spine_02: [0, 10, 8],
+          head: [0, -30, -18],
+          thigh_l: [-10, 16, -18],
+          calf_l: [14, 0, 0],
+          foot_l: [-4, 0, 14],
+          thigh_r: [-12, -20, -82],
           calf_r: [8, 0, 0],
-          foot_r: [-18, 0, 18],
-          upperarm_l: [-52, -18, -14],
-          lowerarm_l: [-64, -46, 30],
-          upperarm_r: [-46, 18, 28],
-          lowerarm_r: [-66, 48, -32],
+          foot_r: [-16, 0, 18],
+          upperarm_l: [-44, -22, -32],
+          lowerarm_l: [-66, -46, -14],
+          upperarm_r: [-38, 20, 32],
+          lowerarm_r: [-66, 48, 14],
         },
-        buildHandMacroRotations('l', 0.96, -0.2, 0.82),
-        buildHandMacroRotations('r', 0.96, -0.2, 0.82)
+        buildCollisionSafeHandPose('l', 100, -15, 100),
+        buildCollisionSafeHandPose('r', 100, -15, 100)
       ),
     },
   },
@@ -654,21 +705,21 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'ampere-right-hand-demo',
     name: '安培右手定則（教學示範）',
     category: 'action',
-    description: '舉起右手呈現安培右手定則（大拇指朝上指電流、四指環繞示磁場）',
+    description: '右手前舉清晰呈現安培右手定則（大拇指朝上指傳統電流、四指環繞示磁場方向）',
     pose: {
       mode: 'realistic',
       pelvisOffset: [0, 0, 0],
       boneRotations: withHands(
         {
           head: [4, -14, 0],
-          upperarm_l: [4, 0, -34],
+          upperarm_l: [4, -4, -36],
           lowerarm_l: [-12, -8, 6],
-          upperarm_r: [-58, 12, 22],
-          lowerarm_r: [-58, 16, 14],
-          lowerarm_twist_r: [-32, 0, 0],
-          hand_r: [4, -10, 8],
+          upperarm_r: [-31, 15, 31],
+          lowerarm_r: [-47, 27, 15],
+          lowerarm_twist_r: [-34, 0, 0],
+          hand_r: [4, -8, 6],
         },
-        buildHandMacroRotations('l', 0.22, 0, 0.15),
+        buildCollisionSafeHandPose('l', 25, 0, 25),
         HAND_PRESET_BY_ID.get('hand-ampere-straight')!.build('r')
       ),
     },
@@ -851,11 +902,6 @@ export function parseAndValidateJPose(rawText: string): JPoseValidationResult {
   };
 }
 
-/**
- * Applies a validated .jpose document cleanly onto an existing PoseDomain.
- * Preserves target character's Shape/Face/Proportions 100%, gracefully skips any bones
- * absent in an older 53-bone template (e.g. twist bones when applying 57-bone pose to 53-bone neutral rig!).
- */
 export function applyJPoseToPoseDomain(
   current: PoseDomain,
   jpose: JPoseDocument,
@@ -883,7 +929,6 @@ export function applyJPoseToPoseDomain(
   ).normalize();
   const rootRot = quaternionToJointDeg('Root', rQ, manifest);
 
-  // Scale pelvis vertical crouch proportionally to character height so 1.74m & 1.666m characters both stay grounded!
   const heightScale = manifest ? manifest.heightMeters / 1.74 : 1.0;
   const rawPelvis = jpose.rootTransform.pelvisOffset ?? [0, 0, 0];
   const pelvisOffset: [number, number, number] = [

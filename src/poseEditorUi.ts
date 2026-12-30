@@ -1,5 +1,5 @@
+import { buildCollisionSafeHandPose } from './handSolver';
 import {
-  buildHandMacroRotations,
   clampJointEulerDeg,
   getDefaultIkChains,
   getJointsByRegion,
@@ -80,9 +80,9 @@ export class PoseEditorController {
   private xray = true;
   private showGizmo = true;
   private gizmoSpace: GizmoSpace = 'local';
-  private handMacroState: Record<'l' | 'r', { curl: number; spread: number; thumb: number }> = {
-    l: { curl: 0, spread: 0, thumb: 0 },
-    r: { curl: 0, spread: 0, thumb: 0 },
+  private handMacroState: Record<'l' | 'r', { grip: number; spread: number; thumb: number }> = {
+    l: { grip: 25, spread: 0, thumb: 25 },
+    r: { grip: 25, spread: 0, thumb: 25 },
   };
   private customPoses: JPoseDocument[] = [];
   private libraryFilter: 'all' | 'basic' | 'action' | 'combat' | 'custom' = 'all';
@@ -576,48 +576,80 @@ export class PoseEditorController {
 
     this.container.append(card);
 
-    // Whole-Hand Macro Controls when Left or Right Hand region is selected
+    // Whole-Hand Continuous Grip Control (0=Open, 25=Relaxed, 50=Half, 75=Near Fist, 100=Full Fist + Collision Guard)
     if (this.activeRegion === 'leftHand' || this.activeRegion === 'rightHand') {
       const side: 'l' | 'r' = this.activeRegion === 'leftHand' ? 'l' : 'r';
       const st = this.handMacroState[side];
       const macroCard = document.createElement('div');
       macroCard.className = 'pose-joint-card';
-      macroCard.innerHTML = `<div class="pose-joint-head"><strong>${side === 'l' ? '左手' : '右手'}整手快速控制</strong></div>`;
+      macroCard.innerHTML = `<div class="pose-joint-head"><strong>${side === 'l' ? '左手' : '右手'}連續握拳與防穿模控制</strong></div>`;
 
-      const macros: Array<{ key: 'curl' | 'spread' | 'thumb'; label: string; min: number; max: number }> = [
-        { key: 'curl', label: '握拳／張開', min: -20, max: 100 },
+      const applyMacro = (record: boolean) => {
+        const rotMap = buildCollisionSafeHandPose(side, st.grip, st.spread, st.thumb, this.host.getManifest());
+        this.host.mutatePose((p) => {
+          if (!p.boneRotations) p.boneRotations = {};
+          const lks = p.jointLocks ?? {};
+          for (const [b, d] of Object.entries(rotMap)) {
+            if (!lks[b]) p.boneRotations[b] = clampJointEulerDeg(b, d, p.mode);
+          }
+          if (side === 'r') p.joints.rightIndexPipDeg = 0;
+        }, record, `${side === 'l' ? '左手' : '右手'}連續握拳 ${st.grip}%`);
+      };
+
+      // Quick stage buttons: 0 / 25 / 50 / 75 / 100
+      const stageRow = document.createElement('div');
+      stageRow.className = 'pose-mode-row';
+      const stages: Array<{ val: number; lbl: string }> = [
+        { val: 0, lbl: '0 張開' },
+        { val: 25, lbl: '25 放鬆' },
+        { val: 50, lbl: '50 半握' },
+        { val: 75, lbl: '75 近拳' },
+        { val: 100, lbl: '100 握拳' },
+      ];
+      for (const sg of stages) {
+        const sb = document.createElement('button');
+        sb.type = 'button';
+        sb.className = `chip-btn${Math.abs(st.grip - sg.val) <= 3 ? ' active' : ''}`;
+        sb.dataset.handStage = `${side}-${sg.val}`;
+        sb.textContent = sg.lbl;
+        sb.addEventListener('click', () => {
+          st.grip = sg.val;
+          st.thumb = sg.val;
+          applyMacro(true);
+          this.render();
+        });
+        stageRow.append(sb);
+      }
+      macroCard.append(stageRow);
+
+      const macros: Array<{ key: 'grip' | 'spread' | 'thumb'; label: string; min: number; max: number }> = [
+        { key: 'grip', label: '握拳開合（0–100）', min: 0, max: 100 },
         { key: 'spread', label: '五指張開／併攏', min: -50, max: 100 },
-        { key: 'thumb', label: '拇指對掌', min: 0, max: 100 },
+        { key: 'thumb', label: '拇指對掌（CMC）', min: 0, max: 100 },
       ];
       for (const mc of macros) {
         const row = document.createElement('div');
         row.className = 'pose-axis-inputs';
         row.innerHTML = `
           <span class="pose-pos-lbl">${mc.label}</span>
-          <input type="range" id="hand-macro-${side}-${mc.key}" class="control-slider" min="${mc.min}" max="${mc.max}" step="1" value="${Math.round(st[mc.key] * 100)}" />
-          <span class="control-unit">${Math.round(st[mc.key] * 100)}%</span>
+          <input type="range" id="hand-macro-${side}-${mc.key}" class="control-slider" min="${mc.min}" max="${mc.max}" step="1" value="${Math.round(st[mc.key])}" />
+          <span class="control-unit">${Math.round(st[mc.key])}%</span>
         `;
         const sl = row.querySelector<HTMLInputElement>('input')!;
         const unitEl = row.querySelector('.control-unit')!;
         sl.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.host.beginEditTransaction(`${side === 'l' ? '左手' : '右手'}${mc.label}`); });
         sl.addEventListener('input', (e) => {
           e.stopPropagation();
-          st[mc.key] = Number(sl.value) / 100;
+          st[mc.key] = Number(sl.value);
+          if (mc.key === 'grip') st.thumb = Number(sl.value);
           unitEl.textContent = `${sl.value}%`;
-          const rotMap = buildHandMacroRotations(side, st.curl, st.spread, st.thumb);
-          this.host.mutatePose((p) => {
-            if (!p.boneRotations) p.boneRotations = {};
-            const lks = p.jointLocks ?? {};
-            for (const [b, d] of Object.entries(rotMap)) {
-              if (!lks[b]) p.boneRotations[b] = clampJointEulerDeg(b, d, p.mode);
-            }
-          }, false);
+          applyMacro(false);
         });
         sl.addEventListener('pointerup', () => this.host.commitEditTransaction());
         macroCard.append(row);
       }
 
-      // Quick hand gesture chips (available in Phase 2.1, and fist/open quick actions in Phase 2!)
+      // Quick hand gesture chips
       const handGrid = document.createElement('div');
       handGrid.className = 'pose-preset-mini-grid';
       const list = this.enableLibraryTab ? BUILTIN_HAND_PRESETS : BUILTIN_HAND_PRESETS.slice(0, 4);
