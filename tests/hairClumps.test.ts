@@ -20,18 +20,18 @@ function ellRadius(p: THREE.Vector3, fit: SkullFitMetrics): number {
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-describe('REN solid-clump hair prototype (mechanism replacement)', () => {
-  it('is a prototype only: not registered in the catalog', () => {
+describe('REN solid-clump hair (catalog style ren-clump, 定版)', () => {
+  it('is registered in the catalog as ren-clump', () => {
     const ids = HAIR_STYLE_CATALOG.map((h) => h.id as string);
-    expect(ids).not.toContain('ren-clump');
-    expect(ids).not.toContain('ren-clump-v3');
-    expect(HAIR_STYLE_CATALOG.length).toBe(14);
+    expect(ids).toContain('ren-clump');
+    expect(HAIR_STYLE_CATALOG.find((h) => h.id === 'ren-clump')?.name).toBe('REN・束感層次');
+    expect(HAIR_STYLE_CATALOG.length).toBe(15);
   });
 
   it('builds a chunky clump count (far fewer, larger units than ribbons)', () => {
     const { clumps } = buildRenClumpHair(maleFit);
     expect(clumps).toBeGreaterThanOrEqual(40);
-    expect(clumps).toBeLessThanOrEqual(80);
+    expect(clumps).toBeLessThanOrEqual(90);
   });
 
   it('builds deterministically (fixed seed)', () => {
@@ -65,6 +65,24 @@ describe('REN solid-clump hair prototype (mechanism replacement)', () => {
     }
   });
 
+  it('seals the crown whorl centre (no scalp patch from above)', () => {
+    const { geometry } = buildRenClumpHair(maleFit);
+    const arr = geometry.getAttribute('position');
+    const v = new THREE.Vector3();
+    let nearPole = 0;
+    for (let i = 0; i < arr.count; i++) {
+      v.fromBufferAttribute(arr, i);
+      const dx = v.x - maleFit.center.x;
+      const dz = v.z - maleFit.center.z;
+      const nearAxis = Math.sqrt(dx * dx + dz * dz) < 0.011;
+      const high = v.y > maleFit.center.y + maleFit.ry * 0.88;
+      if (nearAxis && high) nearPole++;
+    }
+    // The whorl plug roots converge on the pole: their root rings must put
+    // real geometry within 11mm of the crown axis near the top of the head.
+    expect(nearPole).toBeGreaterThanOrEqual(8);
+  });
+
   it('covers the back of the head down to the nape (no cap look)', () => {
     const { geometry } = buildRenClumpHair(maleFit);
     const arr = geometry.getAttribute('position');
@@ -79,7 +97,48 @@ describe('REN solid-clump hair prototype (mechanism replacement)', () => {
     expect(lowBack).toBeGreaterThan(60);
   });
 
-  it('fringe never sheets down over the face front (tips stay above the brow band)', () => {
+  it('back hair reaches the upper neck (Jimmy 2026-12-31 length ruling)', () => {
+    const { geometry } = buildRenClumpHair(maleFit);
+    const arr = geometry.getAttribute('position');
+    const v = new THREE.Vector3();
+    // Eye line in head-local terms is centre.y - 0.008 (fit centre = eye
+    // +0.008); the upper neck sits ~55mm below the eye line at the back.
+    const neckY = maleFit.center.y - 0.008 - 0.055;
+    let minBackY = Infinity;
+    let belowNeckBand = 0;
+    for (let i = 0; i < arr.count; i++) {
+      v.fromBufferAttribute(arr, i);
+      const behind = v.z < maleFit.center.z - maleFit.rz * 0.55;
+      if (!behind) continue;
+      minBackY = Math.min(minBackY, v.y);
+      if (v.y < maleFit.center.y - maleFit.ry * 0.5) belowNeckBand++;
+    }
+    expect(minBackY).toBeLessThanOrEqual(neckY);
+    expect(belowNeckBand).toBeGreaterThanOrEqual(15);
+  });
+
+  it('fringe tips land on the brow line, never over the eyes', () => {
+    const { geometry } = buildRenClumpHair(maleFit);
+    const arr = geometry.getAttribute('position');
+    const v = new THREE.Vector3();
+    // Brow band centre ~= centre.y + 0.012 (centre = eye +0.008, brow ~=
+    // eye +0.02); eye line = centre.y - 0.008.
+    const browY = maleFit.center.y + 0.012;
+    const eyeY = maleFit.center.y - 0.008;
+    let minFrontY = Infinity;
+    for (let i = 0; i < arr.count; i++) {
+      v.fromBufferAttribute(arr, i);
+      const inFront = v.z > maleFit.center.z + maleFit.rz * 0.45;
+      const central = Math.abs(v.x - maleFit.center.x) < maleFit.rx * 0.62;
+      if (inFront && central) minFrontY = Math.min(minFrontY, v.y);
+    }
+    // Longest central tips reach into the brow band (at or just past its
+    // centre) but stay clearly above the eye line.
+    expect(minFrontY).toBeLessThanOrEqual(browY + 0.002);
+    expect(minFrontY).toBeGreaterThanOrEqual(eyeY + 0.01);
+  });
+
+  it('fringe never sheets down over the face front', () => {
     const { geometry } = buildRenClumpHair(maleFit);
     const arr = geometry.getAttribute('position');
     const v = new THREE.Vector3();

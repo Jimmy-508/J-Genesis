@@ -324,7 +324,7 @@ describe('Phase 3.4-3.9 MPFB2 Real Morph Pack, Face Presets, Hairstyles & Cel Li
     const crisp = buildSculptedHairstyleGeometry('short-crisp', fit);
     expect(pa.count).toBeGreaterThan(crisp.getAttribute('position').count);
     expect(HAIR_STYLE_CATALOG.some((h) => h.id === 'ren-layered')).toBe(true);
-    expect(createDefaultAppearance('male').hairStyleId).toBe('ren-layered');
+    expect(createDefaultAppearance('male').hairStyleId).toBe('ren-clump');
     expect(createDefaultAppearance('female').hairStyleId).toBe('medium-layered');
   });
 

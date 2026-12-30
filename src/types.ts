@@ -177,6 +177,9 @@ export type HairStyleId =
   | 'medium-layered'
   | 'long-flowing'
   | 'ren-layered'
+  // 2026-12-31: solid-clump mechanism (hairClumps.ts), Jimmy-approved
+  // 定版 as REN's official style and the male default.
+  | 'ren-clump'
   // 2026-12-30 catalog redesign (Task G): strand-system styles at ren-layered's
   // generation grade. Old six stay available; retirement awaits Jimmy's pick.
   | 'urban-crisp'

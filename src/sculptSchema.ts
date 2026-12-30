@@ -277,7 +277,7 @@ export function createDefaultAppearance(gender: TemplateManifest['genderPreset']
     skinGloss: 26,
     skinDetail: 45,
     skinColorVariation: isFemale ? 68 : 58,
-    hairStyleId: isFemale ? 'medium-layered' : 'ren-layered',
+    hairStyleId: isFemale ? 'medium-layered' : 'ren-clump',
     hairColor: isFemale ? '#2b201c' : '#1b1d24',
     eyebrowStyleId: isFemale ? 'thin' : 'natural',
     eyebrowColor: '#251e1a',
@@ -806,7 +806,7 @@ export function parseAndValidateJModel(rawText: string): JModelValidationResult 
         skinColorVariation: safeNum(appRaw.skinColorVariation, defApp.skinColorVariation ?? 60),
         hairStyleId:
           typeof appRaw.hairStyleId === 'string' &&
-          ['short-crisp', 'short-natural', 'side-part', 'textured-fluffy', 'medium-layered', 'long-flowing', 'ren-layered', 'urban-crisp', 'deep-side-part', 'tousled-volume', 'curtain-medium', 'shoulder-bob', 'long-straight', 'long-wave'].includes(appRaw.hairStyleId)
+          ['short-crisp', 'short-natural', 'side-part', 'textured-fluffy', 'medium-layered', 'long-flowing', 'ren-layered', 'ren-clump', 'urban-crisp', 'deep-side-part', 'tousled-volume', 'curtain-medium', 'shoulder-bob', 'long-straight', 'long-wave'].includes(appRaw.hairStyleId)
             ? (appRaw.hairStyleId as HairStyleId)
             : defApp.hairStyleId,
         hairColor: safeHex(appRaw.hairColor, defApp.hairColor),

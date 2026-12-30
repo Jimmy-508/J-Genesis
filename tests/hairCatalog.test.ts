@@ -42,7 +42,7 @@ describe('catalog redesign strand styles (Task G)', () => {
     for (const id of ['short-crisp', 'short-natural', 'side-part', 'textured-fluffy', 'medium-layered', 'long-flowing', 'ren-layered'] as HairStyleId[]) {
       expect(ids).toContain(id);
     }
-    expect(HAIR_STYLE_CATALOG.length).toBe(14);
+    expect(HAIR_STYLE_CATALOG.length).toBe(15);
   });
 
   it('builds deterministically for every new style (fixed seeds)', () => {

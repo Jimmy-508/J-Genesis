@@ -191,9 +191,9 @@ export class HumanPrototypeController {
   private hairOutlineObj: THREE.Mesh | null = null;
   private hairGeoCache = new Map<HairStyleId, THREE.BufferGeometry>();
   private activeHairStyleId: HairStyleId | null = null;
-  /** True while the REN solid-clump prototype geometry (not a catalog style)
-   *  is on the hair meshes; the next real setHairStyle() call restores the
-   *  catalog geometry even if the style id is unchanged. */
+  /** True while the QA hook's directly-built clump geometry is on the hair
+   *  meshes; the next real setHairStyle() call restores the cached catalog
+   *  geometry even if the style id is unchanged. */
   private prototypeHairActive = false;
   private skullFit: ReturnType<typeof estimateSkullFitInHeadLocal> | null = null;
 
@@ -327,7 +327,7 @@ export class HumanPrototypeController {
     headBone.add(this.hairContainer);
 
     const hairPair = this.materialPairs.get('Hair');
-    const initStyle: HairStyleId = this.manifest.genderPreset === 'female' ? 'medium-layered' : 'ren-layered';
+    const initStyle: HairStyleId = this.manifest.genderPreset === 'female' ? 'medium-layered' : 'ren-clump';
     const geo = buildSculptedHairstyleGeometry(initStyle, this.skullFit);
     refreshCreaseAttribute(geo);
     this.hairGeoCache.set(initStyle, geo);
@@ -364,11 +364,12 @@ export class HumanPrototypeController {
   }
 
   /**
-   * QA/prototype hook: swap in the REN solid-clump hair geometry (see
-   * hairClumps.ts) WITHOUT touching the catalog, the appearance data or any
-   * template default. Applying any real appearance afterwards restores the
-   * catalog hairstyle via setHairStyle(). Returns geometry stats for
-   * verification reports, or null when the hair rig is not ready.
+   * QA hook: swap in a freshly built REN solid-clump geometry (the
+   * registered 'ren-clump' catalog style, see hairClumps.ts) WITHOUT
+   * touching the appearance data. Applying any real appearance afterwards
+   * restores the cached catalog geometry via setHairStyle(). Returns
+   * geometry stats for verification reports, or null when the hair rig is
+   * not ready.
    */
   applyRenClumpPrototypeHair(): { clumps: number; vertices: number; triangles: number } | null {
     if (!this.hairMeshObj || !this.hairOutlineObj || !this.skullFit) return null;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { SkullFitMetrics } from './hairLibrary';
 
 /**
- * REN hair — SOLID CLUMP mechanism (prototype v3, 2026-12-31).
+ * REN hair — SOLID CLUMP mechanism (catalog style 'ren-clump', 定版 2026-12-31).
  *
  * Why a new mechanism: Jimmy's live verdict on the ribbon system (ren-layered
  * and the whole strand catalog) was 「像西瓜皮」 — the defects are structural
@@ -12,26 +12,30 @@ import type { SkullFitMetrics } from './hairLibrary';
  * equidistant row of teeth. Patching parameters cannot remove any of those,
  * so this builder replaces the mechanism outright:
  *
- * - NO base shell, NO ribbons. The hairstyle is ~70 chunky SOLID clumps
+ * - NO base shell, NO ribbons. The hairstyle is ~77 chunky SOLID clumps
  *   (the figurine / anime-figure approach): each clump is a swept volume
  *   whose cross-section is a teardrop hexagon — thick at the root, tapering
  *   along its length, ending in a true point.
  * - Coverage comes from the clumps themselves: wide roots are planted
  *   slightly inside the skull and overlap their neighbours, so there is no
- *   under-layer and no rim line anywhere.
+ *   under-layer and no rim line anywhere. A dedicated whorl group roots
+ *   almost at the pole so the crown centre shows no scalp from above.
  * - Every clump differs in width, thickness, length, sweep and shade
  *   (fixed-seed PRNG): no repeated spacing, no teeth row, no seam ring —
  *   root polar angles are staggered per clump precisely so no horizontal
  *   band can form.
- * - Flow follows the R2-01 REN design: diagonally swept separated fringe
- *   ending above the brow line, crown mass flowing forward over the fringe
- *   roots, side clumps running along the ear line, and two staggered back
- *   rows layering down to a centre nape point.
+ * - Flow follows the R2-01 REN design, with lengths ruled by Jimmy
+ *   (2026-12-31): fringe tips land ON the brow line (the brow band sits at
+ *   polar angle ≈1.43–1.47 on this skull fit — centre y = eye +0.008, brow
+ *   ≈ eye +0.02), side clumps run along the ear line down past the ear,
+ *   and the back rows layer down over the nape to the upper neck, ending
+ *   in a centre nape point. Short hair read as a watermelon shell largely
+ *   because the lengths stopped mid-forehead / mid-skull.
  *
- * PROTOTYPE ONLY: this builder is deliberately NOT registered in
- * HAIR_STYLE_CATALOG and is not any template's default. It is applied
- * through HumanPrototypeController.applyRenClumpPrototypeHair() (QA API)
- * so Jimmy can judge the mechanism before any catalog decision.
+ * Jimmy approved the mechanism on the v3 prototype (2026-12-31) and ruled
+ * it REN's official style: registered in HAIR_STYLE_CATALOG as 'ren-clump'
+ * (「REN・束感層次」) and set as the male default. ren-layered stays in the
+ * catalog untouched as the previous generation.
  */
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -191,17 +195,22 @@ export function buildRenClumpHair(fit: SkullFitMetrics): RenClumpHairResult {
   const specs: ClumpSpec[] = [];
   const push = (s: ClumpSpec) => specs.push(s);
 
-  // 1) Fringe — 13 separated clumps, diagonally swept (R2-01), tips ending
-  //    above the brow line (phi <= ~1.31) at deliberately uneven lengths:
-  //    centre slightly longer, seeded scatter everywhere, root phi staggered
-  //    on two levels so no horizontal root band can appear.
+  // 1) Fringe — 13 separated clumps, diagonally swept (R2-01), tips landing
+  //    ON the brow line (Jimmy 2026-12-31: the v3 tips stopped mid-forehead
+  //    at phi <= 1.31, a big part of the watermelon-shell read). Brow band
+  //    centre is at phi ~= 1.45 on this fit. The tip lengths follow the
+  //    R2-01 edge: centre spikes longest (into the brow band), grading
+  //    shorter toward the temples, with wide seeded scatter — a uniform
+  //    tip line reads as a blunt curtain, not as separated spikes. Root
+  //    phi staggered on two levels so no horizontal root band can appear.
+  //    Tips stay ~13mm above the eye line, so nothing sheets over the eyes.
   const fringeCount = 13;
   for (let i = 0; i < fringeCount; i++) {
     const u = (i / (fringeCount - 1)) * 2 - 1; // -1 right .. +1 left
     const tipPhi = clamp(
-      1.15 + 0.09 * (1 - Math.abs(u)) + (rng() - 0.5) * 0.13,
-      1.08,
-      1.31
+      1.49 + 0.02 * (1 - Math.abs(u)) - 0.16 * Math.pow(Math.abs(u), 1.5) + (rng() - 0.5) * 0.18,
+      1.31,
+      1.53
     );
     push({
       theta0: u * 0.98 + (rng() - 0.5) * 0.05,
@@ -235,9 +244,30 @@ export function buildRenClumpHair(fit: SkullFitMetrics): RenClumpHairResult {
     });
   }
 
+  // 2b) Whorl plug — 7 short clumps rooted almost AT the pole (phi ~0.05),
+  //     flowing outward under the crown mass. The crown ring alone leaves a
+  //     bare diamond of scalp at the very centre of the whorl (visible in
+  //     the v3 top view); these wide, low roots converge on the pole and
+  //     close it, their tips tucking beneath the crown clumps.
+  const whorlCount = 7;
+  for (let k = 0; k < whorlCount; k++) {
+    push({
+      theta0: (k / whorlCount) * Math.PI * 2 + 0.55 + (rng() - 0.5) * 0.12,
+      phi0: 0.045 + rng() * 0.02,
+      dTheta: (k % 2 === 0 ? 1 : -1) * (0.08 + rng() * 0.08),
+      phi1: 0.4 + rng() * 0.09,
+      halfWidth: 0.0195 + rng() * 0.0015,
+      halfThick: 0.0082,
+      peakLoft: 1.07,
+      shadeMul: 0.96 + rng() * 0.08,
+    });
+  }
+
   // 3) Sides — 7 clumps per side running down along the ear line: a narrow
   //    sideburn point in front of the ear, the rest covering the ear's upper
-  //    half with tips at mid-ear, drifting back as they descend.
+  //    half; lengths grade longer toward the back (Jimmy 2026-12-31: side
+  //    lengths must connect fringe and back hair, not stop at mid-ear) so
+  //    the rear side clumps reach below the ear toward the nape.
   for (const s of [1, -1]) {
     for (let j = 0; j < 7; j++) {
       const isSideburn = j === 0;
@@ -245,7 +275,7 @@ export function buildRenClumpHair(fit: SkullFitMetrics): RenClumpHairResult {
         theta0: s * (1.02 + j * 0.135) + (rng() - 0.5) * 0.04,
         phi0: 0.44 + (j % 2) * 0.08 + rng() * 0.03,
         dTheta: s * (0.04 + j * 0.028),
-        phi1: (isSideburn ? 1.5 : 1.56) + rng() * 0.12,
+        phi1: (isSideburn ? 1.58 : 1.66 + j * 0.05) + rng() * 0.1,
         halfWidth: isSideburn ? 0.0105 : 0.0168 + rng() * 0.002,
         halfThick: 0.0068,
         peakLoft: 1.066,
@@ -254,18 +284,20 @@ export function buildRenClumpHair(fit: SkullFitMetrics): RenClumpHairResult {
     }
   }
 
-  // 3b) Rear-side locks — 2 clumps per side behind the ear, flowing down
-  //     toward the nape: without them the quadrant behind/below the ear
-  //     (between the side row's end and the back rows' azimuth range) is
-  //     bare skin, as the first prototype screenshots showed.
+  // 3b) Rear-side locks — 3 clumps per side behind the ear, flowing down
+  //     past the ear's lower edge to the nape: without them the quadrant
+  //     behind/below the ear (between the side row's end and the back
+  //     rows' azimuth range) is a bare skin band in the side view, as the
+  //     v3 screenshots showed. The third lock bridges into the back lower
+  //     row's azimuth range so side and back coverage is continuous.
   for (const s of [1, -1]) {
-    for (let j = 0; j < 2; j++) {
+    for (let j = 0; j < 3; j++) {
       push({
-        theta0: s * (1.92 + j * 0.16) + (rng() - 0.5) * 0.04,
-        phi0: 0.52 + j * 0.3 + rng() * 0.03,
+        theta0: s * (1.9 + j * 0.15) + (rng() - 0.5) * 0.04,
+        phi0: 0.5 + j * 0.26 + rng() * 0.03,
         dTheta: s * 0.05,
-        phi1: 1.78 + rng() * 0.12,
-        halfWidth: 0.0162 + rng() * 0.002,
+        phi1: 1.98 + j * 0.07 + rng() * 0.1,
+        halfWidth: 0.0168 + rng() * 0.002,
         halfThick: 0.007,
         peakLoft: 1.06,
         shadeMul: 0.92 + rng() * 0.1,
@@ -274,7 +306,7 @@ export function buildRenClumpHair(fit: SkullFitMetrics): RenClumpHairResult {
   }
 
   // 4) Back upper row — 11 clumps fanning over the back of the head,
-  //    tips around the occipital line.
+  //    tips reaching past the occipital line over the lower row's roots.
   const backUp = 11;
   for (let k = 0; k < backUp; k++) {
     const u = (k / (backUp - 1)) * 2 - 1;
@@ -282,7 +314,7 @@ export function buildRenClumpHair(fit: SkullFitMetrics): RenClumpHairResult {
       theta0: Math.PI + u * 1.0 + (rng() - 0.5) * 0.04,
       phi0: 0.38 + (k % 2) * 0.07 + rng() * 0.03,
       dTheta: u * 0.1,
-      phi1: 1.42 + (1 - Math.abs(u)) * 0.1 + rng() * 0.1,
+      phi1: 1.58 + (1 - Math.abs(u)) * 0.06 + rng() * 0.08,
       halfWidth: 0.0164 + rng() * 0.002,
       halfThick: 0.0075,
       peakLoft: 1.08,
@@ -291,8 +323,10 @@ export function buildRenClumpHair(fit: SkullFitMetrics): RenClumpHairResult {
   }
 
   // 5) Back lower row — 11 clumps rooted lower, staggered BETWEEN the upper
-  //    row's roots, layering down to the nape; centre longest, lengths
-  //    scattered so the nape edge is broken, never a teeth row.
+  //    row's roots, layering down over the nape to the UPPER NECK
+  //    (phi ~2.04–2.32, R2-01 back view; v3 stopped at phi <= 2.02, mid-
+  //    skull, which was the other half of the shell read). Centre longest,
+  //    lengths scattered so the nape edge is broken, never a teeth row.
   const backLow = 11;
   for (let k = 0; k < backLow; k++) {
     const u = ((k + 0.5) / backLow) * 2 - 1;
@@ -300,7 +334,7 @@ export function buildRenClumpHair(fit: SkullFitMetrics): RenClumpHairResult {
       theta0: Math.PI + u * 1.06 + (rng() - 0.5) * 0.04,
       phi0: 0.88 + rng() * 0.06,
       dTheta: u * 0.07,
-      phi1: clamp(1.84 + (1 - Math.abs(u)) * 0.13 + (rng() - 0.5) * 0.13, 1.76, 2.02),
+      phi1: clamp(2.12 + (1 - Math.abs(u)) * 0.12 + (rng() - 0.5) * 0.12, 2.04, 2.32),
       halfWidth: 0.0158 + rng() * 0.002,
       halfThick: 0.0072,
       peakLoft: 1.062,
@@ -309,12 +343,13 @@ export function buildRenClumpHair(fit: SkullFitMetrics): RenClumpHairResult {
   }
 
   // 6) Centre nape point — the single longer spike at the very centre of
-  //    the nape (R2-01 back view), over the lower row.
+  //    the nape (R2-01 back view), reaching furthest down the upper neck
+  //    over the lower row.
   push({
     theta0: Math.PI,
-    phi0: 1.04,
+    phi0: 0.98,
     dTheta: 0,
-    phi1: 2.07,
+    phi1: 2.34,
     halfWidth: 0.0092,
     halfThick: 0.0058,
     peakLoft: 1.07,

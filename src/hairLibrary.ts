@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { HairStyleId } from './types';
+import { buildRenClumpHair } from './hairClumps';
 
 export interface HairStyleMeta {
   id: HairStyleId;
@@ -15,6 +16,7 @@ export const HAIR_STYLE_CATALOG: readonly HairStyleMeta[] = [
   { id: 'medium-layered', name: '中長髮', description: '及肩柔順層次內扣與臉側修飾長束' },
   { id: 'long-flowing', name: '長髮', description: '過肩垂墜分層長髮與柔美空氣瀏海' },
   { id: 'ren-layered', name: 'REN 層次短髮', description: 'JG-M001 REN 專屬：分束瀏海落至眉線、髮旋髮流、覆耳側束與漸短頸後' },
+  { id: 'ren-clump', name: 'REN・束感層次', description: 'JG-M001 REN 定版：實心髮束塊——分束瀏海落至眉線、髮旋密合、側束覆耳下、後髮覆頸至頸部上段' },
   { id: 'urban-crisp', name: '都會俐落短髮', description: '緊貼頭型的短分束瀏海、兩側收淨、頸後漸短——俐落都會輪廓（新目錄）' },
   { id: 'deep-side-part', name: '三七深側分', description: '深側分大片斜掠瀏海、髮流單向收束、不對稱份量感（新目錄）' },
   { id: 'tousled-volume', name: '蓬鬆層次碎髮', description: '高聳髮量、多向碎束與髮旋動勢、瀏海長短錯落（新目錄）' },
@@ -714,6 +716,7 @@ export function buildSculptedHairstyleGeometry(
   styleId: HairStyleId,
   fit: SkullFitMetrics
 ): THREE.BufferGeometry {
+  if (styleId === 'ren-clump') return buildRenClumpHair(fit).geometry;
   if (styleId === 'ren-layered') return buildRenLayeredGeometry(fit);
   const strandCfg = STRAND_STYLE_CONFIGS[styleId];
   if (strandCfg) return buildStrandStyleGeometry(fit, strandCfg);
