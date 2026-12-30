@@ -35,6 +35,7 @@ import {
   buildSculptedHairstyleGeometry,
   estimateSkullFitInHeadLocal,
 } from './hairLibrary';
+import { buildRenClumpHair } from './hairClumps';
 import {
   loadMpfbMorphPack,
   loadPrototypeVmap,
@@ -195,6 +196,10 @@ export class HumanPrototypeController {
   private hairOutlineObj: THREE.Mesh | null = null;
   private hairGeoCache = new Map<HairStyleId, THREE.BufferGeometry>();
   private activeHairStyleId: HairStyleId | null = null;
+  /** True while the REN solid-clump prototype geometry (not a catalog style)
+   *  is on the hair meshes; the next real setHairStyle() call restores the
+   *  catalog geometry even if the style id is unchanged. */
+  private prototypeHairActive = false;
   private skullFit: ReturnType<typeof estimateSkullFitInHeadLocal> | null = null;
 
   private constructor(
@@ -350,7 +355,7 @@ export class HumanPrototypeController {
 
   private setHairStyle(styleId: HairStyleId): void {
     if (!this.hairMeshObj || !this.hairOutlineObj || !this.skullFit) return;
-    if (this.activeHairStyleId === styleId) return;
+    if (this.activeHairStyleId === styleId && !this.prototypeHairActive) return;
     let geo = this.hairGeoCache.get(styleId);
     if (!geo) {
       geo = buildSculptedHairstyleGeometry(styleId, this.skullFit);
@@ -360,6 +365,29 @@ export class HumanPrototypeController {
     this.hairMeshObj.geometry = geo;
     this.hairOutlineObj.geometry = geo;
     this.activeHairStyleId = styleId;
+    this.prototypeHairActive = false;
+  }
+
+  /**
+   * QA/prototype hook: swap in the REN solid-clump hair geometry (see
+   * hairClumps.ts) WITHOUT touching the catalog, the appearance data or any
+   * template default. Applying any real appearance afterwards restores the
+   * catalog hairstyle via setHairStyle(). Returns geometry stats for
+   * verification reports, or null when the hair rig is not ready.
+   */
+  applyRenClumpPrototypeHair(): { clumps: number; vertices: number; triangles: number } | null {
+    if (!this.hairMeshObj || !this.hairOutlineObj || !this.skullFit) return null;
+    const { geometry, clumps } = buildRenClumpHair(this.skullFit);
+    refreshCreaseAttribute(geometry);
+    this.hairMeshObj.geometry = geometry;
+    this.hairOutlineObj.geometry = geometry;
+    this.prototypeHairActive = true;
+    const index = geometry.getIndex();
+    return {
+      clumps,
+      vertices: geometry.getAttribute('position').count,
+      triangles: index ? index.count / 3 : 0,
+    };
   }
 
   private setupGarmentDisplayModes(): void {

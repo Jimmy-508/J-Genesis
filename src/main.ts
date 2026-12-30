@@ -107,6 +107,7 @@ declare global {
       setInteriorLines: (enabled: boolean, threshold?: number) => void;
       setAnatomyReview: (on: boolean) => void;
       getAnatomyReviewOn: () => boolean;
+      applyRenClumpPrototypeHair: () => { clumps: number; vertices: number; triangles: number } | null;
       setWireframe: (enabled: boolean) => void;
       setProjection: (mode: ProjectionMode) => void;
       setQuality: (preset: QualityPreset) => void;
@@ -2628,6 +2629,7 @@ async function bootstrap(): Promise<void> {
     getClothingHexColors: () => activeRig.getClothingHexColors(),
     setAnatomyReview,
     getAnatomyReviewOn: () => anatomyReviewOn,
+    applyRenClumpPrototypeHair: () => activeRig.applyRenClumpPrototypeHair(),
     applyBodyPreset: (presetId) => {
       forceAnatomyCovered();
       const ok = sculptEditor.applyBodyPreset(presetId);
