@@ -30,6 +30,13 @@ import {
 } from './hairLibrary';
 import { buildRenClumpHair } from './hairClumps';
 import {
+  buildMuscleLineGeometry,
+  buildMuscleLinePaths,
+  computeMuscleStrengths,
+  type MuscleLineGroupId,
+  type MuscleLinePath,
+} from './muscleLines';
+import {
   loadMpfbMorphPack,
   loadPrototypeVmap,
   type LoadedMpfbMorphPack,
@@ -156,6 +163,11 @@ export class HumanPrototypeController {
     creaseThreshold: 0.16,
   };
   private toonLashMesh: THREE.SkinnedMesh | null = null;
+  // Muscle line layer (muscleLines.ts): cel ink ribbons for torso separation.
+  private muscleLinePaths: MuscleLinePath[] = [];
+  private readonly muscleLineMeshes = new Map<MuscleLineGroupId, THREE.SkinnedMesh>();
+  private readonly muscleLineMats = new Map<MuscleLineGroupId, THREE.MeshBasicMaterial>();
+  private muscleLineStrengths: Record<MuscleLineGroupId, number> = { abs: 0, groove3: 0, obliques: 0, pecs: 0 };
   private lastJointMorphKey = '';
   private readonly morphedBoneRestPos = new Map<string, THREE.Vector3>();
   private readonly ikChains = new Map<IkChainId, IkChainBones>();
@@ -282,6 +294,7 @@ export class HumanPrototypeController {
     this.setupMaterials();
     this.setupOutlines();
     this.setupToonLashes();
+    this.setupMuscleLines();
     this.setupModularHair();
     this.setupGarmentDisplayModes();
     this.setupIkChains();
@@ -899,6 +912,99 @@ export class HumanPrototypeController {
     if (this.toonLashMesh) this.toonLashMesh.visible = toon;
     const lashMesh = this.meshesByName.get('Eyelashes');
     if (lashMesh) lashMesh.visible = !toon;
+    this.updateMuscleLineVisibility();
+  }
+
+  /**
+   * Muscle line layer setup: paths are anchored to Body vertices once (from
+   * the rest geometry); one SkinnedMesh per group is bound to the Body
+   * skeleton exactly like the toon lashes, so poses carry the lines.
+   */
+  private setupMuscleLines(): void {
+    const bodyMesh = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
+    if (!bodyMesh || !bodyMesh.parent) return;
+    const lm = this.sculptEngine.getLandmarks();
+    this.muscleLinePaths = buildMuscleLinePaths(
+      bodyMesh.geometry.getAttribute('position').array as Float32Array,
+      lm,
+      this.manifest.genderPreset
+    );
+    if (this.muscleLinePaths.length === 0) return;
+    const groups: MuscleLineGroupId[] = ['abs', 'groove3', 'obliques', 'pecs'];
+    for (const group of groups) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x201914,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+        depthWrite: false,
+      });
+      const mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), mat);
+      mesh.name = `MuscleLines_${group}`;
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.renderOrder = 3;
+      mesh.bind(bodyMesh.skeleton, bodyMesh.bindMatrix);
+      bodyMesh.parent.add(mesh);
+      this.muscleLineMeshes.set(group, mesh);
+      this.muscleLineMats.set(group, mat);
+    }
+    this.refreshMuscleLines(undefined);
+  }
+
+  /**
+   * Rebuilds the line ribbons from the CURRENT Body positions/normals (the
+   * sculpt engine has already rewritten them when this runs from
+   * applyProject) and re-derives per-group opacity from the sculpt params.
+   */
+  refreshMuscleLines(sculpt: Record<string, number> | undefined): void {
+    if (this.muscleLineMeshes.size === 0) return;
+    const bodyMesh = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
+    if (!bodyMesh) return;
+    const geo = bodyMesh.geometry;
+    const skinIndexAttr = geo.getAttribute('skinIndex');
+    const skinWeightAttr = geo.getAttribute('skinWeight');
+    const body = {
+      positions: geo.getAttribute('position').array as Float32Array,
+      normals: geo.getAttribute('normal').array as Float32Array,
+      skinIndex: skinIndexAttr ? (skinIndexAttr.array as Uint16Array) : null,
+      skinWeight: skinWeightAttr ? (skinWeightAttr.array as Float32Array) : null,
+    };
+    const strengths = computeMuscleStrengths(sculpt, this.manifest);
+    this.muscleLineStrengths = {
+      abs: strengths.abs,
+      groove3: strengths.groove3 ? strengths.abs : 0,
+      obliques: strengths.obliques,
+      pecs: strengths.pecs,
+    };
+    for (const [group, mesh] of this.muscleLineMeshes) {
+      const data = buildMuscleLineGeometry(body, this.muscleLinePaths.filter((p) => p.group === group));
+      const next = new THREE.BufferGeometry();
+      next.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+      next.setAttribute('skinIndex', new THREE.BufferAttribute(data.skinIndex, 4));
+      next.setAttribute('skinWeight', new THREE.BufferAttribute(data.skinWeight, 4));
+      next.setIndex(new THREE.BufferAttribute(data.indices, 1));
+      next.computeVertexNormals();
+      mesh.geometry.dispose();
+      mesh.geometry = next;
+      const mat = this.muscleLineMats.get(group);
+      if (mat) mat.opacity = this.muscleLineStrengths[group] * 0.88;
+    }
+    this.updateMuscleLineVisibility();
+  }
+
+  private updateMuscleLineVisibility(): void {
+    const toon = this.currentStyle === 'toon3';
+    for (const [group, mesh] of this.muscleLineMeshes) {
+      mesh.visible = toon && this.muscleLineStrengths[group] > 0.02;
+    }
+  }
+
+  /** QA/diagnostics: current per-group line strengths (0..1). */
+  getMuscleLineStrengths(): Record<MuscleLineGroupId, number> {
+    return { ...this.muscleLineStrengths };
   }
 
   applyProject(project: LegacyProjectV1 | StudioProjectDocument): MeasurementsMm {
@@ -1165,6 +1271,9 @@ export class HumanPrototypeController {
       this.setStyle(style);
     }
     this.refreshSelectionIndicatorPosition();
+    // Muscle lines resample from the post-sculpt Body surface (see
+    // muscleLines.ts): they must run after applySculpt + applyAppearance.
+    this.refreshMuscleLines(sculptMap);
 
     const meas = computeModelMeasurementsMm(this.meshesByName, this.manifest, this.bonesByName);
     if (meas.heightMm && meas.heightMm > 800) {
