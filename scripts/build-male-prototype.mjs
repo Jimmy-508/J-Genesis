@@ -1440,12 +1440,43 @@ function main() {
   }
 
   const tankHemSdf = (p) => p[1] - 1.58; // hem reaches just below the waist, overlapping shorts waistband top
-  const tankArmCutDist = armLen * 0.13; // wide strap: cloth ends ~13% down the upper arm, whole arm exposed
+  // v1.1 armhole: a superellipsoid (Lp exponent 1.6) seated at the shoulder ROOT (center
+  // nudged medial + down from the joint toward the armpit) — NOT a plane down the arm axis.
+  // v1's along-arm plane put the edge ring ~13% down the upper arm, so the trim band wrapped
+  // the arm like a sleeve cuff and rode up with it. The Lp<2 exponent pulls the surface in
+  // along the diagonals so the ring hugs the root instead of ballooning over the deltoid:
+  // it exits over the shoulder ridge medial of the acromion (strap keeps a real tank width),
+  // through the front/back armpit creases, and just below the armpit fold — the whole deltoid
+  // is exposed and the ring stays on the torso side of the joint.
+  // SDF ≈ scaled distance: (|q|_p - 1) * minRadius, q = (p - C) / radii — kept side is >= 0.
+  const tankArmRadii = [1.02, 0.98, 1.0]; // x: medial-lateral, y: vertical, z: front-back (dm)
+  const tankArmMinR = Math.min(...tankArmRadii);
+  const tankArmExp = 1.6;
+  const tankArmCenterL = [pLSh[0] - 0.16, pLSh[1] - 0.16, pLSh[2]];
+  const tankArmCenterR = [pRSh[0] + 0.16, pRSh[1] - 0.16, pRSh[2]];
+  const ellipsoidSdf = (c) => (p) => {
+    const qx = Math.abs((p[0] - c[0]) / tankArmRadii[0]);
+    const qy = Math.abs((p[1] - c[1]) / tankArmRadii[1]);
+    const qz = Math.abs((p[2] - c[2]) / tankArmRadii[2]);
+    const lp = Math.pow(
+      Math.pow(qx, tankArmExp) + Math.pow(qy, tankArmExp) + Math.pow(qz, tankArmExp),
+      1 / tankArmExp
+    );
+    return (lp - 1) * tankArmMinR;
+  };
+  const armholeLSdf = ellipsoidSdf(tankArmCenterL);
+  const armholeRSdf = ellipsoidSdf(tankArmCenterR);
+  // Safety amputator (v1 pattern, pushed out to 38% of the upper arm): the bounded ellipsoid
+  // alone would leave the rest of the arm tube "kept"; this plane — guarded to the arm side
+  // of the torso wall (|x| > 1.98) exactly like v1 — removes any arm surface beyond it. The
+  // ellipsoid edge is medial of this plane in every direction, so it never sets the visible
+  // ring; it only guarantees no cloth survives down the arm.
+  const tankArmSafetyDist = armLen * 0.22;
   const armAlongL = (p) => dot(sub(p, pLSh), vLArmUnit);
   const armAlongR = (p) => dot(sub(p, pRSh), vRArmUnit);
-  const armholeLSdf = (p) => Math.max(tankArmCutDist - armAlongL(p), 1.98 - p[0]);
-  const armholeRSdf = (p) => Math.max(tankArmCutDist - armAlongR(p), 1.98 + p[0]);
-  const tankRegionSdfs = [tankHemSdf, collarSdf, capSdf, armholeLSdf, armholeRSdf];
+  const armSafetyLSdf = (p) => Math.max(tankArmSafetyDist - armAlongL(p), 1.98 - p[0]);
+  const armSafetyRSdf = (p) => Math.max(tankArmSafetyDist - armAlongR(p), 1.98 + p[0]);
+  const tankRegionSdfs = [tankHemSdf, collarSdf, capSdf, armholeLSdf, armholeRSdf, armSafetyLSdf, armSafetyRSdf];
   const tankCoarseFilter = (f) => {
     let minY = Infinity,
       maxY = -Infinity,
@@ -1501,9 +1532,8 @@ function main() {
       rimInset: 0.01,
       colorFn: trimColorFn,
     }),
-    // Left armhole band: hugs the TRUE armhole edge — armholeLSdf (the max() union SDF itself)
-    // within [0, 0.15]. Using the raw along-arm distance instead would slice the torso
-    // diagonally (planes perpendicular to the arm axis), producing a spurious X sash.
+    // Left armhole band: hugs the TRUE armhole edge — armholeLSdf (the shoulder-root
+    // ellipsoid SDF itself) within [0, 0.15], so the band follows the v1.1 torso-side ring.
     buildClippedShellMesh({
       name: 'TankArmBandL',
       materialIndex: 7,

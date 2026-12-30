@@ -59,8 +59,8 @@
     },
     {
       "name": "TankTop",
-      "vertices": 3267,
-      "triangles": 5674
+      "vertices": 3159,
+      "triangles": 5414
     },
     {
       "name": "Shorts",
@@ -1084,19 +1084,19 @@
       },
       "TankTop": {
         "byteOffset": 128248,
-        "count": 3267
+        "count": 3159
       },
       "Shorts": {
-        "byteOffset": 154384,
+        "byteOffset": 153520,
         "count": 1867
       }
     },
     "bodyOutlineScale": {
-      "byteOffset": 169320,
+      "byteOffset": 168456,
       "count": 13380
     },
     "bodyFaceMask": {
-      "byteOffset": 182700,
+      "byteOffset": 181836,
       "count": 13380
     },
     "jointVertexGroups": {
