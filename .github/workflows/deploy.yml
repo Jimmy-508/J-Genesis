@@ -50,9 +50,13 @@ jobs:
         run: |
           test -f dist/index.html
           test -f dist/assets/jg-adult-male.glb
+          test -f dist/assets/jg-adult-male.vmap.bin
           test -f dist/assets/jg-adult-male.template.json
           test -f dist/assets/jg-adult-female.glb
+          test -f dist/assets/jg-adult-female.vmap.bin
           test -f dist/assets/jg-adult-female.template.json
+          test -f dist/assets/jg-mpfb2-morphs.bin
+          test -f dist/assets/jg-mpfb2-morphs.json
           test -f dist/assets/jg-adult-demo.glb
           test -f dist/assets/jg-adult-demo.template.json
           test -f dist/assets/jg-custom-human.template.json

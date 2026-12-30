@@ -3,6 +3,7 @@ import {
   clampSculptValue,
   createDefaultAppearance,
   exportCharacterToJModel,
+  FACE_PRESETS,
   generateRandomizedCharacter,
   getSculptNeutralValue,
   getSculptParamsUpToStage,
@@ -14,14 +15,22 @@ import {
   type SculptCategoryId,
   type SculptParamDef,
 } from './sculptSchema';
+import { HAIR_STYLE_CATALOG } from './hairLibrary';
+import { BACKGROUND_MODES, LIGHTING_PRESETS } from './celShader';
 import { ANATOMY_NODES } from './anatomyMap';
 import { SHAPE_KEYS } from './projectSchema';
 import { BUILTIN_POSE_PRESETS } from './posePresets';
 import type {
   AnatomicalPartId,
   AppearanceSettings,
+  BackgroundMode,
+  CelStepMode,
+  EyebrowStyleId,
+  FacialHairStyleId,
   GarmentDisplayMode,
+  HairStyleId,
   JModelDocument,
+  LightingPresetId,
   PropertyFilterTab,
   SculptStage,
   ShapeKey,
@@ -84,6 +93,21 @@ const GARMENT_OPTIONS: Array<{ mode: GarmentDisplayMode; label: string }> = [
   { mode: 'athleticTee', label: '運動短袖短褲' },
   { mode: 'fittedTank', label: '貼身背心短褲' },
   { mode: 'baseSport', label: '基礎運動裝' },
+];
+
+const EYEBROW_STYLE_OPTIONS: Array<{ id: EyebrowStyleId; label: string }> = [
+  { id: 'natural', label: '自然眉' },
+  { id: 'thick', label: '濃眉' },
+  { id: 'thin', label: '細眉' },
+  { id: 'sword', label: '劍眉' },
+];
+
+const FACIAL_HAIR_OPTIONS: Array<{ id: FacialHairStyleId; label: string }> = [
+  { id: 'none', label: '無鬍鬚' },
+  { id: 'stubble', label: '短鬍渣' },
+  { id: 'mustache', label: '上唇鬍' },
+  { id: 'goatee', label: '下巴鬍' },
+  { id: 'fullBeard', label: '落腮鬍' },
 ];
 
 export class SculptEditorController {
@@ -256,6 +280,47 @@ export class SculptEditorController {
       `套用體型預設：${preset.name}`
     );
     this.host.showBanner(`已套用體型預設「${preset.name}」（保留既有姿勢與已鎖定參數）。`, false);
+    if (this.activeSubTab === 'presets') this.renderExtraPanel();
+    return true;
+  }
+
+  applyFacePreset(presetId: string): boolean {
+    const preset = FACE_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return false;
+    const manifest = this.host.getManifest();
+    const faceCats = new Set(['headFace', 'eyes', 'nose', 'mouth', 'ears']);
+    this.host.mutateDoc(
+      (doc) => {
+        if (!doc.shape.sculpt) doc.shape.sculpt = {};
+        const locks = doc.shape.locks ?? {};
+        for (const def of this.activeDefs) {
+          if (!faceCats.has(def.category)) continue;
+          if (locks[def.key]) continue;
+          const nextVal = preset.values[def.key];
+          const neutral = getSculptNeutralValue(def.key, manifest);
+          const finalVal = typeof nextVal === 'number' ? clampSculptValue(def.key, nextVal, manifest) : neutral;
+          if (Math.abs(finalVal - neutral) < 1e-6) {
+            delete doc.shape.sculpt[def.key];
+          } else {
+            doc.shape.sculpt[def.key] = finalVal;
+          }
+          if (def.syncLegacyKey) {
+            doc.shape.params[def.syncLegacyKey] = finalVal;
+          }
+        }
+        if (preset.eyebrowStyleId || preset.facialHairStyleId) {
+          const curApp = doc.material.appearance ?? createDefaultAppearance(manifest.genderPreset);
+          doc.material.appearance = {
+            ...curApp,
+            ...(preset.eyebrowStyleId ? { eyebrowStyleId: preset.eyebrowStyleId } : {}),
+            ...(preset.facialHairStyleId ? { facialHairStyleId: preset.facialHairStyleId } : {}),
+          };
+        }
+      },
+      true,
+      `套用臉型預設：${preset.name}`
+    );
+    this.host.showBanner(`已套用臉型預設「${preset.name}」（不影響體型與姿勢）。`, false);
     if (this.activeSubTab === 'presets') this.renderExtraPanel();
     return true;
   }
@@ -753,8 +818,51 @@ export class SculptEditorController {
     const app = doc.material.appearance ?? createDefaultAppearance(manifest.genderPreset);
 
     if (this.activeSubTab === 'appearance') {
+      const defApp = createDefaultAppearance(manifest.genderPreset);
+      const curHair = app.hairStyleId ?? defApp.hairStyleId ?? 'short-crisp';
+      const curBrow = app.eyebrowStyleId ?? defApp.eyebrowStyleId ?? 'natural';
+      const curBeard = app.facialHairStyleId ?? defApp.facialHairStyleId ?? 'none';
+      const bh = app.bodyHair ?? { chest: 0, abdomen: 0, arms: 0, legs: 0 };
+      const r = doc.rendering;
+      const curSteps = r.celSteps ?? 3;
+      const curLight = r.lightingPreset ?? 'studio';
+      const curBg = r.backgroundMode ?? 'darkGraphite';
+      const curFaceSoft = r.faceShadowSoftness ?? 56;
+
       this.extraPanel.innerHTML = `
         <div class="sculpt-extra-stack">
+          ${PHASE3_FEATURES.enableAppearance ? `
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">原創 3D 髮型（6 組跨性別通用）</h4>
+            <div class="chip-group" id="hair-style-group">
+              ${HAIR_STYLE_CATALOG.map((h) => `<button type="button" class="chip-btn${curHair === h.id ? ' active' : ''}" data-hair-style="${h.id}" title="${h.description}">${h.name}</button>`).join('')}
+            </div>
+          </section>
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">眉毛與鬍鬚（獨立外觀控制）</h4>
+            <div class="chip-group" id="brow-style-group">
+              ${EYEBROW_STYLE_OPTIONS.map((b) => `<button type="button" class="chip-btn${curBrow === b.id ? ' active' : ''}" data-brow-style="${b.id}">${b.label}</button>`).join('')}
+            </div>
+            <div class="mini-sliders-stack" style="margin-top:6px">
+              <label class="mini-range-row"><span>眉毛濃度 (${app.eyebrowDensity ?? 75}%)</span><input id="app-brow-density" type="range" min="0" max="100" step="1" value="${app.eyebrowDensity ?? 75}" class="studio-slider" /></label>
+            </div>
+            <div class="chip-group" id="beard-style-group" style="margin-top:8px">
+              ${FACIAL_HAIR_OPTIONS.map((f) => `<button type="button" class="chip-btn${curBeard === f.id ? ' active' : ''}" data-beard-style="${f.id}">${f.label}</button>`).join('')}
+            </div>
+            <div class="mini-sliders-stack" style="margin-top:6px">
+              <label class="mini-range-row"><span>鬍鬚濃度 (${app.facialHairDensity ?? 65}%)</span><input id="app-beard-density" type="range" min="0" max="100" step="1" value="${app.facialHairDensity ?? 65}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>鬍鬚長度 (${app.facialHairLength ?? 50}%)</span><input id="app-beard-length" type="range" min="0" max="100" step="1" value="${app.facialHairLength ?? 50}" class="studio-slider" /></label>
+            </div>
+          </section>
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">基礎體毛密度（低開銷遮罩）</h4>
+            <div class="mini-sliders-stack">
+              <label class="mini-range-row"><span>胸毛 (${bh.chest}%)</span><input id="app-bh-chest" type="range" min="0" max="100" step="1" value="${bh.chest}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>腹毛 (${bh.abdomen}%)</span><input id="app-bh-abdomen" type="range" min="0" max="100" step="1" value="${bh.abdomen}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>手臂毛 (${bh.arms}%)</span><input id="app-bh-arms" type="range" min="0" max="100" step="1" value="${bh.arms}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>腿毛 (${bh.legs}%)</span><input id="app-bh-legs" type="range" min="0" max="100" step="1" value="${bh.legs}" class="studio-slider" /></label>
+            </div>
+          </section>` : ''}
           ${PHASE3_FEATURES.enableGarmentModes ? `
           <section class="sculpt-card">
             <h4 class="sculpt-card-title">基礎服裝顯示模式（不改變體型參數）</h4>
@@ -772,23 +880,60 @@ export class SculptEditorController {
               <label class="color-field"><span>自訂膚色</span><input id="app-skin-hex" type="color" value="${app.skinHex}" /></label>
               <label class="color-field"><span>頭髮顏色</span><input id="app-hair-hex" type="color" value="${app.hairColor}" /></label>
               <label class="color-field"><span>眉毛顏色</span><input id="app-brow-hex" type="color" value="${app.eyebrowColor}" /></label>
+              <label class="color-field"><span>鬍鬚顏色</span><input id="app-beard-hex" type="color" value="${app.facialHairColor ?? app.hairColor}" /></label>
               <label class="color-field"><span>虹膜顏色</span><input id="app-iris-hex" type="color" value="${app.irisColor}" /></label>
             </div>
           </section>
           <section class="sculpt-card">
-            <h4 class="sculpt-card-title">皮膚色調與質感（HSV／粗糙／光澤）</h4>
+            <h4 class="sculpt-card-title">皮膚色調、細節與質感</h4>
             <div class="mini-sliders-stack">
               <label class="mini-range-row"><span>色相偏移 (${app.skinHueShift}°)</span><input id="app-skin-h" type="range" min="-30" max="30" step="1" value="${app.skinHueShift}" class="studio-slider" /></label>
               <label class="mini-range-row"><span>彩度 (${app.skinSaturation})</span><input id="app-skin-s" type="range" min="-50" max="50" step="1" value="${app.skinSaturation}" class="studio-slider" /></label>
               <label class="mini-range-row"><span>明度 (${app.skinLightness})</span><input id="app-skin-l" type="range" min="-40" max="40" step="1" value="${app.skinLightness}" class="studio-slider" /></label>
               <label class="mini-range-row"><span>粗糙度 (${app.skinRoughness}%)</span><input id="app-skin-rough" type="range" min="0" max="100" step="1" value="${app.skinRoughness}" class="studio-slider" /></label>
               <label class="mini-range-row"><span>皮膚光澤 (${app.skinGloss}%)</span><input id="app-skin-gloss" type="range" min="0" max="100" step="1" value="${app.skinGloss}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>皮膚細節強度 (${app.skinDetail ?? 45}%)</span><input id="app-skin-detail" type="range" min="0" max="100" step="1" value="${app.skinDetail ?? 45}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>局部色彩層次 (${app.skinColorVariation ?? 60}%)</span><input id="app-skin-var" type="range" min="0" max="100" step="1" value="${app.skinColorVariation ?? 60}" class="studio-slider" /></label>
             </div>
-            <button id="btn-reset-appearance" type="button" class="sub-btn" style="margin-top:8px;width:100%">重置膚色與外觀材質</button>
+            <button id="btn-reset-appearance" type="button" class="sub-btn" style="margin-top:8px;width:100%">重置膚色與毛髮外觀</button>
+          </section>
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">半寫實賽璐璐與三點式攝影棚照明</h4>
+            <div class="chip-group" id="cel-step-group">
+              <button type="button" class="chip-btn${curSteps === 3 ? ' active' : ''}" data-cel-steps="3">三階賽璐璐</button>
+              <button type="button" class="chip-btn${curSteps === 4 ? ' active' : ''}" data-cel-steps="4">四階賽璐璐</button>
+            </div>
+            <div class="chip-group" id="light-preset-group" style="margin-top:6px">
+              ${Object.values(LIGHTING_PRESETS).map((lp) => `<button type="button" class="chip-btn${curLight === lp.id ? ' active' : ''}" data-light-preset="${lp.id}">${lp.label}</button>`).join('')}
+            </div>
+            <div class="chip-group" id="bg-mode-group" style="margin-top:6px">
+              ${(Object.entries(BACKGROUND_MODES) as Array<[BackgroundMode, { label: string; hex: string | null; isChecker: boolean }]>).map(([modeId, bm]) => `<button type="button" class="chip-btn${curBg === modeId ? ' active' : ''}" data-bg-mode="${modeId}">${bm.label}</button>`).join('')}
+            </div>
+            <div class="mini-sliders-stack" style="margin-top:6px">
+              <label class="mini-range-row"><span>臉部柔化陰影 (${curFaceSoft}%)</span><input id="app-face-soft" type="range" min="0" max="100" step="1" value="${curFaceSoft}" class="studio-slider" /></label>
+            </div>
           </section>` : ''}
         </div>
       `;
 
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-hair-style]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.setAppearance({ hairStyleId: b.dataset.hairStyle as HairStyleId }, true);
+          this.renderExtraPanel();
+        });
+      });
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-brow-style]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.setAppearance({ eyebrowStyleId: b.dataset.browStyle as EyebrowStyleId }, true);
+          this.renderExtraPanel();
+        });
+      });
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-beard-style]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.setAppearance({ facialHairStyleId: b.dataset.beardStyle as FacialHairStyleId }, true);
+          this.renderExtraPanel();
+        });
+      });
       this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-garment]').forEach((b) => {
         b.addEventListener('click', () => {
           this.setAppearance({ garmentMode: b.dataset.garment as GarmentDisplayMode }, true);
@@ -812,24 +957,83 @@ export class SculptEditorController {
       bindColor('app-skin-hex', 'skinHex');
       bindColor('app-hair-hex', 'hairColor');
       bindColor('app-brow-hex', 'eyebrowColor');
+      bindColor('app-beard-hex', 'facialHairColor');
       bindColor('app-iris-hex', 'irisColor');
 
-      const bindSlider = (id: string, key: keyof AppearanceSettings) => {
+      const bindSlider = (id: string, key: keyof AppearanceSettings, unit = '') => {
         const el = this.extraPanel.querySelector<HTMLInputElement>(`#${id}`);
         el?.addEventListener('input', () => {
           this.setAppearance({ [key]: Number(el.value) } as Partial<AppearanceSettings>, false);
           const lbl = el.previousElementSibling;
-          if (lbl) lbl.textContent = lbl.textContent!.replace(/\([^)]*\)/, `(${el.value}${key === 'skinHueShift' ? '°' : key === 'skinRoughness' || key === 'skinGloss' ? '%' : ''})`);
+          if (lbl) lbl.textContent = lbl.textContent!.replace(/\([^)]*\)/, `(${el.value}${unit})`);
         });
         el?.addEventListener('change', () => {
           this.setAppearance({ [key]: Number(el.value) } as Partial<AppearanceSettings>, true);
         });
       };
-      bindSlider('app-skin-h', 'skinHueShift');
-      bindSlider('app-skin-s', 'skinSaturation');
-      bindSlider('app-skin-l', 'skinLightness');
-      bindSlider('app-skin-rough', 'skinRoughness');
-      bindSlider('app-skin-gloss', 'skinGloss');
+      bindSlider('app-skin-h', 'skinHueShift', '°');
+      bindSlider('app-skin-s', 'skinSaturation', '');
+      bindSlider('app-skin-l', 'skinLightness', '');
+      bindSlider('app-skin-rough', 'skinRoughness', '%');
+      bindSlider('app-skin-gloss', 'skinGloss', '%');
+      bindSlider('app-skin-detail', 'skinDetail', '%');
+      bindSlider('app-skin-var', 'skinColorVariation', '%');
+      bindSlider('app-brow-density', 'eyebrowDensity', '%');
+      bindSlider('app-beard-density', 'facialHairDensity', '%');
+      bindSlider('app-beard-length', 'facialHairLength', '%');
+
+      const bindBodyHair = (id: string, zone: 'chest' | 'abdomen' | 'arms' | 'legs') => {
+        const el = this.extraPanel.querySelector<HTMLInputElement>(`#${id}`);
+        el?.addEventListener('input', () => {
+          const curBh = this.host.getDoc().material.appearance?.bodyHair ?? { chest: 0, abdomen: 0, arms: 0, legs: 0 };
+          this.setAppearance({ bodyHair: { ...curBh, [zone]: Number(el.value) } }, false);
+          const lbl = el.previousElementSibling;
+          if (lbl) lbl.textContent = lbl.textContent!.replace(/\([^)]*\)/, `(${el.value}%)`);
+        });
+        el?.addEventListener('change', () => {
+          const curBh = this.host.getDoc().material.appearance?.bodyHair ?? { chest: 0, abdomen: 0, arms: 0, legs: 0 };
+          this.setAppearance({ bodyHair: { ...curBh, [zone]: Number(el.value) } }, true);
+        });
+      };
+      bindBodyHair('app-bh-chest', 'chest');
+      bindBodyHair('app-bh-abdomen', 'abdomen');
+      bindBodyHair('app-bh-arms', 'arms');
+      bindBodyHair('app-bh-legs', 'legs');
+
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-cel-steps]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const st = Number(b.dataset.celSteps) === 4 ? 4 : 3;
+          this.host.mutateDoc((d) => { d.rendering.celSteps = st as CelStepMode; }, true, `切換${st}階賽璐璐`);
+          this.renderExtraPanel();
+        });
+      });
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-light-preset]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const id = b.dataset.lightPreset as LightingPresetId;
+          this.host.mutateDoc((d) => { d.rendering.lightingPreset = id; }, true, `切換照明預設`);
+          this.renderExtraPanel();
+        });
+      });
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-bg-mode]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const mode = b.dataset.bgMode as BackgroundMode;
+          const found = BACKGROUND_MODES[mode];
+          this.host.mutateDoc((d) => {
+            d.rendering.backgroundMode = mode;
+            if (found?.hex) d.rendering.backgroundColor = found.hex;
+          }, true, `切換視窗背景`);
+          this.renderExtraPanel();
+        });
+      });
+      const faceSoftEl = this.extraPanel.querySelector<HTMLInputElement>('#app-face-soft');
+      faceSoftEl?.addEventListener('input', () => {
+        this.host.mutateDoc((d) => { d.rendering.faceShadowSoftness = Number(faceSoftEl.value); }, false);
+        const lbl = faceSoftEl.previousElementSibling;
+        if (lbl) lbl.textContent = lbl.textContent!.replace(/\([^)]*\)/, `(${faceSoftEl.value}%)`);
+      });
+      faceSoftEl?.addEventListener('change', () => {
+        this.host.mutateDoc((d) => { d.rendering.faceShadowSoftness = Number(faceSoftEl.value); }, true, '調整臉部柔化陰影');
+      });
 
       this.extraPanel.querySelector('#btn-reset-appearance')?.addEventListener('click', () => {
         this.setAppearance(createDefaultAppearance(manifest.genderPreset), true);
@@ -841,10 +1045,24 @@ export class SculptEditorController {
     if (this.activeSubTab === 'presets') {
       const symOn = doc.shape.symmetryEnabled !== false;
       const seedVal = doc.shape.randomSeed ?? 1042;
+      const maleFaces = FACE_PRESETS.filter((f) => f.gender === 'male');
+      const femaleFaces = FACE_PRESETS.filter((f) => f.gender === 'female');
       this.extraPanel.innerHTML = `
         <div class="sculpt-extra-stack">
           <section class="sculpt-card">
-            <h4 class="sculpt-card-title">10 組參數化體型預設（真實形態變形）</h4>
+            <h4 class="sculpt-card-title">成年男性精緻臉型預設（4 組｜MPFB2 真實骨架五官）</h4>
+            <div class="preset-grid-2">
+              ${maleFaces.map((fp) => `<button type="button" class="preset-card-btn" data-face-preset="${fp.id}"><strong>${fp.name}</strong><span>${fp.description}</span></button>`).join('')}
+            </div>
+          </section>
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">成年女性精緻臉型預設（4 組｜MPFB2 真實骨架五官）</h4>
+            <div class="preset-grid-2">
+              ${femaleFaces.map((fp) => `<button type="button" class="preset-card-btn" data-face-preset="${fp.id}"><strong>${fp.name}</strong><span>${fp.description}</span></button>`).join('')}
+            </div>
+          </section>
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">10 組參數化體型預設（真實 MPFB2 形態變形）</h4>
             <div class="preset-grid-2">
               ${BODY_PRESETS.map((pr) => `<button type="button" class="preset-card-btn${doc.shape.activePresetId === pr.id ? ' active' : ''}" data-body-preset="${pr.id}"><strong>${pr.name}</strong><span>${pr.description}</span></button>`).join('')}
             </div>
@@ -874,6 +1092,9 @@ export class SculptEditorController {
         </div>
       `;
 
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-face-preset]').forEach((b) => {
+        b.addEventListener('click', () => this.applyFacePreset(b.dataset.facePreset!));
+      });
       this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-body-preset]').forEach((b) => {
         b.addEventListener('click', () => this.applyBodyPreset(b.dataset.bodyPreset!));
       });

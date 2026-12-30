@@ -1,0 +1,240 @@
+{
+  "version": "v0.3.9",
+  "timestamp": "2026-12-30T11:19:25.399Z",
+  "environmentNote": "Chrome Headless WebGL2 (SwiftShader for atlas & E2E verification; mobile/tablet via viewport emulation — not physical iOS/Android hardware)",
+  "checks": {
+    "initMeta": {
+      "build": {
+        "appName": "J-Genesis",
+        "version": "v0.3.9",
+        "phase": "Phase 3.9",
+        "buildDate": "2026-12-30",
+        "gitCommit": "b7480b0"
+      },
+      "loadTimeMs": 2458,
+      "paramCount": 113,
+      "bindings": {
+        "ok": true,
+        "missingMeshes": [],
+        "missingTargets": [],
+        "missingBones": [],
+        "meshCount": 7,
+        "boneCount": 57,
+        "targetCount": 10
+      },
+      "maleMeas": {
+        "shoulderWidthMm": 531.2,
+        "upperArmWidthMm": 103.3,
+        "eyeSpacingMm": 59.1,
+        "noseProjectionMm": 117.1,
+        "heightMm": 1740,
+        "chestCircumferenceMm": 1154.4,
+        "waistCircumferenceMm": 741.3,
+        "hipCircumferenceMm": 872.9,
+        "armLengthMm": 522.1,
+        "legLengthMm": 935.1,
+        "handLengthMm": 208.2,
+        "footLengthMm": 270,
+        "headBodyRatio": 7.73
+      }
+    },
+    "externalRequests": [],
+    "all113Params": {
+      "totalTested": 113,
+      "finiteCount": 113,
+      "nanErrors": [],
+      "baseHeightMm": 1740
+    },
+    "characterConsistency": {
+      "preserved": true,
+      "beforeUndo": 78,
+      "afterUndo": 50,
+      "afterRedo": 78
+    },
+    "skinClothingIndependence": {
+      "before": {
+        "tshirt": "#3b4c62",
+        "shorts": "#2b2e35"
+      },
+      "after": {
+        "tshirt": "#3b4c62",
+        "shorts": "#2b2e35"
+      },
+      "unchanged": true
+    },
+    "fistCollision": {
+      "right": {
+        "side": "r",
+        "minTipToPalmClearanceMm": 0.87,
+        "maxPalmPenetrationMm": 0,
+        "minAdjacentFingerClearanceMm": 0.43,
+        "minThumbToFingerClearanceMm": -0.35,
+        "thumbOutsideIndex": true,
+        "fingerClearancesMm": {
+          "index": 1,
+          "middle": 1.09,
+          "ring": 1.47,
+          "pinky": 0.87
+        }
+      },
+      "left": {
+        "side": "l",
+        "minTipToPalmClearanceMm": 0.87,
+        "maxPalmPenetrationMm": 0,
+        "minAdjacentFingerClearanceMm": 0.43,
+        "minThumbToFingerClearanceMm": -0.35,
+        "thumbOutsideIndex": true,
+        "fingerClearancesMm": {
+          "index": 1,
+          "middle": 1.09,
+          "ring": 1.47,
+          "pinky": 0.87
+        }
+      }
+    },
+    "criticalPoses": {
+      "arms-crossed": {
+        "applied": true,
+        "soleL": 0,
+        "soleR": 0
+      },
+      "hands-on-hips": {
+        "applied": true,
+        "soleL": 0,
+        "soleR": 0
+      },
+      "touch-head-right": {
+        "applied": true,
+        "soleL": 0,
+        "soleR": 0
+      },
+      "double-fist": {
+        "applied": true,
+        "soleL": 0,
+        "soleR": 0
+      },
+      "combat-ready": {
+        "applied": true,
+        "soleL": -0.0084,
+        "soleR": 0.0462
+      },
+      "left-jab": {
+        "applied": true,
+        "soleL": -0.0094,
+        "soleR": 0.0566
+      },
+      "right-straight": {
+        "applied": true,
+        "soleL": 0.006,
+        "soleR": 0.0601
+      },
+      "run-ready": {
+        "applied": true,
+        "soleL": -0.0119,
+        "soleR": 0.1843
+      },
+      "sitting": {
+        "applied": true,
+        "soleL": 0.008,
+        "soleR": 0.008
+      },
+      "squat": {
+        "applied": true,
+        "soleL": 0.0035,
+        "soleR": 0.0035
+      },
+      "lunge": {
+        "applied": true,
+        "soleL": -0.0145,
+        "soleR": 0.1767
+      },
+      "side-kick": {
+        "applied": true,
+        "soleL": 0.0025,
+        "soleR": 0.3805
+      },
+      "ampere-right-hand-demo": {
+        "applied": true,
+        "soleL": 0,
+        "soleR": 0
+      }
+    }
+  },
+  "measurements": {
+    "maleNeutral": {
+      "shoulderWidthMm": 531.2,
+      "upperArmWidthMm": 103.3,
+      "eyeSpacingMm": 59.1,
+      "noseProjectionMm": 117.1,
+      "heightMm": 1740,
+      "chestCircumferenceMm": 1154.4,
+      "waistCircumferenceMm": 741.3,
+      "hipCircumferenceMm": 872.9,
+      "armLengthMm": 522.1,
+      "legLengthMm": 935.1,
+      "handLengthMm": 208.2,
+      "footLengthMm": 270,
+      "headBodyRatio": 7.73
+    },
+    "femaleNeutral": {
+      "shoulderWidthMm": 460.3,
+      "upperArmWidthMm": 84.5,
+      "eyeSpacingMm": 57.7,
+      "noseProjectionMm": 104.9,
+      "heightMm": 1630,
+      "chestCircumferenceMm": 1117,
+      "waistCircumferenceMm": 747.2,
+      "hipCircumferenceMm": 923.8,
+      "armLengthMm": 458.1,
+      "legLengthMm": 851.8,
+      "handLengthMm": 168.3,
+      "footLengthMm": 234,
+      "headBodyRatio": 7.1
+    }
+  },
+  "fps": {
+    "swiftshaderSamples": [
+      3,
+      3,
+      9,
+      9,
+      8,
+      8
+    ],
+    "swiftshaderAvg": 6.7,
+    "hardwareGpuRenderer": "ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "hardwareSamples": [
+      56,
+      60,
+      60,
+      60,
+      60,
+      60
+    ],
+    "hardwareAvgFps": 60
+  },
+  "screenshots": [
+    "01-v033-vs-v039-male.png",
+    "02-v033-vs-v039-female.png",
+    "03-ten-body-presets.png",
+    "04-four-male-faces.png",
+    "05-four-female-faces.png",
+    "06-six-hairstyles.png",
+    "07-eyebrows-and-beards.png",
+    "08-natural-skin-tones.png",
+    "09-muscle-levels.png",
+    "10-body-fat-levels.png",
+    "11-eight-direction-turnaround.png",
+    "12-clay-vs-cel-comparison.png",
+    "13-four-lighting-presets.png",
+    "14-fist-closeup.png",
+    "15-combat-poses.png",
+    "16-different-bodies-same-pose.png",
+    "17-mobile-portrait.png",
+    "18-mobile-landscape.png",
+    "19-tablet-portrait.png",
+    "20-tablet-landscape.png"
+  ],
+  "consoleErrors": [],
+  "passed": true
+}

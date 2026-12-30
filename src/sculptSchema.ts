@@ -1,6 +1,10 @@
 import type {
+  AdultAnatomyDomain,
   AnatomicalPartId,
   AppearanceSettings,
+  EyebrowStyleId,
+  FacialHairStyleId,
+  HairStyleId,
   JModelDocument,
   SculptStage,
   ShapeDomain,
@@ -251,18 +255,68 @@ export function clampSculptValue(key: string, raw: number, manifest?: TemplateMa
 }
 
 export function createDefaultAppearance(gender: TemplateManifest['genderPreset'] = 'male'): AppearanceSettings {
+  const isFemale = gender === 'female';
   return {
-    skinPresetId: gender === 'female' ? 'fair-warm' : 'natural-east',
-    skinHex: gender === 'female' ? '#e7c3ad' : '#d8b49c',
+    skinPresetId: isFemale ? 'fair-warm' : 'natural-east',
+    skinHex: isFemale ? '#ecc9b6' : '#dfb9a0',
     skinHueShift: 0,
     skinSaturation: 0,
     skinLightness: 0,
-    skinRoughness: 68,
-    skinGloss: 22,
-    hairColor: gender === 'female' ? '#251d1a' : '#171920',
-    eyebrowColor: '#221c18',
-    irisColor: gender === 'female' ? '#4a3525' : '#3a2b20',
+    skinRoughness: 64,
+    skinGloss: 26,
+    skinDetail: 45,
+    skinColorVariation: isFemale ? 68 : 58,
+    hairStyleId: isFemale ? 'medium-layered' : 'short-crisp',
+    hairColor: isFemale ? '#2b201c' : '#1b1d24',
+    eyebrowStyleId: isFemale ? 'thin' : 'natural',
+    eyebrowColor: '#251e1a',
+    eyebrowDensity: isFemale ? 80 : 88,
+    facialHairStyleId: 'none',
+    facialHairColor: '#221c18',
+    facialHairDensity: 72,
+    facialHairLength: 50,
+    bodyHair: { chest: 0, abdomen: 0, arms: 0, legs: 0 },
+    irisColor: isFemale ? '#543b28' : '#3e2d20',
     garmentMode: 'athleticTee',
+  };
+}
+
+export function createDefaultAdultAnatomy(): AdultAnatomyDomain {
+  return {
+    version: 1,
+    adultPrototypeOnly: true,
+    enabled: false,
+    variant: 'none',
+    defaultGarmentCovered: true,
+    params: {
+      overallScale: 50,
+      lengthScale: 50,
+      widthScale: 50,
+      projectionDepth: 50,
+      verticalOffset: 50,
+      pitchAngle: 50,
+      pelvicContour: 50,
+      symmetryBias: 50,
+      garmentCompression: 65,
+    },
+    material: {
+      inheritBodySkin: true,
+      toneHueShift: 0,
+      toneSaturation: 0,
+      toneLightness: 0,
+      roughness: 64,
+      gloss: 22,
+    },
+    pelvicHair: {
+      enabled: false,
+      styleId: 'natural',
+      density: 50,
+      length: 50,
+      thickness: 50,
+      coverage: 50,
+      inheritHairColor: true,
+      customColor: '#221c18',
+    },
   };
 }
 
@@ -273,17 +327,154 @@ export interface SkinTonePreset {
 }
 
 export const SKIN_TONE_PRESETS: readonly SkinTonePreset[] = [
-  { id: 'porcelain', name: '白皙瓷肌', hex: '#f2d8c8' },
-  { id: 'fair-warm', name: '自然偏白', hex: '#e7c3ad' },
-  { id: 'natural-east', name: '自然暖膚', hex: '#d8b49c' },
-  { id: 'wheat', name: '健康小麥', hex: '#c89b79' },
-  { id: 'olive', name: '橄欖暖調', hex: '#bd9674' },
-  { id: 'tan', name: '陽光古銅', hex: '#a97a58' },
-  { id: 'deep-amber', name: '深琥珀肌', hex: '#865a3e' },
-  { id: 'espresso', name: '深邃棕黑', hex: '#5f3d2b' },
+  { id: 'porcelain', name: '白皙瓷肌', hex: '#f4dfd2' },
+  { id: 'fair-warm', name: '自然偏白', hex: '#ecc9b6' },
+  { id: 'natural-east', name: '自然暖膚', hex: '#dfb9a0' },
+  { id: 'wheat', name: '健康小麥', hex: '#ce9f7d' },
+  { id: 'olive', name: '橄欖暖調', hex: '#c29976' },
+  { id: 'tan', name: '陽光古銅', hex: '#ae7e5a' },
+  { id: 'deep-amber', name: '深琥珀肌', hex: '#895c3f' },
+  { id: 'espresso', name: '深邃棕黑', hex: '#613e2c' },
 ];
 
-// ==================== 10 REAL PARAMETRIC BODY PRESETS (Phase 3.3) ====================
+// ==================== 8 CURATED FACE PRESETS (4 ADULT MALE + 4 ADULT FEMALE, Phase 3.5) ====================
+export interface FacePresetDef {
+  id: string;
+  gender: 'male' | 'female';
+  name: string;
+  description: string;
+  values: Record<string, number>;
+  eyebrowStyleId?: EyebrowStyleId;
+  facialHairStyleId?: FacialHairStyleId;
+}
+
+export const FACE_PRESETS: readonly FacePresetDef[] = [
+  // 4 Distinct Adult Male Faces
+  {
+    id: 'male-hero-balanced',
+    gender: 'male',
+    name: '男臉 01：俊朗平衡型',
+    description: '立體鵝蛋臉型、挺直鼻梁與柔和深邃雙眼',
+    eyebrowStyleId: 'natural',
+    facialHairStyleId: 'none',
+    values: {
+      headWidth: 48, headHeight: 52, foreheadHeight: 52, cheekboneHeight: 56, cheekboneWidth: 54,
+      jawWidth: 52, jawAngle: 50, chinLength: 52, chinWidth: 48, chinProtrusion: 54,
+      eyeSize: 54, eyeHeight: 52, eyeAngle: 54, eyeSocketDepth: 58, doubleEyelid: 62,
+      noseBridgeHeight: 60, noseBridgeWidth: 44, noseWingWidth: 46, noseProjection: 54,
+      mouthSize: 50, lipThickness: 52, upperLipThickness: 50, lowerLipThickness: 54, mouthCornerPos: 52,
+    },
+  },
+  {
+    id: 'male-sharp-fighter',
+    gender: 'male',
+    name: '男臉 02：銳利格鬥型',
+    description: '稜角下顎線、深眼窩劍眉與精悍高顴骨',
+    eyebrowStyleId: 'sword',
+    facialHairStyleId: 'stubble',
+    values: {
+      headWidth: 56, headHeight: 54, foreheadProtrusion: 64, cheekboneHeight: 66, cheekboneWidth: 64,
+      cheekHollow: 68, cheekFullness: 36, jawWidth: 74, jawAngle: 68, chinLength: 58, chinWidth: 64, chinProtrusion: 66,
+      eyeSize: 44, eyeHeight: 42, eyeAngle: 66, eyeSocketDepth: 74, eyelidThickness: 44, doubleEyelid: 68,
+      noseSize: 56, noseBridgeHeight: 72, noseBridgeWidth: 48, noseWingWidth: 52, noseProjection: 64, noseTipAngle: 46,
+      mouthSize: 54, lipThickness: 42, mouthCornerPos: 46, earAngle: 46,
+    },
+  },
+  {
+    id: 'male-youth-soft',
+    gender: 'male',
+    name: '男臉 03：清爽青年型',
+    description: '柔和流暢窄顎、清秀大眼與溫和唇角',
+    eyebrowStyleId: 'natural',
+    facialHairStyleId: 'none',
+    values: {
+      headWidth: 42, headHeight: 48, foreheadHeight: 56, cheekboneHeight: 54, cheekboneWidth: 44,
+      cheekFullness: 56, jawWidth: 34, jawAngle: 36, chinLength: 46, chinWidth: 34, chinProtrusion: 46,
+      eyeSize: 66, eyeHeight: 64, eyeAngle: 52, eyeSocketDepth: 48, doubleEyelid: 72, irisSize: 58,
+      noseSize: 44, noseBridgeHeight: 56, noseBridgeWidth: 38, noseWingSize: 42, noseWingWidth: 40, noseTipAngle: 56,
+      mouthSize: 46, lipThickness: 58, upperLipThickness: 56, lowerLipThickness: 60, mouthCornerPos: 58,
+    },
+  },
+  {
+    id: 'male-mature-rugged',
+    gender: 'male',
+    name: '男臉 04：沉穩剛毅型',
+    description: '厚實骨感寬顎、濃眉深目與堅毅鼻翼輪廓',
+    eyebrowStyleId: 'thick',
+    facialHairStyleId: 'goatee',
+    values: {
+      headWidth: 64, headHeight: 56, craniumDepth: 58, foreheadProtrusion: 68,
+      cheekboneHeight: 58, cheekboneWidth: 68, cheekHollow: 62,
+      jawWidth: 80, jawAngle: 72, chinLength: 64, chinWidth: 72, chinProtrusion: 68,
+      eyeSize: 42, eyeHeight: 40, eyeSpacing: 46, eyeAngle: 46, eyeSocketDepth: 78, eyelidThickness: 58,
+      noseSize: 64, noseBridgeHeight: 68, noseBridgeWidth: 62, noseWingSize: 64, noseWingWidth: 62, noseProjection: 62,
+      mouthSize: 58, lipThickness: 48, lowerLipThickness: 54, mouthCornerPos: 45, earSize: 56,
+    },
+  },
+  // 4 Distinct Adult Female Faces
+  {
+    id: 'female-grace-oval',
+    gender: 'female',
+    name: '女臉 01：柔美鵝蛋型',
+    description: '經典比例鵝蛋臉、清澈杏眼與柔潤花瓣唇',
+    eyebrowStyleId: 'thin',
+    facialHairStyleId: 'none',
+    values: {
+      headWidth: 46, headHeight: 50, foreheadHeight: 52, cheekboneHeight: 56, cheekboneWidth: 48,
+      cheekFullness: 54, jawWidth: 38, jawAngle: 40, chinLength: 48, chinWidth: 38, chinProtrusion: 48,
+      eyeSize: 62, eyeHeight: 60, eyeAngle: 56, eyeSocketDepth: 52, doubleEyelid: 72, irisSize: 58,
+      noseSize: 44, noseBridgeHeight: 58, noseBridgeWidth: 38, noseWingWidth: 40, noseTipAngle: 56,
+      mouthSize: 48, lipThickness: 60, upperLipThickness: 58, lowerLipThickness: 64, mouthCornerPos: 56,
+    },
+  },
+  {
+    id: 'female-cool-sharp',
+    gender: 'female',
+    name: '女臉 02：英氣冷豔型',
+    description: '微揚鳳眼、俐落高顴與修長立體尖下巴',
+    eyebrowStyleId: 'sword',
+    facialHairStyleId: 'none',
+    values: {
+      headWidth: 44, headHeight: 54, foreheadHeight: 56, cheekboneHeight: 68, cheekboneWidth: 60,
+      cheekHollow: 64, cheekFullness: 38, jawWidth: 34, jawAngle: 48, chinLength: 56, chinWidth: 30, chinProtrusion: 58,
+      eyeSize: 56, eyeWidth: 62, eyeHeight: 50, eyeAngle: 72, eyeSocketDepth: 64, doubleEyelid: 76,
+      noseSize: 46, noseBridgeHeight: 70, noseBridgeWidth: 34, noseWingWidth: 36, noseProjection: 58, noseTipAngle: 58,
+      mouthSize: 50, lipThickness: 52, upperLipThickness: 54, lowerLipThickness: 54, mouthCornerPos: 48,
+    },
+  },
+  {
+    id: 'female-gentle-warm',
+    gender: 'female',
+    name: '女臉 03：溫婉甜美型',
+    description: '圓潤大眼、飽滿蘋果肌與柔和親切微笑唇',
+    eyebrowStyleId: 'natural',
+    facialHairStyleId: 'none',
+    values: {
+      headWidth: 52, headHeight: 46, foreheadHeight: 48, cheekboneHeight: 54, cheekboneWidth: 50,
+      cheekFullness: 68, jawWidth: 42, jawAngle: 34, chinLength: 42, chinWidth: 40, chinProtrusion: 44,
+      eyeSize: 72, eyeHeight: 72, eyeAngle: 46, eyeSocketDepth: 44, doubleEyelid: 76, irisSize: 64,
+      noseSize: 40, noseBridgeHeight: 50, noseBridgeWidth: 42, noseWingWidth: 44, noseTipAngle: 62, noseProjection: 46,
+      mouthSize: 44, lipThickness: 66, upperLipThickness: 62, lowerLipThickness: 70, mouthCornerPos: 64,
+    },
+  },
+  {
+    id: 'female-athletic-modern',
+    gender: 'female',
+    name: '女臉 04：俐落時尚型',
+    description: '清晰現代感下顎線、深邃眼眸與自信五官比例',
+    eyebrowStyleId: 'natural',
+    facialHairStyleId: 'none',
+    values: {
+      headWidth: 52, headHeight: 52, foreheadProtrusion: 56, cheekboneHeight: 62, cheekboneWidth: 62,
+      cheekHollow: 58, jawWidth: 56, jawAngle: 58, chinLength: 52, chinWidth: 46, chinProtrusion: 56,
+      eyeSize: 58, eyeHeight: 54, eyeAngle: 58, eyeSocketDepth: 66, doubleEyelid: 68,
+      noseSize: 48, noseBridgeHeight: 64, noseBridgeWidth: 40, noseWingWidth: 44, noseProjection: 56,
+      mouthSize: 54, lipThickness: 62, upperLipThickness: 60, lowerLipThickness: 66, mouthCornerPos: 54,
+    },
+  },
+];
+
+// ==================== 10 REAL MPFB2-CALIBRATED PARAMETRIC BODY PRESETS (Phase 3.6) ====================
 export interface BodyPresetDef {
   id: string;
   name: string;
@@ -301,106 +492,106 @@ export const BODY_PRESETS: readonly BodyPresetDef[] = [
   {
     id: 'slim',
     name: '02. 纖瘦型',
-    description: '骨架修長纖細、低肌肉低體脂',
+    description: '修長纖細骨架、低肌肉低體脂',
     values: {
-      skeletalFrame: 32, muscleMass: 30, bodyFat: 20, subcutaneousFat: 22,
-      shoulderWidth: 38, chestWidth: 36, chestDepth: 36, waistWidth: 34, waistDepth: 34,
-      pelvisWidth: 40, hipSize: 36, upperArm: 30, forearmThickness: 34,
-      thighThickness: 34, calfThickness: 36, neckThickness: 38,
+      skeletalFrame: 34, muscleMass: 24, bodyFat: 22, subcutaneousFat: 22, muscleDefinition: 42,
+      shoulderWidth: 40, chestWidth: 38, chestDepth: 40, waistWidth: 38, waistDepth: 38,
+      pelvisWidth: 42, hipSize: 38, upperArm: 34, forearmThickness: 36,
+      thighThickness: 36, calfThickness: 38, neckThickness: 40,
     },
   },
   {
     id: 'lean',
     name: '03. 精實型',
-    description: '低體脂、線條俐落精幹',
+    description: '低體脂、流暢肌肉線條與俐落比例',
     values: {
-      skeletalFrame: 48, muscleMass: 64, bodyFat: 18, subcutaneousFat: 20, muscleDefinition: 78,
-      shoulderWidth: 58, chestWidth: 56, waistWidth: 40, waistCurve: 64, absDefinition: 78,
-      upperArm: 58, biceps: 66, triceps: 64, deltoids: 64, thighMuscle: 66, calfMuscle: 66,
+      skeletalFrame: 48, muscleMass: 62, bodyFat: 20, subcutaneousFat: 22, muscleDefinition: 74,
+      shoulderWidth: 58, chestWidth: 56, waistWidth: 44, waistCurve: 58, absDefinition: 74,
+      upperArm: 58, biceps: 62, triceps: 60, deltoids: 62, thighMuscle: 64, calfMuscle: 62,
     },
   },
   {
     id: 'athletic',
     name: '04. 運動型',
-    description: '自然倒三角、四肢肌力平衡發達',
+    description: '自然倒三角、肩背與四肢肌力平衡發達',
     values: {
-      skeletalFrame: 56, muscleMass: 72, bodyFat: 26, muscleFullness: 68, muscleDefinition: 72,
-      shoulderWidth: 66, deltoids: 70, trapezius: 64, pecThickness: 68, latissimus: 72,
-      waistWidth: 44, absDefinition: 70, upperArm: 68, biceps: 72, forearmThickness: 64,
-      thighThickness: 64, thighMuscle: 74, calfMuscle: 70, gluteProjection: 62,
+      skeletalFrame: 56, muscleMass: 72, bodyFat: 28, muscleFullness: 66, muscleDefinition: 70,
+      shoulderWidth: 64, deltoids: 66, trapezius: 60, pecThickness: 66, latissimus: 68,
+      waistWidth: 48, absDefinition: 68, upperArm: 66, biceps: 68, forearmThickness: 62,
+      thighThickness: 62, thighMuscle: 70, calfMuscle: 66, gluteProjection: 60,
     },
   },
   {
     id: 'gymnast',
     name: '05. 體操選手型',
-    description: '緊湊爆發力上肢與核心、高肌肉分離度',
+    description: '緊湊爆發力肩背與核心、高肌肉分離度',
     values: {
-      headBodyRatio: 44, torsoLength: 46, legLength: 46, thighLength: 44, calfLength: 46,
-      skeletalFrame: 54, muscleMass: 78, bodyFat: 16, muscleFullness: 74, muscleDefinition: 88,
-      shoulderWidth: 70, deltoids: 80, trapezius: 72, pecThickness: 72, latissimus: 76,
-      waistWidth: 42, absDefinition: 86, upperArm: 74, biceps: 80, triceps: 78, forearmThickness: 74,
-      thighMuscle: 72, calfMuscle: 72,
+      headBodyRatio: 44, torsoLength: 46, thighLength: 46, calfLength: 46,
+      skeletalFrame: 54, muscleMass: 78, bodyFat: 18, muscleFullness: 72, muscleDefinition: 84,
+      shoulderWidth: 68, deltoids: 74, trapezius: 68, pecThickness: 70, latissimus: 72,
+      waistWidth: 46, absDefinition: 82, upperArm: 72, biceps: 76, triceps: 74, forearmThickness: 70,
+      thighMuscle: 70, calfMuscle: 70,
     },
   },
   {
     id: 'swimmer',
     name: '06. 游泳選手型',
-    description: '寬肩長臂修長流線、背闊肌發達、腰臀緊收',
+    description: '寬肩長臂修長流線、背闊肌舒展、腰臀緊實',
     values: {
-      headBodyRatio: 64, armLength: 66, upperArmLength: 62, forearmLength: 62, handSize: 62, footSize: 64,
-      skeletalFrame: 60, muscleMass: 68, bodyFat: 22, muscleDefinition: 74,
-      shoulderWidth: 78, chestWidth: 72, latissimus: 82, backThickness: 64,
-      waistWidth: 40, pelvisWidth: 42, hipSize: 44, absDefinition: 72, upperArm: 62, thighMuscle: 64,
+      headBodyRatio: 62, armLength: 62, upperArmLength: 60, forearmLength: 60, handSize: 58, footSize: 60,
+      skeletalFrame: 58, muscleMass: 66, bodyFat: 24, muscleDefinition: 72,
+      shoulderWidth: 74, chestWidth: 68, latissimus: 76, backThickness: 62,
+      waistWidth: 46, pelvisWidth: 46, hipSize: 46, absDefinition: 70, upperArm: 60, thighMuscle: 62,
     },
   },
   {
     id: 'bodybuilder',
     name: '07. 健美型',
-    description: '高肌肉量＋極低體脂、極致倒三角與飽和肌群',
+    description: '高肌肉量＋低體脂、飽滿立體肌群與均衡倒三角',
     values: {
-      skeletalFrame: 66, muscleMass: 94, bodyFat: 12, subcutaneousFat: 12, muscleFullness: 92, muscleDefinition: 95,
-      neckThickness: 72, trapezius: 86, deltoids: 92, shoulderWidth: 84, shoulderThickness: 80,
-      chestWidth: 80, chestDepth: 78, pecThickness: 90, pecWidth: 84, latissimus: 92, backThickness: 80,
-      waistWidth: 42, waistCurve: 74, absDefinition: 94, obliques: 82,
-      upperArm: 90, biceps: 94, triceps: 92, forearmThickness: 80,
-      thighThickness: 84, thighMuscle: 92, calfThickness: 78, calfMuscle: 88, gluteProjection: 72,
+      skeletalFrame: 64, muscleMass: 90, bodyFat: 16, subcutaneousFat: 16, muscleFullness: 86, muscleDefinition: 90,
+      neckThickness: 68, trapezius: 76, deltoids: 82, shoulderWidth: 76, shoulderThickness: 72,
+      chestWidth: 72, chestDepth: 72, pecThickness: 82, pecWidth: 74, latissimus: 80, backThickness: 74,
+      waistWidth: 52, waistCurve: 56, absDefinition: 88, obliques: 68,
+      upperArm: 82, biceps: 84, triceps: 82, forearmThickness: 74,
+      thighThickness: 76, thighMuscle: 84, calfThickness: 72, calfMuscle: 80, gluteProjection: 68,
     },
   },
   {
     id: 'powerlifter',
     name: '08. 重量級力量型',
-    description: '粗壯骨架＋高肌肉量＋中偏高體脂、厚實胸腹背腿',
+    description: '厚實寬大骨架、高肌肉量與充沛核心力量感',
     values: {
-      skeletalFrame: 86, muscleMass: 88, bodyFat: 64, subcutaneousFat: 62, muscleFullness: 84, muscleDefinition: 42,
-      neckThickness: 82, trapezius: 88, deltoids: 80, shoulderWidth: 84, shoulderThickness: 84,
-      ribcageSize: 82, chestWidth: 84, chestDepth: 84, pecThickness: 82, backThickness: 86, latissimus: 80,
-      waistWidth: 76, waistDepth: 76, bellySize: 70, pelvisWidth: 74, hipSize: 76,
-      upperArm: 86, forearmThickness: 84, wristThickness: 78,
-      thighThickness: 88, thighMuscle: 82, calfThickness: 82, ankleThickness: 74,
+      skeletalFrame: 80, muscleMass: 86, bodyFat: 64, subcutaneousFat: 60, muscleFullness: 80, muscleDefinition: 38,
+      neckThickness: 76, trapezius: 78, deltoids: 74, shoulderWidth: 78, shoulderThickness: 74,
+      ribcageSize: 76, chestWidth: 76, chestDepth: 76, pecThickness: 74, backThickness: 78, latissimus: 72,
+      waistWidth: 72, waistDepth: 72, bellySize: 64, pelvisWidth: 68, hipSize: 70,
+      upperArm: 80, forearmThickness: 76, wristThickness: 72,
+      thighThickness: 80, thighMuscle: 76, calfThickness: 74, ankleThickness: 68,
     },
   },
   {
     id: 'stocky',
     name: '09. 壯碩型',
-    description: '厚實穩重骨架與飽滿四肢軀幹',
+    description: '厚實穩重骨架與自然飽滿四肢軀幹',
     values: {
-      skeletalFrame: 76, muscleMass: 72, bodyFat: 56, subcutaneousFat: 54,
-      neckThickness: 70, shoulderWidth: 74, chestWidth: 74, chestDepth: 72,
-      waistWidth: 68, waistDepth: 66, pelvisWidth: 68, hipSize: 68,
-      upperArm: 74, forearmThickness: 72, thighThickness: 74, calfThickness: 72,
+      skeletalFrame: 72, muscleMass: 70, bodyFat: 56, subcutaneousFat: 54, muscleDefinition: 40,
+      neckThickness: 66, shoulderWidth: 70, chestWidth: 70, chestDepth: 68,
+      waistWidth: 66, waistDepth: 64, pelvisWidth: 64, hipSize: 66,
+      upperArm: 70, forearmThickness: 68, thighThickness: 70, calfThickness: 68,
     },
   },
   {
     id: 'curvyRound',
     name: '10. 圓潤型',
-    description: '低中肌肉、較高體脂與柔和豐潤曲線',
+    description: '柔和豐潤高體脂曲線、自然柔化肌群輪廓',
     values: {
-      skeletalFrame: 58, muscleMass: 34, bodyFat: 84, subcutaneousFat: 86, muscleDefinition: 16,
-      neckThickness: 66, cheekFullness: 76, jawWidth: 64,
-      chestWidth: 70, chestDepth: 74, breastSize: 72,
-      waistWidth: 80, waistDepth: 82, bellySize: 84, bellyProtrusion: 80,
-      pelvisWidth: 76, pelvisDepth: 76, hipSize: 82, gluteProjection: 74,
-      upperArm: 72, forearmThickness: 64, thighThickness: 80, calfThickness: 72,
+      skeletalFrame: 56, muscleMass: 32, bodyFat: 86, subcutaneousFat: 84, muscleDefinition: 14,
+      neckThickness: 62, cheekFullness: 70, jawWidth: 58,
+      chestWidth: 64, chestDepth: 68, breastSize: 68,
+      waistWidth: 72, waistDepth: 74, bellySize: 74, bellyProtrusion: 64,
+      pelvisWidth: 68, pelvisDepth: 68, hipSize: 74, gluteProjection: 68,
+      upperArm: 66, forearmThickness: 60, thighThickness: 72, calfThickness: 66,
     },
   },
 ];
@@ -495,6 +686,7 @@ const ALLOWED_JMODEL_KEYS = new Set([
   'locked',
   'shape',
   'appearance',
+  'adultAnatomy',
   'assetDependencies',
   'createdAt',
   'updatedAt',
@@ -506,7 +698,7 @@ export function exportCharacterToJModel(
   shape: ShapeDomain,
   appearance: AppearanceSettings,
   manifest: TemplateManifest,
-  options?: { characterId?: string; locked?: boolean; thumbnailDataUrl?: string }
+  options?: { characterId?: string; locked?: boolean; thumbnailDataUrl?: string; adultAnatomy?: AdultAnatomyDomain }
 ): JModelDocument {
   const now = new Date().toISOString();
   return {
@@ -520,6 +712,7 @@ export function exportCharacterToJModel(
     locked: Boolean(options?.locked),
     shape: JSON.parse(JSON.stringify(shape)),
     appearance: { ...appearance },
+    ...(options?.adultAnatomy ? { adultAnatomy: JSON.parse(JSON.stringify(options.adultAnatomy)) } : {}),
     assetDependencies: {
       baseAssetPath: manifest.assetPath,
       license: manifest.source.license,
@@ -626,14 +819,56 @@ export function parseAndValidateJModel(rawText: string): JModelValidationResult 
         skinLightness: typeof appRaw.skinLightness === 'number' && Number.isFinite(appRaw.skinLightness) ? Math.max(-30, Math.min(30, appRaw.skinLightness)) : 0,
         skinRoughness: safeNum(appRaw.skinRoughness, defApp.skinRoughness),
         skinGloss: safeNum(appRaw.skinGloss, defApp.skinGloss),
+        skinDetail: safeNum(appRaw.skinDetail, defApp.skinDetail ?? 45),
+        skinColorVariation: safeNum(appRaw.skinColorVariation, defApp.skinColorVariation ?? 60),
+        hairStyleId:
+          typeof appRaw.hairStyleId === 'string' &&
+          ['short-crisp', 'short-natural', 'side-part', 'textured-fluffy', 'medium-layered', 'long-flowing'].includes(appRaw.hairStyleId)
+            ? (appRaw.hairStyleId as HairStyleId)
+            : defApp.hairStyleId,
         hairColor: safeHex(appRaw.hairColor, defApp.hairColor),
+        eyebrowStyleId:
+          typeof appRaw.eyebrowStyleId === 'string' && ['natural', 'thick', 'thin', 'sword'].includes(appRaw.eyebrowStyleId)
+            ? (appRaw.eyebrowStyleId as EyebrowStyleId)
+            : defApp.eyebrowStyleId,
         eyebrowColor: safeHex(appRaw.eyebrowColor, defApp.eyebrowColor),
+        eyebrowDensity: safeNum(appRaw.eyebrowDensity, defApp.eyebrowDensity ?? 85),
+        facialHairStyleId:
+          typeof appRaw.facialHairStyleId === 'string' && ['none', 'stubble', 'mustache', 'goatee', 'fullBeard'].includes(appRaw.facialHairStyleId)
+            ? (appRaw.facialHairStyleId as FacialHairStyleId)
+            : 'none',
+        facialHairColor: safeHex(appRaw.facialHairColor, defApp.facialHairColor ?? '#221c18'),
+        facialHairDensity: safeNum(appRaw.facialHairDensity, defApp.facialHairDensity ?? 72),
+        facialHairLength: safeNum(appRaw.facialHairLength, defApp.facialHairLength ?? 50),
+        bodyHair: (() => {
+          const bh = (appRaw.bodyHair ?? {}) as Record<string, unknown>;
+          return {
+            chest: safeNum(bh.chest, 0),
+            abdomen: safeNum(bh.abdomen, 0),
+            arms: safeNum(bh.arms, 0),
+            legs: safeNum(bh.legs, 0),
+          };
+        })(),
         irisColor: safeHex(appRaw.irisColor, defApp.irisColor),
         garmentMode:
           appRaw.garmentMode === 'fittedTank' || appRaw.garmentMode === 'baseSport'
             ? appRaw.garmentMode
             : 'athleticTee',
       },
+      ...(obj.adultAnatomy && typeof obj.adultAnatomy === 'object' && !Array.isArray(obj.adultAnatomy)
+        ? {
+            adultAnatomy: {
+              ...createDefaultAdultAnatomy(),
+              ...(obj.adultAnatomy as Partial<AdultAnatomyDomain>),
+              version: 1 as const,
+              adultPrototypeOnly: true as const,
+              defaultGarmentCovered:
+                typeof (obj.adultAnatomy as Record<string, unknown>).defaultGarmentCovered === 'boolean'
+                  ? Boolean((obj.adultAnatomy as Record<string, unknown>).defaultGarmentCovered)
+                  : true,
+            },
+          }
+        : {}),
       assetDependencies: {
         baseAssetPath:
           typeof (obj.assetDependencies as Record<string, unknown> | undefined)?.baseAssetPath === 'string'

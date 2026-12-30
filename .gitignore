@@ -30,6 +30,7 @@ evidence/phase1.2/*.png
 evidence/phase2/*.png
 evidence/phase2.2/*.png
 evidence/phase3/*.png
+evidence/phase3-final/*.png
 
 # Private user data, personal photos, recordings & OS junk
 *.mp4

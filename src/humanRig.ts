@@ -14,14 +14,35 @@ import {
 import { clampJointEulerDeg, jointDegToQuaternion } from './rigSchema';
 import { ParametricSculptEngine } from './parametricSculpt';
 import { createDefaultAppearance } from './sculptSchema';
+import {
+  attachSemiRealisticCelShader,
+  createSmartOutlineMaterial,
+  createSmoothCelGradientMap,
+  LIGHTING_PRESETS,
+  type CelUniformSet,
+} from './celShader';
+import {
+  buildSculptedHairstyleGeometry,
+  estimateSkullFitInHeadLocal,
+} from './hairLibrary';
+import {
+  loadMpfbMorphPack,
+  loadPrototypeVmap,
+  type LoadedMpfbMorphPack,
+  type LoadedPrototypeVmap,
+} from './mpfbMorphPack';
+import { SkinTextureEngine } from './skinTextureEngine';
 import { resolveAssetUrl } from './templates';
 import type {
   AnatomicalPartId,
   AppearanceSettings,
   BindingValidationResult,
+  CelStepMode,
   GarmentDisplayMode,
+  HairStyleId,
   IkChainId,
   LegacyProjectV1,
+  LightingPresetId,
   MeasurementsMm,
   RenderOptions,
   RenderStyle,
@@ -48,80 +69,7 @@ export interface PartFocusInfo {
   viewAngles?: { azDeg: number; elDeg: number };
 }
 
-const OUTLINE_EXCLUDED_MESHES = new Set(['Eyes', 'Eyelashes', 'MouthInterior']);
-
-function createThreeStepGradientMap(): THREE.DataTexture {
-  const bands = new Uint8Array([
-    88, 88, 88, 255,
-    176, 176, 176, 255,
-    255, 255, 255, 255,
-  ]);
-  const tex = new THREE.DataTexture(bands, 3, 1, THREE.RGBAFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-function attachToonCelEnhancements(
-  mat: THREE.MeshToonMaterial,
-  rimColor: THREE.Color,
-  rimStrength: number | { value: number },
-  hairSpecStrength: number
-): void {
-  const rimUniform = typeof rimStrength === 'number' ? { value: rimStrength } : rimStrength;
-  mat.customProgramCacheKey = () =>
-    `jg-toon-rim-dyn-hair-${hairSpecStrength.toFixed(2)}`;
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uRimColor = { value: rimColor };
-    shader.uniforms.uRimStrength = rimUniform;
-    shader.uniforms.uHairSpecStrength = { value: hairSpecStrength };
-    shader.fragmentShader =
-      'uniform vec3 uRimColor;\nuniform float uRimStrength;\nuniform float uHairSpecStrength;\n' +
-      shader.fragmentShader;
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `
-      if ( uRimStrength > 0.0 || uHairSpecStrength > 0.0 ) {
-        vec3 nView = normalize( vNormal );
-        vec3 vDir = normalize( vViewPosition );
-        float fresnel = 1.0 - clamp( dot( nView, vDir ), 0.0, 1.0 );
-        float rimMask = smoothstep( 0.62, 0.74, fresnel ) * smoothstep( -0.25, 0.55, nView.y + 0.30 );
-        outgoingLight += uRimColor * rimMask * uRimStrength;
-        if ( uHairSpecStrength > 0.0 ) {
-          vec3 lDir = normalize( vec3( 0.55, 0.62, 0.55 ) );
-          vec3 hDir = normalize( lDir + vDir );
-          float specBand = smoothstep( 0.86, 0.92, pow( max( dot( nView, hDir ), 0.0 ), 28.0 ) );
-          float ridgeBias = smoothstep( 0.96, 0.72, abs( nView.y ) );
-          outgoingLight += vec3( 0.32, 0.38, 0.48 ) * specBand * ridgeBias * uHairSpecStrength;
-        }
-      }
-      #include <opaque_fragment>
-      `
-    );
-  };
-}
-
-function createOutlineMaterial(thicknessUniform: { value: number }): THREE.MeshNormalMaterial {
-  const mat = new THREE.MeshNormalMaterial({
-    side: THREE.BackSide,
-    depthWrite: true,
-  });
-  mat.customProgramCacheKey = () => 'jg-fast-inverted-hull-outline-v3';
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uOutlineThickness = thicknessUniform;
-    shader.vertexShader = 'uniform float uOutlineThickness;\n' + shader.vertexShader;
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <morphtarget_vertex>',
-      `#include <morphtarget_vertex>
-      transformed += normalize( objectNormal ) * uOutlineThickness;`
-    );
-    shader.fragmentShader = 'void main() {\n  gl_FragColor = vec4( 0.055, 0.068, 0.095, 1.0 );\n}\n';
-  };
-  return mat;
-}
+const OUTLINE_EXCLUDED_MESHES = new Set(['Eyes', 'Eyelashes', 'MouthInterior', 'Hair']);
 
 /**
  * Non-destructive 3D anatomical selection halo (Champagne Gold + Tech Blue reticle).
@@ -179,12 +127,16 @@ export class HumanPrototypeController {
   readonly bonesByName = new Map<string, THREE.Bone>();
   readonly bindings: BindingValidationResult;
 
-  private readonly gradientMap: THREE.DataTexture;
+  private gradientMap: THREE.DataTexture;
+  private celSteps: CelStepMode = 3;
+  private readonly celUniforms: CelUniformSet;
   private readonly materialPairs = new Map<string, MaterialPair>();
-  private readonly outlineMeshes: THREE.SkinnedMesh[] = [];
-  private readonly pickableMeshes: THREE.SkinnedMesh[] = [];
+  private readonly outlineMeshes: THREE.Object3D[] = [];
+  private readonly pickableMeshes: THREE.Object3D[] = [];
   private readonly outlineUniform = { value: 0.0021 };
+  private readonly bodyOutlineMat: THREE.MeshNormalMaterial;
   private readonly outlineMat: THREE.MeshNormalMaterial;
+  private readonly hairOutlineMat: THREE.MeshNormalMaterial;
   private readonly selectionIndicator: THREE.Group;
   private readonly skeletons: THREE.Skeleton[] = [];
   private readonly tmpAxis = new THREE.Vector3();
@@ -204,29 +156,51 @@ export class HumanPrototypeController {
   private leftFootSoleVerts: number[] = [];
   private rightFootSoleVerts: number[] = [];
   private lastResolvedBoneRotations: Record<string, [number, number, number]> = {};
-  // Phase 3 Parametric Sculpt Engine, Garment Modes & Decoupled Skin/Appearance state
+  // Phase 3.4-3.8 Hybrid MPFB2 Morph Engine, UV Skin/Brow/Beard/BodyHair Engine & 6 Modular Hairstyles
   private readonly sculptEngine: ParametricSculptEngine;
+  private readonly skinEngine: SkinTextureEngine | null = null;
   private livePalmThicknessScale = 1.0;
+  private liveMuscleNormalStrength = 0.34;
   private sculptedRestLocalPos: Record<string, [number, number, number]> = {};
   private garmentIndexCache = new Map<GarmentDisplayMode, THREE.BufferAttribute>();
   private currentGarmentMode: GarmentDisplayMode = 'athleticTee';
-  private origBodyColors: Float32Array | null = null;
-  private bodyEyebrowMask: Uint8Array | null = null;
-  private origHairColors: Float32Array | null = null;
   private lastAppearanceSig = '';
-  private proceduralEyeTex: THREE.CanvasTexture | null = null;
-  private bodyRimStrengthUniform = { value: 0.24 };
   private currentHeightMeters: number;
+  // Modular 6-Hairstyle System attached cleanly to `head` bone
+  private hairContainer: THREE.Group | null = null;
+  private hairMeshObj: THREE.Mesh | null = null;
+  private hairOutlineObj: THREE.Mesh | null = null;
+  private hairGeoCache = new Map<HairStyleId, THREE.BufferGeometry>();
+  private activeHairStyleId: HairStyleId | null = null;
+  private skullFit: ReturnType<typeof estimateSkullFitInHeadLocal> | null = null;
 
   private constructor(
     manifest: TemplateManifest,
     root: THREE.Group,
-    gradientMap: THREE.DataTexture
+    gradientMap: THREE.DataTexture,
+    morphPack: LoadedMpfbMorphPack | null,
+    vmap: LoadedPrototypeVmap | null
   ) {
     this.manifest = manifest;
     this.root = root;
     this.gradientMap = gradientMap;
-    this.outlineMat = createOutlineMaterial(this.outlineUniform);
+    this.celUniforms = {
+      uCelSteps: { value: 3 },
+      uWarmShadowTint: { value: new THREE.Color(0x993e2e) },
+      uRimColor: { value: new THREE.Color(0xdde8f8) },
+      uRimStrength: { value: 0.24 },
+      uHairSpecStrength: { value: 0.48 },
+      uSkinSpecStrength: { value: 0.34 },
+      uFaceNormalSoftness: { value: 0.36 },
+      uFaceCenterWorld: { value: new THREE.Vector3(0, manifest.heightMeters * 0.92, 0.05) },
+      uFaceTex: { value: null },
+      uBodyTex: { value: null },
+      uSkinProjBounds: { value: new THREE.Vector4(0.03, manifest.heightMeters * 0.84, manifest.heightMeters + 0.012, manifest.heightMeters) },
+      uSkinMicroDetail: { value: new THREE.Vector2(0.45, 0.34) },
+    };
+    this.bodyOutlineMat = createSmartOutlineMaterial(this.outlineUniform, true, 1.0);
+    this.outlineMat = createSmartOutlineMaterial(this.outlineUniform, false, 1.0);
+    this.hairOutlineMat = createSmartOutlineMaterial(this.outlineUniform, false, 0.42);
     this.selectionIndicator = createSelectionIndicator();
 
     const skeletonSet = new Set<THREE.Skeleton>();
@@ -237,7 +211,9 @@ export class HumanPrototypeController {
         sm.castShadow = true;
         sm.receiveShadow = true;
         this.meshesByName.set(sm.name, sm);
-        this.pickableMeshes.push(sm);
+        if (sm.name !== 'Hair') {
+          this.pickableMeshes.push(sm);
+        }
         if (sm.skeleton) {
           skeletonSet.add(sm.skeleton);
           for (const b of sm.skeleton.bones) {
@@ -252,14 +228,111 @@ export class HumanPrototypeController {
     this.currentHeightMeters = manifest.heightMeters;
     this.root.add(this.selectionIndicator);
     this.bindings = this.validateBindings();
-    this.sculptEngine = new ParametricSculptEngine(manifest, this.meshesByName, this.bonesByName, this.root);
+
+    // Attach per-vertex facial outline mask, face-normal softening mask & immutable 3D rest positions to Body
+    const bodyMesh = this.meshesByName.get(manifest.landmarks.bodyMesh);
+    if (bodyMesh) {
+      const posAttr = bodyMesh.geometry.getAttribute('position');
+      const vCount = posAttr.count;
+      const restCopy = new Float32Array(vCount * 3);
+      for (let i = 0; i < vCount; i++) {
+        restCopy[i * 3] = posAttr.getX(i);
+        restCopy[i * 3 + 1] = posAttr.getY(i);
+        restCopy[i * 3 + 2] = posAttr.getZ(i);
+      }
+      bodyMesh.geometry.setAttribute('aRestPos', new THREE.BufferAttribute(restCopy, 3));
+      const outlineArr =
+        vmap && vmap.bodyOutlineScale.length === vCount
+          ? vmap.bodyOutlineScale
+          : new Float32Array(vCount).fill(1.0);
+      const faceArr =
+        vmap && vmap.bodyFaceMask.length === vCount
+          ? vmap.bodyFaceMask
+          : new Float32Array(vCount).fill(0.0);
+      bodyMesh.geometry.setAttribute('aOutlineScale', new THREE.BufferAttribute(outlineArr, 1));
+      bodyMesh.geometry.setAttribute('aFaceMask', new THREE.BufferAttribute(faceArr, 1));
+    }
+
+    this.sculptEngine = new ParametricSculptEngine(
+      manifest,
+      this.meshesByName,
+      this.bonesByName,
+      this.root,
+      morphPack,
+      vmap
+    );
+    if (bodyMesh) {
+      const lm = this.sculptEngine.getLandmarks();
+      const isCompact = typeof window !== 'undefined' && window.innerWidth <= 640;
+      this.skinEngine = new SkinTextureEngine(bodyMesh, lm, manifest, isCompact ? 384 : 512);
+      this.celUniforms.uSkinProjBounds.value.copy(this.skinEngine.getProjectionBounds());
+    }
+
     this.setupMaterials();
     this.setupOutlines();
+    this.setupModularHair();
     this.setupGarmentDisplayModes();
-    this.cacheAppearanceBaselines();
     this.setupIkChains();
     this.indexFootSoleVertices();
     this.setRenderOptions(this.renderOptions);
+    this.applyAppearance(createDefaultAppearance(manifest.genderPreset), 50);
+  }
+
+  private setupModularHair(): void {
+    // Hide legacy static GLB Hair mesh cleanly while keeping it in meshesByName for manifest binding checks
+    const legacyHair = this.meshesByName.get('Hair');
+    if (legacyHair) {
+      legacyHair.visible = false;
+      legacyHair.castShadow = false;
+    }
+
+    const headBone = this.bonesByName.get('head');
+    const bodyMesh = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
+    if (!headBone || !bodyMesh) return;
+
+    this.root.updateMatrixWorld(true);
+    const headW = new THREE.Vector3();
+    headBone.getWorldPosition(headW);
+    const lm = this.sculptEngine.getLandmarks();
+    const eyeY = (lm.eyeL.y + lm.eyeR.y) * 0.5;
+    this.skullFit = estimateSkullFitInHeadLocal(bodyMesh, headW, eyeY);
+
+    this.hairContainer = new THREE.Group();
+    this.hairContainer.name = 'JG_ModularHairGroup';
+    headBone.add(this.hairContainer);
+
+    const hairPair = this.materialPairs.get('Hair');
+    const initStyle: HairStyleId = this.manifest.genderPreset === 'female' ? 'medium-layered' : 'short-crisp';
+    const geo = buildSculptedHairstyleGeometry(initStyle, this.skullFit);
+    this.hairGeoCache.set(initStyle, geo);
+    this.activeHairStyleId = initStyle;
+
+    this.hairMeshObj = new THREE.Mesh(geo, hairPair ? hairPair.toon3 : new THREE.MeshToonMaterial({ color: 0x1b1d24 }));
+    this.hairMeshObj.name = 'Hair';
+    this.hairMeshObj.castShadow = true;
+    this.hairMeshObj.receiveShadow = true;
+    this.hairContainer.add(this.hairMeshObj);
+    this.pickableMeshes.push(this.hairMeshObj);
+
+    this.hairOutlineObj = new THREE.Mesh(geo, this.hairOutlineMat);
+    this.hairOutlineObj.name = 'Hair_Outline';
+    this.hairOutlineObj.castShadow = false;
+    this.hairOutlineObj.receiveShadow = false;
+    this.hairContainer.add(this.hairOutlineObj);
+    this.outlineMeshes.push(this.hairOutlineObj);
+  }
+
+  private setHairStyle(styleId: HairStyleId): void {
+    if (!this.hairMeshObj || !this.hairOutlineObj || !this.skullFit) return;
+    if (this.activeHairStyleId === styleId) return;
+    let geo = this.hairGeoCache.get(styleId);
+    if (!geo) {
+      geo = buildSculptedHairstyleGeometry(styleId, this.skullFit);
+      this.hairGeoCache.set(styleId, geo);
+    }
+    this.hairMeshObj.geometry = geo;
+    this.hairOutlineObj.geometry = geo;
+    this.activeHairStyleId = styleId;
   }
 
   private setupGarmentDisplayModes(): void {
@@ -310,210 +383,94 @@ export class HumanPrototypeController {
     const attr = this.garmentIndexCache.get(mode) ?? this.garmentIndexCache.get('athleticTee');
     if (!attr) return;
     tshirt.geometry.setIndex(attr);
+    // Recompute normals across the newly active triangles so vertices hidden during fittedTank/baseSport
+    // never keep stale zero normals when switching back to athleticTee!
+    tshirt.geometry.computeVertexNormals();
     this.currentGarmentMode = mode;
   }
 
-  private cacheAppearanceBaselines(): void {
-    const body = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
-    if (body) {
-      const col = body.geometry.getAttribute('color');
-      const pos = body.geometry.getAttribute('position');
-      if (col && pos) {
-        const arr = new Float32Array(col.count * 3);
-        const browMask = new Uint8Array(col.count);
-        // Estimate eye height to separate eyebrow vertices cleanly from skin vertices
-        const eyes = this.meshesByName.get(this.manifest.landmarks.eyesMesh);
-        let eyeY = this.manifest.heightMeters * 0.935;
-        let eyeZ = 0.10;
-        if (eyes && this.manifest.landmarks.leftEyeVertices.length > 0) {
-          const ep = eyes.geometry.getAttribute('position');
-          const vi = this.manifest.landmarks.leftEyeVertices[0];
-          eyeY = ep.getY(vi);
-          eyeZ = ep.getZ(vi);
-        }
-        for (let i = 0; i < col.count; i++) {
-          const r = col.getX(i);
-          const g = col.getY(i);
-          const b = col.getZ(i);
-          arr[i * 3] = r;
-          arr[i * 3 + 1] = g;
-          arr[i * 3 + 2] = b;
-          const vx = pos.getX(i);
-          const vy = pos.getY(i);
-          const vz = pos.getZ(i);
-          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-          if (
-            vy > eyeY + 0.008 &&
-            vy < eyeY + 0.036 &&
-            Math.abs(vx) > 0.007 &&
-            Math.abs(vx) < 0.062 &&
-            vz > eyeZ - 0.015 &&
-            lum < 0.34
-          ) {
-            browMask[i] = 1;
-          }
-        }
-        this.origBodyColors = arr;
-        this.bodyEyebrowMask = browMask;
-      }
-    }
-
-    const hair = this.meshesByName.get('Hair');
-    if (hair) {
-      const col = hair.geometry.getAttribute('color');
-      if (col) {
-        const arr = new Float32Array(col.count * 3);
-        for (let i = 0; i < col.count; i++) {
-          arr[i * 3] = col.getX(i);
-          arr[i * 3 + 1] = col.getY(i);
-          arr[i * 3 + 2] = col.getZ(i);
-        }
-        this.origHairColors = arr;
-      }
-    }
-  }
-
-  private buildIrisTexture(irisHex: string, irisSizeParam: number): THREE.CanvasTexture | null {
-    if (typeof document === 'undefined') return null;
-    const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 256;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    // Clean sclera base
-    const grad = ctx.createRadialGradient(128, 128, 18, 128, 128, 128);
-    grad.addColorStop(0, '#f4f2ee');
-    grad.addColorStop(0.75, '#e8e4de');
-    grad.addColorStop(1, '#cfc5be');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 256, 256);
-
-    const irisRadius = 38 * (0.76 + (Math.max(0, Math.min(100, irisSizeParam)) / 100) * 0.48);
-    const irisCol = new THREE.Color(irisHex);
-    const darkRing = irisCol.clone().multiplyScalar(0.45);
-    const lightRing = irisCol.clone().offsetHSL(0, 0.05, 0.16);
-
-    // Outer limbal ring & radial iris gradient
-    const ig = ctx.createRadialGradient(128, 128, irisRadius * 0.25, 128, 128, irisRadius);
-    ig.addColorStop(0, `#${lightRing.getHexString()}`);
-    ig.addColorStop(0.68, `#${irisCol.getHexString()}`);
-    ig.addColorStop(0.92, `#${darkRing.getHexString()}`);
-    ig.addColorStop(1, '#1a191c');
-    ctx.beginPath();
-    ctx.arc(128, 128, irisRadius, 0, Math.PI * 2);
-    ctx.fillStyle = ig;
-    ctx.fill();
-
-    // Pupil
-    ctx.beginPath();
-    ctx.arc(128, 128, irisRadius * 0.42, 0, Math.PI * 2);
-    ctx.fillStyle = '#0c0d10';
-    ctx.fill();
-
-    // Subtle crisp catchlight
-    ctx.beginPath();
-    ctx.arc(128 - irisRadius * 0.26, 128 - irisRadius * 0.26, irisRadius * 0.14, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.82)';
-    ctx.fill();
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.needsUpdate = true;
-    return tex;
-  }
-
   /**
-   * Applies Phase 3.2 Basic Skin, Hair, Eyebrow, Iris & Garment Display Mode cleanly.
+   * Applies Phase 3.5 & 3.7 Rich UV Skin Albedo, Eyebrow Styles (4), Facial Hair (5),
+   * Body Hair (4 zones), Modular Hairstyles (6), Expressive 512px Eyes & Garment Modes cleanly.
    * Strictly decoupled from TShirt & Shorts colors and from geometric shape/pose!
    */
   applyAppearance(appearance: AppearanceSettings | undefined, irisSizeParam = 50): void {
-    const app = appearance ?? createDefaultAppearance(this.manifest.genderPreset);
+    const defApp = createDefaultAppearance(this.manifest.genderPreset);
+    const app: AppearanceSettings = { ...defApp, ...(appearance ?? {}) };
     this.setGarmentDisplayMode(app.garmentMode ?? 'athleticTee');
+    this.setHairStyle(app.hairStyleId ?? defApp.hairStyleId ?? 'short-crisp');
 
-    const sig = `${app.skinHex}|${app.skinHueShift}|${app.skinSaturation}|${app.skinLightness}|${app.skinRoughness}|${app.skinGloss}|${app.hairColor}|${app.eyebrowColor}|${app.irisColor}|${Math.round(irisSizeParam)}`;
+    const bh = app.bodyHair ?? { chest: 0, abdomen: 0, arms: 0, legs: 0 };
+    const sig = [
+      app.skinHex, app.skinHueShift, app.skinSaturation, app.skinLightness,
+      app.skinRoughness, app.skinGloss, app.skinDetail ?? 45, app.skinColorVariation ?? 60,
+      app.hairStyleId, app.hairColor, app.eyebrowStyleId, app.eyebrowColor, app.eyebrowDensity ?? 85,
+      app.facialHairStyleId, app.facialHairColor, app.facialHairDensity ?? 70, app.facialHairLength ?? 50,
+      bh.chest, bh.abdomen, bh.arms, bh.legs,
+      app.irisColor, Math.round(irisSizeParam), this.liveMuscleNormalStrength.toFixed(2),
+    ].join('|');
     if (sig === this.lastAppearanceSig) return;
     this.lastAppearanceSig = sig;
 
-    // 1. Skin & Eyebrows on Body mesh (never touches TShirt/Shorts!)
-    const body = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
-    if (body && this.origBodyColors && this.bodyEyebrowMask) {
-      const targetSkin = new THREE.Color(app.skinHex);
-      const hsl = { h: 0, s: 0, l: 0 };
-      targetSkin.getHSL(hsl);
-      targetSkin.setHSL(
-        (hsl.h + app.skinHueShift / 360 + 1) % 1,
-        Math.max(0.02, Math.min(0.95, hsl.s + app.skinSaturation / 100)),
-        Math.max(0.08, Math.min(0.92, hsl.l + app.skinLightness / 100))
+    // 1. Seam-free 3D Rest-Projected Face (512px) + Body (384px) Albedo & Micro-Detail Uniforms
+    const bodyPair = this.materialPairs.get(this.manifest.landmarks.bodyMesh);
+    if (bodyPair && this.skinEngine) {
+      const faceTex = this.skinEngine.updateFaceTexture(app);
+      const bodyTex = this.skinEngine.updateBodyTexture(app);
+      if (faceTex) this.celUniforms.uFaceTex.value = faceTex;
+      if (bodyTex) this.celUniforms.uBodyTex.value = bodyTex;
+      this.celUniforms.uSkinMicroDetail.value.set(
+        Math.max(0, Math.min(1, (app.skinDetail ?? 45) / 100)),
+        Math.max(0, Math.min(1, this.liveMuscleNormalStrength))
       );
-
-      // Preserve subtle anatomical shading luminance from original vertex colors without overexposing light skin presets!
-      const origSkinLumRef = 0.56;
-      const browCol = new THREE.Color(app.eyebrowColor);
-      const colAttr = body.geometry.getAttribute('color') as THREE.BufferAttribute;
-      const orig = this.origBodyColors;
-      const mask = this.bodyEyebrowMask;
-      for (let i = 0; i < colAttr.count; i++) {
-        if (mask[i] === 1) {
-          colAttr.setXYZ(i, browCol.r, browCol.g, browCol.b);
-        } else {
-          const origLum = 0.299 * orig[i * 3] + 0.587 * orig[i * 3 + 1] + 0.114 * orig[i * 3 + 2];
-          const shade = Math.max(0.55, Math.min(1.12, origLum / origSkinLumRef));
-          colAttr.setXYZ(
-            i,
-            Math.min(0.98, targetSkin.r * shade),
-            Math.min(0.98, targetSkin.g * shade),
-            Math.min(0.98, targetSkin.b * shade)
-          );
-        }
-      }
-      colAttr.needsUpdate = true;
-
-      // Subtle gloss / roughness rim intensity on Body toon material
-      const glossBoost = ((app.skinGloss - 22) / 100) * 0.24 - ((app.skinRoughness - 68) / 100) * 0.14;
-      this.bodyRimStrengthUniform.value = Math.max(0.08, Math.min(0.55, 0.24 + glossBoost));
+      // Skin specular & rim responsiveness from gloss / roughness
+      const gloss = (app.skinGloss ?? 26) / 100;
+      const rough = (app.skinRoughness ?? 64) / 100;
+      this.celUniforms.uSkinSpecStrength.value = Math.max(0.06, Math.min(0.90, gloss * (1.25 - rough * 0.65)));
     }
 
-    // 2. Hair Color (Hair mesh only)
-    const hair = this.meshesByName.get('Hair');
+    // 2. Modular Hair Color (Hair mesh only — vertex colors carry root-to-tip shading, material color tints hue!)
     const hairPair = this.materialPairs.get('Hair');
-    if (hair && hairPair) {
-      const targetHair = new THREE.Color(app.hairColor);
-      if (this.origHairColors && hair.geometry.getAttribute('color')) {
-        const colAttr = hair.geometry.getAttribute('color') as THREE.BufferAttribute;
-        const orig = this.origHairColors;
-        for (let i = 0; i < colAttr.count; i++) {
-          // Preserve strand lightness variation from original baked hair colors
-          const origLum = Math.max(0.25, 0.299 * orig[i * 3] + 0.587 * orig[i * 3 + 1] + 0.114 * orig[i * 3 + 2]);
-          const strandGain = Math.max(0.55, Math.min(1.45, origLum / 0.11));
-          colAttr.setXYZ(
-            i,
-            Math.min(1, targetHair.r * (0.78 + 0.22 * strandGain)),
-            Math.min(1, targetHair.g * (0.78 + 0.22 * strandGain)),
-            Math.min(1, targetHair.b * (0.78 + 0.22 * strandGain))
-          );
-        }
-        colAttr.needsUpdate = true;
-      } else {
-        (hairPair.toon3 as THREE.MeshToonMaterial).color.copy(targetHair);
-      }
+    if (hairPair) {
+      const hMat = hairPair.toon3 as THREE.MeshToonMaterial;
+      hMat.color.set(app.hairColor);
     }
 
-    // 3. Iris Color & Size on Eyes mesh (only if changed from default or explicit irisColor/irisSize set)
+    // 3. Expressive 512px Eye Iris Texture (always active for lifelike catchlights & upper-lid shadow!)
     const eyePair = this.materialPairs.get('Eyes');
-    const defaultApp = createDefaultAppearance(this.manifest.genderPreset);
-    const irisModified =
-      app.irisColor.toLowerCase() !== defaultApp.irisColor.toLowerCase() || Math.abs(irisSizeParam - 50) > 1;
-    if (eyePair && irisModified) {
-      const nextTex = this.buildIrisTexture(app.irisColor, irisSizeParam);
-      if (nextTex) {
-        if (this.proceduralEyeTex) this.proceduralEyeTex.dispose();
-        this.proceduralEyeTex = nextTex;
+    if (eyePair && this.skinEngine) {
+      const eyeTex = this.skinEngine.updateExpressiveEyeTexture(app.irisColor, irisSizeParam);
+      if (eyeTex) {
         const mat = eyePair.toon3 as THREE.MeshToonMaterial;
-        mat.map = nextTex;
-        mat.needsUpdate = true;
+        if (mat.map !== eyeTex) {
+          mat.map = eyeTex;
+          mat.needsUpdate = true;
+        }
       }
     }
+  }
+
+  setCelSteps(steps: CelStepMode): void {
+    if (this.celSteps === steps) return;
+    this.celSteps = steps;
+    const nextMap = createSmoothCelGradientMap(steps);
+    const oldMap = this.gradientMap;
+    this.gradientMap = nextMap;
+    for (const pair of this.materialPairs.values()) {
+      const tm = pair.toon3 as THREE.MeshToonMaterial;
+      tm.gradientMap = nextMap;
+      tm.needsUpdate = true;
+    }
+    oldMap.dispose();
+  }
+
+  setLightingPresetHints(presetId: LightingPresetId, customFaceSoftness?: number): void {
+    const cfg = LIGHTING_PRESETS[presetId] ?? LIGHTING_PRESETS.studio;
+    this.celUniforms.uFaceNormalSoftness.value =
+      typeof customFaceSoftness === 'number'
+        ? Math.max(0, Math.min(1, customFaceSoftness / 100))
+        : cfg.faceSoftness;
+    this.celUniforms.uRimStrength.value = cfg.rimShaderBoost;
   }
 
   private indexFootSoleVertices(): void {
@@ -657,9 +614,13 @@ export class HumanPrototypeController {
     const manifest = (await manifestRes.json()) as TemplateManifest;
 
     const loader = new GLTFLoader();
-    const gltf = await loader.loadAsync(resolveAssetUrl(manifest.assetPath));
-    const gradientMap = createThreeStepGradientMap();
-    return new HumanPrototypeController(manifest, gltf.scene, gradientMap);
+    const [gltf, morphPack, vmap] = await Promise.all([
+      loader.loadAsync(resolveAssetUrl(manifest.assetPath)),
+      loadMpfbMorphPack(manifest.morphTransfer?.morphPackIndexPath, manifest.morphTransfer?.morphPackBinPath),
+      loadPrototypeVmap(manifest),
+    ]);
+    const gradientMap = createSmoothCelGradientMap(3);
+    return new HumanPrototypeController(manifest, gltf.scene, gradientMap, morphPack, vmap);
   }
 
   private validateBindings(): BindingValidationResult {
@@ -702,7 +663,6 @@ export class HumanPrototypeController {
       const orig = mesh.material as THREE.MeshStandardMaterial;
       const origColor = orig?.color ? orig.color.clone() : new THREE.Color(0xd8c8bc);
       const origMap = orig?.map ?? null;
-      const hasVertexColors = Boolean(mesh.geometry.getAttribute('color'));
 
       let toonMat: THREE.MeshToonMaterial;
       if (name === 'Eyes') {
@@ -712,25 +672,27 @@ export class HumanPrototypeController {
           gradientMap: this.gradientMap,
         });
       } else if (name === 'Body') {
+        // Seam-free 3D rest-projected high-res Face (512px) + Body Albedo + warm face-softened cel shader!
         toonMat = new THREE.MeshToonMaterial({
           color: new THREE.Color(0xffffff),
-          vertexColors: hasVertexColors,
+          vertexColors: false,
           gradientMap: this.gradientMap,
         });
-        attachToonCelEnhancements(toonMat, new THREE.Color(0xdde8f8), this.bodyRimStrengthUniform, 0.0);
+        attachSemiRealisticCelShader(toonMat, { isSkin: true, uniforms: this.celUniforms });
       } else if (name === 'Hair') {
         toonMat = new THREE.MeshToonMaterial({
-          color: hasVertexColors ? new THREE.Color(0xffffff) : origColor,
-          vertexColors: hasVertexColors,
+          color: new THREE.Color(this.manifest.genderPreset === 'female' ? 0x2b201c : 0x1b1d24),
+          vertexColors: true,
+          side: THREE.DoubleSide,
           gradientMap: this.gradientMap,
         });
-        attachToonCelEnhancements(toonMat, new THREE.Color(0x88a0c8), 0.16, 0.36);
+        attachSemiRealisticCelShader(toonMat, { isHair: true, uniforms: this.celUniforms });
       } else {
         toonMat = new THREE.MeshToonMaterial({
           color: origColor,
           gradientMap: this.gradientMap,
         });
-        attachToonCelEnhancements(toonMat, new THREE.Color(0xc8d9f0), 0.22, 0.0);
+        attachSemiRealisticCelShader(toonMat, { uniforms: this.celUniforms });
       }
 
       let clayColor = 0xcfcac3;
@@ -746,6 +708,7 @@ export class HumanPrototypeController {
         roughness: 0.88,
         metalness: 0.0,
         vertexColors: false,
+        side: name === 'Hair' ? THREE.DoubleSide : THREE.FrontSide,
       });
 
       this.materialPairs.set(name, { toon3: toonMat, clay: clayMat });
@@ -756,7 +719,8 @@ export class HumanPrototypeController {
   private setupOutlines(): void {
     for (const [name, mesh] of this.meshesByName.entries()) {
       if (OUTLINE_EXCLUDED_MESHES.has(name)) continue;
-      const outline = new THREE.SkinnedMesh(mesh.geometry, this.outlineMat);
+      const mat = name === this.manifest.landmarks.bodyMesh ? this.bodyOutlineMat : this.outlineMat;
+      const outline = new THREE.SkinnedMesh(mesh.geometry, mat);
       outline.name = `${name}_Outline`;
       outline.frustumCulled = false;
       outline.castShadow = false;
@@ -770,15 +734,39 @@ export class HumanPrototypeController {
   }
 
   applyProject(project: LegacyProjectV1 | StudioProjectDocument): MeasurementsMm {
-    // 0. Phase 3 Parametric Sculpt Engine (real 3D mesh + 57-bone rest deformation, 0ms cached when unchanged!)
+    // 0. Phase 3.4-3.6 Hybrid Real MPFB2 Morph + Proportional Engine (0ms cached when unchanged!)
     const sculptMap = project.schemaVersion === 2 ? project.shape.sculpt : undefined;
     const sculptResult = this.sculptEngine.applySculpt(sculptMap, this.bonesByName);
     this.livePalmThicknessScale = sculptResult.palmThicknessScale;
+    this.liveMuscleNormalStrength = sculptResult.effectiveMuscleNormalStrength;
     this.sculptedRestLocalPos = sculptResult.sculptedBoneLocalPos;
+    this.celUniforms.uFaceCenterWorld.value.set(
+      sculptResult.faceCenterWorld[0],
+      sculptResult.faceCenterWorld[1],
+      sculptResult.faceCenterWorld[2]
+    );
+
+    if (this.hairContainer) {
+      this.hairContainer.scale.set(
+        sculptResult.headFitScale[0],
+        sculptResult.headFitScale[1],
+        sculptResult.headFitScale[2]
+      );
+      this.hairContainer.position.set(
+        sculptResult.headFitOffset[0],
+        sculptResult.headFitOffset[1],
+        sculptResult.headFitOffset[2]
+      );
+    }
 
     if (project.schemaVersion === 2) {
       const irisSizeVal = typeof sculptMap?.irisSize === 'number' ? sculptMap.irisSize : 50;
       this.applyAppearance(project.material.appearance, irisSizeVal);
+      if (project.rendering.celSteps) this.setCelSteps(project.rendering.celSteps);
+      this.setLightingPresetHints(
+        project.rendering.lightingPreset ?? 'studio',
+        project.rendering.faceShadowSoftness
+      );
     }
 
     const morphWeights = computeMorphTargetWeights(project, this.manifest);
@@ -1010,6 +998,12 @@ export class HumanPrototypeController {
       const pair = this.materialPairs.get(name);
       if (!pair) continue;
       mesh.material = style === 'toon3' ? pair.toon3 : pair.clay;
+    }
+    if (this.hairMeshObj) {
+      const hairPair = this.materialPairs.get('Hair');
+      if (hairPair) {
+        this.hairMeshObj.material = style === 'toon3' ? hairPair.toon3 : hairPair.clay;
+      }
     }
     this.applyWireframeFlag();
     this.updateOutlineVisibility();
@@ -1300,17 +1294,24 @@ export class HumanPrototypeController {
   dispose(): void {
     this.gradientMap.dispose();
     this.outlineMat.dispose();
+    this.bodyOutlineMat.dispose();
+    this.hairOutlineMat.dispose();
     for (const o of this.outlineMeshes) {
       o.parent?.remove(o);
     }
+    if (this.hairContainer) {
+      this.hairContainer.parent?.remove(this.hairContainer);
+      this.hairContainer = null;
+    }
+    for (const geo of this.hairGeoCache.values()) {
+      geo.dispose();
+    }
+    this.hairGeoCache.clear();
     this.selectionIndicator.parent?.remove(this.selectionIndicator);
     for (const pair of this.materialPairs.values()) {
       pair.toon3.dispose();
       pair.clay.dispose();
     }
-    if (this.proceduralEyeTex) {
-      this.proceduralEyeTex.dispose();
-      this.proceduralEyeTex = null;
-    }
+    this.skinEngine?.dispose();
   }
 }

@@ -6,10 +6,16 @@ import {
 } from './sculptSchema';
 import type {
   AppearanceSettings,
+  BackgroundMode,
+  CelStepMode,
   EditableModelSnapshot,
+  EyebrowStyleId,
+  FacialHairStyleId,
   GarmentDisplayMode,
+  HairStyleId,
   IkChainId,
   LegacyProjectV1,
+  LightingPresetId,
   PoseKey,
   RenderStyle,
   ShapeKey,
@@ -211,6 +217,10 @@ export function createStudioProject(
       showShadow: true,
       showAxes: false,
       backgroundColor: '#1b1f28',
+      backgroundMode: 'darkGraphite',
+      celSteps: 3,
+      lightingPreset: 'studio',
+      faceShadowSoftness: 56,
       qualityPreset: 'auto',
     },
     motion: {
@@ -676,6 +686,31 @@ export function parseAndValidateStudioProjectJson(
     base.rendering.backgroundColor = parsed.rendering.backgroundColor;
   }
   if (
+    parsed.rendering.backgroundMode === 'darkGraphite' ||
+    parsed.rendering.backgroundMode === 'neutralGray' ||
+    parsed.rendering.backgroundMode === 'lightGray' ||
+    parsed.rendering.backgroundMode === 'transparentPreview'
+  ) {
+    base.rendering.backgroundMode = parsed.rendering.backgroundMode as BackgroundMode;
+  }
+  if (parsed.rendering.celSteps === 3 || parsed.rendering.celSteps === 4) {
+    base.rendering.celSteps = parsed.rendering.celSteps as CelStepMode;
+  }
+  if (
+    parsed.rendering.lightingPreset === 'studio' ||
+    parsed.rendering.lightingPreset === 'portrait' ||
+    parsed.rendering.lightingPreset === 'combat' ||
+    parsed.rendering.lightingPreset === 'modeling'
+  ) {
+    base.rendering.lightingPreset = parsed.rendering.lightingPreset as LightingPresetId;
+  }
+  if (
+    typeof parsed.rendering.faceShadowSoftness === 'number' &&
+    Number.isFinite(parsed.rendering.faceShadowSoftness)
+  ) {
+    base.rendering.faceShadowSoftness = Math.max(0, Math.min(100, parsed.rendering.faceShadowSoftness));
+  }
+  if (
     typeof parsed.rendering.qualityPreset === 'string' &&
     (VALID_QUALITY_PRESETS as readonly string[]).includes(parsed.rendering.qualityPreset)
   ) {
@@ -710,16 +745,49 @@ export function parseAndValidateStudioProjectJson(
       const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
       const validGarment = (v: unknown): v is GarmentDisplayMode =>
         v === 'athleticTee' || v === 'fittedTank' || v === 'baseSport';
+      const validHair: readonly HairStyleId[] = [
+        'short-crisp', 'short-natural', 'side-part', 'textured-fluffy', 'medium-layered', 'long-flowing',
+      ];
+      const validBrow: readonly EyebrowStyleId[] = ['natural', 'thick', 'thin', 'sword'];
+      const validBeard: readonly FacialHairStyleId[] = ['none', 'stubble', 'mustache', 'goatee', 'fullBeard'];
+      const bhIn = isPlainObject(a.bodyHair) ? a.bodyHair : null;
+      const clamp0100 = (v: unknown, fb: number) =>
+        typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : fb;
+
       base.material.appearance = {
         skinPresetId: typeof a.skinPresetId === 'string' ? a.skinPresetId.slice(0, 48) : cur.skinPresetId,
         skinHex: isHex(a.skinHex) ? a.skinHex : cur.skinHex,
         skinHueShift: typeof a.skinHueShift === 'number' && Number.isFinite(a.skinHueShift) ? Math.max(-30, Math.min(30, a.skinHueShift)) : cur.skinHueShift,
         skinSaturation: typeof a.skinSaturation === 'number' && Number.isFinite(a.skinSaturation) ? Math.max(-50, Math.min(50, a.skinSaturation)) : cur.skinSaturation,
         skinLightness: typeof a.skinLightness === 'number' && Number.isFinite(a.skinLightness) ? Math.max(-40, Math.min(40, a.skinLightness)) : cur.skinLightness,
-        skinRoughness: typeof a.skinRoughness === 'number' && Number.isFinite(a.skinRoughness) ? Math.max(0, Math.min(100, a.skinRoughness)) : cur.skinRoughness,
-        skinGloss: typeof a.skinGloss === 'number' && Number.isFinite(a.skinGloss) ? Math.max(0, Math.min(100, a.skinGloss)) : cur.skinGloss,
+        skinRoughness: clamp0100(a.skinRoughness, cur.skinRoughness),
+        skinGloss: clamp0100(a.skinGloss, cur.skinGloss),
+        skinDetail: clamp0100(a.skinDetail, cur.skinDetail ?? 45),
+        skinColorVariation: clamp0100(a.skinColorVariation, cur.skinColorVariation ?? 60),
+        hairStyleId:
+          typeof a.hairStyleId === 'string' && (validHair as readonly string[]).includes(a.hairStyleId)
+            ? (a.hairStyleId as HairStyleId)
+            : cur.hairStyleId,
         hairColor: isHex(a.hairColor) ? a.hairColor : cur.hairColor,
+        eyebrowStyleId:
+          typeof a.eyebrowStyleId === 'string' && (validBrow as readonly string[]).includes(a.eyebrowStyleId)
+            ? (a.eyebrowStyleId as EyebrowStyleId)
+            : cur.eyebrowStyleId,
         eyebrowColor: isHex(a.eyebrowColor) ? a.eyebrowColor : cur.eyebrowColor,
+        eyebrowDensity: clamp0100(a.eyebrowDensity, cur.eyebrowDensity ?? 75),
+        facialHairStyleId:
+          typeof a.facialHairStyleId === 'string' && (validBeard as readonly string[]).includes(a.facialHairStyleId)
+            ? (a.facialHairStyleId as FacialHairStyleId)
+            : cur.facialHairStyleId,
+        facialHairColor: isHex(a.facialHairColor) ? a.facialHairColor : cur.facialHairColor,
+        facialHairDensity: clamp0100(a.facialHairDensity, cur.facialHairDensity ?? 65),
+        facialHairLength: clamp0100(a.facialHairLength, cur.facialHairLength ?? 50),
+        bodyHair: {
+          chest: clamp0100(bhIn?.chest, cur.bodyHair?.chest ?? 0),
+          abdomen: clamp0100(bhIn?.abdomen, cur.bodyHair?.abdomen ?? 0),
+          arms: clamp0100(bhIn?.arms, cur.bodyHair?.arms ?? 0),
+          legs: clamp0100(bhIn?.legs, cur.bodyHair?.legs ?? 0),
+        },
         irisColor: isHex(a.irisColor) ? a.irisColor : cur.irisColor,
         garmentMode: validGarment(a.garmentMode) ? a.garmentMode : cur.garmentMode,
       };

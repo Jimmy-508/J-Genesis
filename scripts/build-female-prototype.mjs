@@ -21,6 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { writePrototypeVmap } from './vmap-helper.mjs';
 
 const WORKSPACE = path.resolve(import.meta.dirname, '..');
 const SRC_ROOT = path.join(WORKSPACE, 'assets', 'source', 'mpfb2');
@@ -34,18 +35,49 @@ const SOURCE_COMMIT = '33c2ef9af463d4e3c245026dfb5e27902584102c';
 const TARGET_HEIGHT_M = 1.63;
 const DM_TO_M = 0.1;
 
-// Baked official CC0 MPFB2 adult male anatomical base recipe (applied before height calibration)
+// Baked official CC0 MPFB2 adult female anatomical hero base recipe (Phase 3.4 refined feminine beauty & proportions)
 const MALE_BASE_RECIPE = [
-  ['targets/macrodetails/african-female-young.target.gz', 1 / 3],
-  ['targets/macrodetails/asian-female-young.target.gz', 1 / 3],
-  ['targets/macrodetails/caucasian-female-young.target.gz', 1 / 3],
-  ['targets/macrodetails/universal-female-young-averagemuscle-averageweight.target.gz', 0.68],
-  ['targets/macrodetails/universal-female-young-maxmuscle-minweight.target.gz', 0.32],
-  ['targets/macrodetails/proportions/female-young-averagemuscle-averageweight-idealproportions.target.gz', 0.50],
-  ['targets/head/head-fat-decr.target.gz', 0.18],
-  ['targets/cheek/l-cheek-bones-incr.target.gz', 0.14],
-  ['targets/cheek/r-cheek-bones-incr.target.gz', 0.14],
-  ['targets/stomach/stomach-tone-incr.target.gz', 0.25],
+  ['targets/macrodetails/african-female-young.target.gz', 0.22],
+  ['targets/macrodetails/asian-female-young.target.gz', 0.46],
+  ['targets/macrodetails/caucasian-female-young.target.gz', 0.32],
+  ['targets/macrodetails/universal-female-young-averagemuscle-averageweight.target.gz', 0.70],
+  ['targets/macrodetails/universal-female-young-maxmuscle-minweight.target.gz', 0.30],
+  ['targets/macrodetails/proportions/female-young-averagemuscle-averageweight-idealproportions.target.gz', 0.55],
+  // Graceful semi-realistic feminine face (oval contour, delicate jaw/chin, expressive almond eyes, slim bridge, cupid's bow lips)
+  ['targets/head/head-oval.target.gz', 0.45],
+  ['targets/head/head-fat-decr.target.gz', 0.26],
+  ['targets/cheek/l-cheek-bones-incr.target.gz', 0.20],
+  ['targets/cheek/r-cheek-bones-incr.target.gz', 0.20],
+  ['targets/cheek/l-cheek-trans-up.target.gz', 0.24],
+  ['targets/cheek/r-cheek-trans-up.target.gz', 0.24],
+  ['targets/chin/chin-width-decr.target.gz', 0.28],
+  ['targets/chin/chin-height-decr.target.gz', 0.08],
+  ['targets/chin/chin-bones-decr.target.gz', 0.16],
+  ['targets/eyes/l-eye-scale-incr.target.gz', 0.24],
+  ['targets/eyes/r-eye-scale-incr.target.gz', 0.24],
+  ['targets/eyes/l-eye-height2-incr.target.gz', 0.18],
+  ['targets/eyes/r-eye-height2-incr.target.gz', 0.18],
+  ['targets/eyes/l-eye-corner2-up.target.gz', 0.18],
+  ['targets/eyes/r-eye-corner2-up.target.gz', 0.18],
+  ['targets/eyes/l-eye-eyefold-up.target.gz', 0.22],
+  ['targets/eyes/r-eye-eyefold-up.target.gz', 0.22],
+  ['targets/eyebrows/eyebrows-trans-up.target.gz', 0.16],
+  ['targets/eyebrows/eyebrows-angle-up.target.gz', 0.14],
+  ['targets/nose/nose-scale-horiz-decr.target.gz', 0.22],
+  ['targets/nose/nose-width1-decr.target.gz', 0.28],
+  ['targets/nose/nose-nostrils-width-decr.target.gz', 0.26],
+  ['targets/nose/nose-greek-incr.target.gz', 0.22],
+  ['targets/nose/nose-point-up.target.gz', 0.14],
+  ['targets/mouth/mouth-upperlip-volume-incr.target.gz', 0.22],
+  ['targets/mouth/mouth-lowerlip-volume-incr.target.gz', 0.26],
+  ['targets/mouth/mouth-cupidsbow-incr.target.gz', 0.34],
+  ['targets/mouth/mouth-philtrum-volume-incr.target.gz', 0.20],
+  ['targets/mouth/mouth-angles-up.target.gz', 0.10],
+  // Graceful feminine athletic proportions
+  ['targets/breast/breast-point-incr.target.gz', 0.18],
+  ['targets/breast/breast-trans-up.target.gz', 0.12],
+  ['targets/stomach/stomach-tone-incr.target.gz', 0.28],
+  ['targets/hip/hip-scale-horiz-incr.target.gz', 0.10],
 ];
 
 const HEIGHT_CALIBRATION_TARGET = 'targets/macrodetails/height/female-young-averagemuscle-averageweight-maxheight.target.gz';
@@ -1819,6 +1851,18 @@ function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.writeFileSync(OUT_GLB, Buffer.concat([header, jsonHeader, jsonBuf, binHeader, binBuf]));
 
+  const morphTransfer = writePrototypeVmap({
+    outDir: OUT_DIR,
+    templateId: TEMPLATE_ID,
+    submeshes,
+    lEyeCenterDm,
+    rEyeCenterDm,
+    noseTipDm: verts[noseTipBase],
+    boneOrder,
+    rigDef,
+    getGroupVertexIndices,
+  });
+
   const manifest = {
     templateId: TEMPLATE_ID,
     templateVersion: TEMPLATE_VERSION,
@@ -1949,6 +1993,7 @@ function main() {
       leftEyeVertices: lEyeMeshIndices,
       rightEyeVertices: rEyeMeshIndices,
     },
+    morphTransfer,
   };
 
   fs.writeFileSync(OUT_MANIFEST, JSON.stringify(manifest, null, 2) + '\n', 'utf8');

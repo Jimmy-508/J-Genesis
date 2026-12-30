@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { BACKGROUND_MODES, LIGHTING_PRESETS } from './celShader';
 import type { SkeletonGizmoCallbacks, SkeletonVisualizer } from './skeletonVisualizer';
-import type { CameraPreset, ProjectionMode, QualityPreset } from './types';
+import type { BackgroundMode, CameraPreset, LightingPresetId, ProjectionMode, QualityPreset } from './types';
 
 export interface CameraTargetProviders {
   getHeadTarget: () => THREE.Vector3;
@@ -32,9 +33,14 @@ export class ViewportScene {
   private readonly host: HTMLElement;
   private readonly resizeObserver: ResizeObserver;
   private readonly keyLight: THREE.DirectionalLight;
+  private readonly fillLight: THREE.DirectionalLight;
+  private readonly rimLight: THREE.DirectionalLight;
+  private readonly hemiLight: THREE.HemisphereLight;
   private readonly floorMesh: THREE.Mesh;
   private readonly gridHelper: THREE.GridHelper;
   private readonly axesHelper: THREE.AxesHelper;
+  private currentLightingPreset: LightingPresetId = 'studio';
+  private currentBackgroundMode: BackgroundMode = 'darkGraphite';
 
   private providers: CameraTargetProviders | null = null;
   private currentPreset: CameraPreset = 'front';
@@ -85,7 +91,7 @@ export class ViewportScene {
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
-      alpha: false,
+      alpha: true,
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
@@ -99,7 +105,7 @@ export class ViewportScene {
     host.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x1b1f28);
+    this.scene.background = new THREE.Color(0x181c24);
 
     this.perspCamera = new THREE.PerspectiveCamera(34, aspect, 0.04, 30);
     this.orthoCamera = new THREE.OrthographicCamera(-aspect, aspect, 1, -1, 0.04, 30);
@@ -125,7 +131,12 @@ export class ViewportScene {
       this.requestFrames(10);
     });
 
-    this.keyLight = this.setupWorldLighting();
+    const lights = this.setupWorldLighting();
+    this.keyLight = lights.keyLight;
+    this.fillLight = lights.fillLight;
+    this.rimLight = lights.rimLight;
+    this.hemiLight = lights.hemiLight;
+    this.setLightingPreset('studio');
     const stage = this.setupStageFloor();
     this.floorMesh = stage.floor;
     this.gridHelper = stage.grid;
@@ -144,29 +155,82 @@ export class ViewportScene {
     this.startLoop();
   }
 
-  private setupWorldLighting(): THREE.DirectionalLight {
-    const keyLight = new THREE.DirectionalLight(0xfff7ee, 2.35);
-    keyLight.position.set(2.2, 3.1, 2.7);
+  private setupWorldLighting(): {
+    keyLight: THREE.DirectionalLight;
+    fillLight: THREE.DirectionalLight;
+    rimLight: THREE.DirectionalLight;
+    hemiLight: THREE.HemisphereLight;
+  } {
+    const keyLight = new THREE.DirectionalLight(0xfff5ea, 2.35);
+    keyLight.position.set(2.1, 3.0, 2.7);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 0.5;
     keyLight.shadow.camera.far = 9.0;
     keyLight.shadow.camera.left = -1.35;
     keyLight.shadow.camera.right = 1.35;
-    keyLight.shadow.camera.top = 2.2;
-    keyLight.shadow.camera.bottom = -0.3;
-    keyLight.shadow.bias = -0.00015;
-    keyLight.shadow.normalBias = 0.022;
+    keyLight.shadow.camera.top = 2.25;
+    keyLight.shadow.camera.bottom = -0.25;
+    keyLight.shadow.bias = -0.00035;
+    keyLight.shadow.normalBias = 0.018;
     this.scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0x9ab5df, 0.72);
-    fillLight.position.set(-2.5, 1.5, -1.7);
+    const fillLight = new THREE.DirectionalLight(0xcfe0ff, 0.72);
+    fillLight.position.set(-2.4, 1.8, 1.9);
     this.scene.add(fillLight);
 
-    const hemi = new THREE.HemisphereLight(0xdce6f5, 0x353b48, 0.40);
-    this.scene.add(hemi);
+    const rimLight = new THREE.DirectionalLight(0xdbeafe, 1.15);
+    rimLight.position.set(-1.4, 2.4, -2.5);
+    this.scene.add(rimLight);
 
-    return keyLight;
+    const hemiLight = new THREE.HemisphereLight(0xeef3ff, 0x453b38, 0.78);
+    this.scene.add(hemiLight);
+
+    return { keyLight, fillLight, rimLight, hemiLight };
+  }
+
+  setLightingPreset(presetId: LightingPresetId): void {
+    const cfg = LIGHTING_PRESETS[presetId] ?? LIGHTING_PRESETS.studio;
+    this.currentLightingPreset = cfg.id;
+    this.keyLight.color.setHex(cfg.keyColor);
+    this.keyLight.intensity = cfg.keyIntensity;
+    this.keyLight.position.set(cfg.keyPos[0], cfg.keyPos[1], cfg.keyPos[2]);
+    this.fillLight.color.setHex(cfg.fillColor);
+    this.fillLight.intensity = cfg.fillIntensity;
+    this.fillLight.position.set(cfg.fillPos[0], cfg.fillPos[1], cfg.fillPos[2]);
+    this.rimLight.color.setHex(cfg.rimColor);
+    this.rimLight.intensity = cfg.rimIntensity;
+    this.rimLight.position.set(cfg.rimPos[0], cfg.rimPos[1], cfg.rimPos[2]);
+    this.hemiLight.color.setHex(cfg.hemiSky);
+    this.hemiLight.groundColor.setHex(cfg.hemiGround);
+    this.hemiLight.intensity = cfg.hemiIntensity;
+    this.markShadowDirty();
+    this.requestFrames(8);
+  }
+
+  getLightingPreset(): LightingPresetId {
+    return this.currentLightingPreset;
+  }
+
+  setBackgroundMode(mode: BackgroundMode): void {
+    const cfg = BACKGROUND_MODES[mode] ?? BACKGROUND_MODES.darkGraphite;
+    this.currentBackgroundMode = mode;
+    if (cfg.isChecker) {
+      this.scene.background = null;
+      this.renderer.setClearColor(0x000000, 0);
+      this.host.classList.add('transparent-checker-bg');
+      this.floorMesh.visible = false;
+    } else {
+      this.host.classList.remove('transparent-checker-bg');
+      this.scene.background = new THREE.Color(cfg.hex!);
+      this.renderer.setClearColor(new THREE.Color(cfg.hex!), 1);
+      this.floorMesh.visible = true;
+    }
+    this.requestFrames(8);
+  }
+
+  getBackgroundMode(): BackgroundMode {
+    return this.currentBackgroundMode;
   }
 
   private setupStageFloor(): { floor: THREE.Mesh; grid: THREE.GridHelper } {
