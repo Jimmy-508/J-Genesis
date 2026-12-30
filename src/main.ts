@@ -2115,7 +2115,9 @@ async function bootstrap(): Promise<void> {
   void sculptEditor.refreshCharacters();
 
   for (const key of SHAPE_KEYS) mountControl(key, activeRig.manifest.shapeControls[key]);
-  for (const key of POSE_KEYS) mountControl(key, activeRig.manifest.poseControls[key]);
+  // Phase 1 legacy trial joint sliders (rightElbowDeg / rightIndexPipDeg) are no longer mounted:
+  // joint control lives in the Phase 2 pose editor. The pose.joints data fields remain for
+  // backward compatibility and are still applied by HumanRig when non-neutral (old files).
 
   renderAnatomyTree();
   await activateTemplate(DEFAULT_TEMPLATE, studioDoc, false, true);

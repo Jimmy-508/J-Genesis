@@ -234,8 +234,8 @@ describe('Phase 1: Anatomical Hierarchy & Direct 3D Picking Classifier', () => {
     expect(ANATOMY_NODES.eyes.controls).toEqual(['eyeSpacing']);
     expect(ANATOMY_NODES.nose.controls).toEqual(['noseProjection']);
     expect(ANATOMY_NODES.shoulders.controls).toEqual(['shoulderWidth']);
-    expect(ANATOMY_NODES.rightArm.controls).toEqual(['upperArm', 'rightElbowDeg']);
-    expect(ANATOMY_NODES.rightHand.controls).toEqual(['rightIndexPipDeg']);
+    expect(ANATOMY_NODES.rightArm.controls).toEqual(['upperArm']);
+    expect(ANATOMY_NODES.rightHand.controls).toEqual([]);
     // Unsupported parts must have zero fake sliders and an explicit status note
     expect(ANATOMY_NODES.leftFoot.controls).toEqual([]);
     expect(ANATOMY_NODES.leftFoot.statusNote).toBeTruthy();
