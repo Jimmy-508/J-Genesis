@@ -1,9 +1,9 @@
 {
   "name": "j-genesis",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "J-Genesis Studio — Local parametric 3D human modeling studio (Phase 1.2)",
+  "description": "J-Genesis Studio — Local parametric 3D human modeling & articulated pose studio (Phase 2)",
   "scripts": {
     "build:prototype": "node scripts/build-prototype.mjs",
     "build:male": "node scripts/build-male-prototype.mjs",
@@ -16,7 +16,9 @@
     "test:e2e": "node scripts/run-phase1-1-verification.mjs",
     "test:phase01": "node scripts/run-e2e-verification.mjs",
     "test:phase1": "node scripts/run-phase1-verification.mjs",
-    "test:phase1.1": "node scripts/run-phase1-1-verification.mjs"
+    "test:phase1.1": "node scripts/run-phase1-1-verification.mjs",
+    "test:phase1.2": "node scripts/run-phase1-2-verification.mjs",
+    "test:phase2": "node scripts/run-phase2-verification.mjs"
   },
   "dependencies": {
     "three": "^0.174.0"

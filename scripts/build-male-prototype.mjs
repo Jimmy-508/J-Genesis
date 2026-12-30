@@ -996,7 +996,19 @@ function main() {
     return [sx / n, sy / n, sz / n];
   }
 
-  // ---------- Skeleton (53 bones recomputed from sculpted 1.74m male joint cubes!) ----------
+  // ---------- Skeleton (57 bones = 53 preserved MPFB2 game_engine bones + 4 progressive arm twist bones!) ----------
+  // Preserves all 53 original bone names & parent chains verbatim for 100% v1/v2 backward compatibility,
+  // while adding progressive forearm & upper-arm twist bones to prevent wrist/elbow candy-wrapper pinching.
+  const TWIST_BONE_SPECS = [
+    { name: 'upperarm_twist_l', parent: 'upperarm_l', child: 'lowerarm_l' },
+    { name: 'upperarm_twist_r', parent: 'upperarm_r', child: 'lowerarm_r' },
+    { name: 'lowerarm_twist_l', parent: 'lowerarm_l', child: 'hand_l' },
+    { name: 'lowerarm_twist_r', parent: 'lowerarm_r', child: 'hand_r' },
+  ];
+  for (const tw of TWIST_BONE_SPECS) {
+    rigDef[tw.name] = { parent: tw.parent, head: { strategy: 'TWIST_MID', parent: tw.parent, child: tw.child } };
+  }
+
   const boneNamesRaw = Object.keys(rigDef);
   const boneOrder = [];
   const visited = new Set();
@@ -1026,16 +1038,24 @@ function main() {
   const boneWorldM = new Map();
   const boneHeadIndices = new Map();
   for (const bname of boneOrder) {
+    if (rigDef[bname].head.strategy === 'TWIST_MID') continue;
     const headIdx = boneJointIndices(rigDef[bname].head);
     boneHeadIndices.set(bname, headIdx);
     const posDm = headIdx.length > 0 ? meanPosDm(headIdx) : [0, minBodyYDm, 0];
     boneWorldM.set(bname, toMeters(posDm));
+  }
+  for (const tw of TWIST_BONE_SPECS) {
+    const pPos = boneWorldM.get(tw.parent);
+    const cPos = boneWorldM.get(tw.child);
+    boneWorldM.set(tw.name, lerp3(pPos, cPos, 0.5));
+    boneHeadIndices.set(tw.name, []);
   }
 
   const morphJointLocalOffsets = {};
   for (const t of targets) {
     const worldDeltaByBone = new Map();
     for (const bname of boneOrder) {
+      if (rigDef[bname].head.strategy === 'TWIST_MID') continue;
       const idxs = boneHeadIndices.get(bname);
       let dx = 0,
         dy = 0,
@@ -1051,6 +1071,11 @@ function main() {
       const n = idxs.length || 1;
       worldDeltaByBone.set(bname, [(dx / n) * DM_TO_M, (dy / n) * DM_TO_M, (dz / n) * DM_TO_M]);
     }
+    for (const tw of TWIST_BONE_SPECS) {
+      const pd = worldDeltaByBone.get(tw.parent) || [0, 0, 0];
+      const cd = worldDeltaByBone.get(tw.child) || [0, 0, 0];
+      worldDeltaByBone.set(tw.name, lerp3(pd, cd, 0.5));
+    }
     const entries = {};
     for (const bname of boneOrder) {
       const wd = worldDeltaByBone.get(bname);
@@ -1062,13 +1087,35 @@ function main() {
     if (Object.keys(entries).length > 0) morphJointLocalOffsets[t.name] = entries;
   }
 
-  // ---------- Skin weights ----------
+  // ---------- Skin weights (+ progressive longitudinal twist weight split for forearm/upperarm) ----------
   const rawWeightsByVert = Array.from({ length: verts.length }, () => []);
   for (const [bname, pairs] of Object.entries(weightsDef.weights)) {
     const bIdx = boneIndexByName.get(bname);
     if (bIdx == null) continue;
     for (const [vi, wt] of pairs) {
       if (wt > 1e-6 && vi < verts.length) rawWeightsByVert[vi].push([bIdx, wt]);
+    }
+  }
+  for (const tw of TWIST_BONE_SPECS) {
+    const pIdx = boneIndexByName.get(tw.parent);
+    const tIdx = boneIndexByName.get(tw.name);
+    const pPos = boneWorldM.get(tw.parent);
+    const cPos = boneWorldM.get(tw.child);
+    const seg = sub(cPos, pPos);
+    const segLenSq = Math.max(1e-8, dot(seg, seg));
+    for (let vi = 0; vi < verts.length; vi++) {
+      const list = rawWeightsByVert[vi];
+      const entryIdx = list.findIndex((pair) => pair[0] === pIdx);
+      if (entryIdx < 0) continue;
+      const wOrig = list[entryIdx][1];
+      const vPosM = toMeters(verts[vi]);
+      const u = clamp(dot(sub(vPosM, pPos), seg) / segLenSq, 0, 1);
+      // Progressive twist distribution: 0% near proximal joint, rising smoothly to 88% near distal joint
+      const twistFrac = smoothstep(0.15, 0.90, u) * 0.88;
+      if (twistFrac > 0.01) {
+        list[entryIdx][1] = wOrig * (1 - twistFrac);
+        list.push([tIdx, wOrig * twistFrac]);
+      }
     }
   }
   const headBoneIdx = boneIndexByName.get('head');
@@ -1906,6 +1953,8 @@ function main() {
       },
     },
     skeleton: {
+      rigId: 'jg-human-rig',
+      rigVersion: '2.0.0',
       boneCount: boneOrder.length,
       bones: boneOrder,
       restLocalPositions: boneRestLocalM,

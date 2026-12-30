@@ -95,10 +95,16 @@ describe('Phase 0.1 Adult Male Prototype (jg-adult-male v0.1.0) Integrity', () =
     expect(manifest.headToBodyRatio!).toBeLessThanOrEqual(8.0);
   });
 
-  it('has 7 skinned meshes, 53 bones, 10 morph targets, and zero internal holes on TShirt & Shorts', () => {
+  it('has 7 skinned meshes, 57 bones (53 legacy + 4 arm twist), 10 morph targets, and zero internal holes on TShirt & Shorts', () => {
     expect(gltf.meshes.length).toBe(7);
     expect(gltf.skins.length).toBe(1);
-    expect(gltf.skins[0].joints.length).toBe(53);
+    expect(gltf.skins[0].joints.length).toBe(57);
+    expect(manifest.skeleton.bones).toContain('lowerarm_twist_l');
+    expect(manifest.skeleton.bones).toContain('lowerarm_twist_r');
+    expect(manifest.skeleton.bones).toContain('upperarm_twist_l');
+    expect(manifest.skeleton.bones).toContain('upperarm_twist_r');
+    expect(manifest.skeleton.bones).toContain('lowerarm_r');
+    expect(manifest.skeleton.bones).toContain('index_02_r');
     for (const mesh of gltf.meshes) {
       expect(mesh.extras.targetNames).toEqual(manifest.morphTargetNames);
       expect(mesh.primitives[0].targets.length).toBe(10);

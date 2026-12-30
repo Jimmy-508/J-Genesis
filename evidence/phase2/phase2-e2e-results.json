@@ -1,0 +1,222 @@
+{
+  "version": "v0.2.0",
+  "phase": "Phase 2",
+  "verifiedAt": "2026-12-30T06:29:42.701Z",
+  "environment": "Chrome WebGL2 headless simulation (physical mobile/tablet hardware NOT tested)",
+  "totalChecks": 30,
+  "passedChecks": 30,
+  "performance": {
+    "modelPoseOnly": {
+      "avgFps": 50.34,
+      "p95Ms": 33.4,
+      "frames": 202
+    },
+    "withSkeletonAndGizmo": {
+      "avgFps": 39.72,
+      "p95Ms": 50.1,
+      "frames": 159
+    }
+  },
+  "consoleErrorCount": 0,
+  "externalRequestCount": 0,
+  "screenshotsCaptured": [
+    "01_natural_stand_front.png",
+    "02_hands_on_hips.png",
+    "03_arms_crossed.png",
+    "04_touch_head_right.png",
+    "05_double_fist_closeup.png",
+    "06_index_point.png",
+    "07_sitting_side.png",
+    "08_squat_side.png",
+    "09_lunge_side.png",
+    "10_combat_ready.png",
+    "11_right_straight.png",
+    "12_guard_stance.png",
+    "13_side_kick.png",
+    "14_ampere_right_hand_closeup.png",
+    "15_skeleton_fk_gizmo_overlay.png",
+    "16_hand_foot_ik_handles.png"
+  ],
+  "checks": [
+    {
+      "id": "01",
+      "name": "頭部上下左右旋轉",
+      "ok": true,
+      "detail": "head=[20,35,10] pos=[0,1.5897,0.0477]"
+    },
+    {
+      "id": "02",
+      "name": "頸部自然彎曲",
+      "ok": true,
+      "detail": "head delta=0.0324m"
+    },
+    {
+      "id": "03",
+      "name": "脊椎彎曲及扭轉",
+      "ok": true,
+      "detail": "shoulder displacement=0.3304m"
+    },
+    {
+      "id": "04",
+      "name": "骨盆旋轉及位移",
+      "ok": true,
+      "detail": "pelvis shift=0.1631m"
+    },
+    {
+      "id": "05",
+      "name": "左右肩膀活動",
+      "ok": true,
+      "detail": "elbow displacement=0.2516m"
+    },
+    {
+      "id": "06",
+      "name": "手肘彎曲",
+      "ok": true,
+      "detail": "hand displacement=0.3422m"
+    },
+    {
+      "id": "07",
+      "name": "前臂旋前及旋後",
+      "ok": true,
+      "detail": "twist_r=75° twist_l=-70°"
+    },
+    {
+      "id": "08",
+      "name": "手腕活動",
+      "ok": true,
+      "detail": "fingertip shift=0.1275m"
+    },
+    {
+      "id": "09",
+      "name": "五指獨立控制",
+      "ok": true,
+      "detail": "deltas: thumb=0.066m index=0.065m"
+    },
+    {
+      "id": "10",
+      "name": "雙手握拳",
+      "ok": true,
+      "detail": "L=89.4° R=89.4°"
+    },
+    {
+      "id": "11",
+      "name": "拇指對掌",
+      "ok": true,
+      "detail": "thumb_01_r=[53.3,-54.5,25.4]"
+    },
+    {
+      "id": "12",
+      "name": "左右髖關節活動",
+      "ok": true,
+      "detail": "knee shift=0.3922m"
+    },
+    {
+      "id": "13",
+      "name": "膝蓋彎曲",
+      "ok": true,
+      "detail": "foot shift=0.3196m"
+    },
+    {
+      "id": "14",
+      "name": "腳踝活動",
+      "ok": true,
+      "detail": "ball shift=0.2467m"
+    },
+    {
+      "id": "15",
+      "name": "手掌 IK",
+      "ok": true,
+      "detail": "target=[-0.28,1.38,0.36] actual=[-0.28,1.38,0.36] err=0.0000m"
+    },
+    {
+      "id": "16",
+      "name": "腳掌 IK",
+      "ok": true,
+      "detail": "target=[0.14,0.26,0.25] actual=[0.14,0.26,0.25] err=0.0000m"
+    },
+    {
+      "id": "29",
+      "name": "不可達 IK 目標穩定性",
+      "ok": true,
+      "detail": "clamped hand_r=[-0.5685,1.6453,0.2895]"
+    },
+    {
+      "id": "17",
+      "name": "關節角度限制",
+      "ok": true,
+      "detail": "realistic=145° stylized=155°"
+    },
+    {
+      "id": "18",
+      "name": "左右姿勢鏡像",
+      "ok": true,
+      "detail": "upperarm_l=[-70,-12,-18]"
+    },
+    {
+      "id": "19",
+      "name": "關節鎖定",
+      "ok": true,
+      "detail": "locked head stayed [15,20,0]"
+    },
+    {
+      "id": "20",
+      "name": "姿勢復原及重做",
+      "ok": true,
+      "detail": "before=-62 undo=undefined redo=-62"
+    },
+    {
+      "id": "21",
+      "name": "姿勢儲存及重新載入",
+      "ok": true,
+      "detail": "restored upperarm_r=[-56,26,18]"
+    },
+    {
+      "id": "22",
+      "name": "不同相容角色套用相同姿勢",
+      "ok": true,
+      "detail": "jg-adult-demo applied, skipped=[\"lowerarm_twist_r\"]"
+    },
+    {
+      "id": "23",
+      "name": "原始體型及五官保持不變",
+      "ok": true,
+      "detail": "neutral shoulderWidth=32 (unchanged)"
+    },
+    {
+      "id": "24",
+      "name": "服裝與骨架連動",
+      "ok": true,
+      "detail": "{\"ok\":true,\"meshCount\":7,\"boneCount\":57}"
+    },
+    {
+      "id": "28",
+      "name": "骨架顯示及隱藏",
+      "ok": true,
+      "detail": "bt-skeleton aria-pressed=false"
+    },
+    {
+      "id": "27",
+      "name": "全螢幕姿勢操作",
+      "ok": true,
+      "detail": "{\"isFs\":true,\"mode\":\"pose\",\"rightW\":332,\"armL\":-48}"
+    },
+    {
+      "id": "30",
+      "name": "既有專案向下相容性",
+      "ok": true,
+      "detail": "migratedFromV1=true rightElbowDeg=70"
+    },
+    {
+      "id": "25",
+      "name": "手機觸控操作（Chrome 模擬 440×956）",
+      "ok": true,
+      "detail": "{\"overflowX\":false,\"poseVisible\":true,\"canvasH\":423}"
+    },
+    {
+      "id": "26",
+      "name": "平板橫直向操作（Chrome 模擬）",
+      "ok": true,
+      "detail": "{\"tabLand\":{\"overflowX\":false,\"poseVisible\":true},\"tabPort\":{\"overflowX\":false,\"poseVisible\":true}}"
+    }
+  ]
+}

@@ -91,7 +91,7 @@ async function main() {
     const maleManifest = await page.evaluate(() => window.__JGENESIS__.getManifest());
     const maleBindings = await page.evaluate(() => window.__JGENESIS__.getBindings());
     assert(maleManifest.templateId === 'jg-adult-male' && Math.abs(maleManifest.heightMeters - 1.74) <= 0.002, 'Male prototype invalid');
-    assert(maleBindings.ok && maleBindings.boneCount === 53 && maleBindings.targetCount === 10, 'Male bindings invalid');
+    assert(maleBindings.ok && maleBindings.boneCount === 57 && maleBindings.targetCount === 10, `Male bindings invalid: ${JSON.stringify(maleBindings)}`);
 
     // Capture Screenshot 13: Live GitHub Pages Studio (clean initial state with Settings/version verified below)
     await page.screenshot({ path: path.join(OUT_DIR, '13_github_pages_live.png') });

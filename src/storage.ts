@@ -1,9 +1,10 @@
-import type { StudioProjectDocument, UiPreferences } from './types';
+import type { JPoseDocument, StudioProjectDocument, UiPreferences } from './types';
 
 const DB_NAME = 'j-genesis-studio-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_PROJECTS = 'projects';
 const STORE_AUTOSAVE = 'autosave';
+const STORE_POSES = 'poses';
 const AUTOSAVE_KEY = 'current-draft';
 const PREFS_KEY = 'j-genesis-studio-ui-prefs-v1';
 
@@ -45,6 +46,9 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_AUTOSAVE)) {
         db.createObjectStore(STORE_AUTOSAVE);
+      }
+      if (!db.objectStoreNames.contains(STORE_POSES)) {
+        db.createObjectStore(STORE_POSES, { keyPath: 'poseId' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -160,6 +164,57 @@ export class LocalProjectStorage {
     } catch {
       // Ignore
     }
+  }
+
+  // ==================== PHASE 2.1 CUSTOM POSE LIBRARY (IndexedDB `poses` store) ====================
+  async saveCustomPose(pose: JPoseDocument): Promise<JPoseDocument> {
+    const db = await openDb();
+    const record: JPoseDocument = {
+      ...JSON.parse(JSON.stringify(pose)),
+      metadata: {
+        ...pose.metadata,
+        updatedAt: new Date().toISOString(),
+      },
+    };
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_POSES, 'readwrite');
+      tx.objectStore(STORE_POSES).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    return record;
+  }
+
+  async listCustomPoses(): Promise<JPoseDocument[]> {
+    try {
+      const db = await openDb();
+      const rows = await new Promise<JPoseDocument[]>((resolve, reject) => {
+        const tx = db.transaction(STORE_POSES, 'readonly');
+        const req = tx.objectStore(STORE_POSES).getAll();
+        req.onsuccess = () => resolve((req.result as JPoseDocument[]) ?? []);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      return rows.sort((a, b) => {
+        const favDiff = Number(Boolean(b.metadata.favorite)) - Number(Boolean(a.metadata.favorite));
+        if (favDiff !== 0) return favDiff;
+        return (b.metadata.updatedAt || '').localeCompare(a.metadata.updatedAt || '');
+      });
+    } catch {
+      return [];
+    }
+  }
+
+  async deleteCustomPose(poseId: string): Promise<void> {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_POSES, 'readwrite');
+      tx.objectStore(STORE_POSES).delete(poseId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
   }
 }
 

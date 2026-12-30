@@ -2,6 +2,9 @@ import './styles.css';
 import * as THREE from 'three';
 import { HumanPrototypeController } from './humanRig';
 import { ViewportScene } from './viewer';
+import { SkeletonVisualizer } from './skeletonVisualizer';
+import { PoseEditorController } from './poseEditorUi';
+import { clampJointEulerDeg, getDefaultIkChains, JOINT_SPEC_BY_BONE } from './rigSchema';
 import {
   DEFAULT_TEMPLATE,
   findTemplateById,
@@ -36,10 +39,14 @@ import type {
   CameraPreset,
   ControlKey,
   FontScalePercent,
+  IkChainId,
+  JPoseDocument,
   LegacyProjectV1,
   MeasurementsMm,
   MobileSheetSnap,
+  PoseDomain,
   PoseKey,
+  PoseLimitMode,
   ProjectionMode,
   PropertyFilterTab,
   QualityPreset,
@@ -47,6 +54,7 @@ import type {
   RenderStyle,
   ShapeKey,
   StudioProjectDocument,
+  StudioWorkMode,
   TemplateRegistryEntry,
   UiPreferences,
   WorkspaceViewState,
@@ -110,6 +118,30 @@ declare global {
       exportJsonText: () => string;
       getFps: () => number;
       getLastBanner: () => { visible: boolean; text: string; isError: boolean };
+      // Phase 2 & 2.1 Pose Editor & Pose Library verification API
+      setWorkMode: (mode: StudioWorkMode) => void;
+      getWorkMode: () => StudioWorkMode;
+      selectBone: (boneName: string) => void;
+      setBoneRotation: (boneName: string, deg: [number, number, number], recordHistory?: boolean) => void;
+      setRootTransform: (pos?: [number, number, number], rotDeg?: [number, number, number]) => void;
+      setPelvisOffset: (offset: [number, number, number]) => void;
+      setPoseLimitMode: (mode: PoseLimitMode) => void;
+      setJointLock: (boneName: string, locked: boolean) => void;
+      setSymmetry: (enabled: boolean) => void;
+      mirrorPose: () => void;
+      setIkChain: (
+        chainId: IkChainId,
+        opts: { enabled?: boolean; target?: [number, number, number]; poleOffset?: [number, number, number]; pinned?: boolean }
+      ) => void;
+      setSkeletonVisible: (visible: boolean, xray?: boolean, showGizmo?: boolean) => void;
+      applyBuiltinPose: (presetId: string) => boolean;
+      applyHandPreset: (side: 'l' | 'r', presetId: string) => boolean;
+      resetFullPose: () => void;
+      saveCustomPose: (name: string) => Promise<JPoseDocument>;
+      listCustomPoses: () => Promise<JPoseDocument[]>;
+      exportJPoseText: (name?: string) => string;
+      importJPoseText: (raw: string) => { ok: boolean; error?: string; skippedBones?: string[] };
+      getBoneWorldPosition: (boneName: string) => [number, number, number] | null;
     };
   }
 }
@@ -121,8 +153,8 @@ const EXAMPLE_URL_BY_TEMPLATE: Record<string, string> = {
 
 const BUILD_INFO: AppBuildInfo = {
   appName: 'J-Genesis',
-  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.1.2',
-  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 1.2',
+  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.2.0',
+  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 2',
   buildDate: typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : '2026-12-30',
   gitCommit: typeof __GIT_COMMIT__ !== 'undefined' ? __GIT_COMMIT__ : 'local',
 };
@@ -178,10 +210,14 @@ async function bootstrap(): Promise<void> {
   const anatomyTreeEl = document.getElementById('anatomy-tree')!;
   const inspectorTitleEl = document.getElementById('inspector-title')!;
   const inspectorCountEl = document.getElementById('inspector-count')!;
+  const inspectorToolsEl = document.querySelector<HTMLElement>('.inspector-tools')!;
   const partNoticeEl = document.getElementById('part-notice')!;
   const controlsContainer = document.getElementById('controls-container')!;
+  const poseEditorPanelEl = document.getElementById('pose-editor-panel')!;
   const modifiedCountBadge = document.getElementById('modified-count-badge')!;
   const paramSearchInput = document.getElementById('param-search') as HTMLInputElement;
+  const menuHumanBtn = document.getElementById('menu-human') as HTMLButtonElement;
+  const menuPoseBtn = document.getElementById('menu-pose') as HTMLButtonElement;
 
   const mShoulderEl = document.getElementById('m-shoulder')!;
   const mUpperArmEl = document.getElementById('m-upperarm')!;
@@ -212,6 +248,7 @@ async function bootstrap(): Promise<void> {
   const btWireframe = document.getElementById('bt-wireframe') as HTMLButtonElement;
   const btOutline = document.getElementById('bt-outline') as HTMLButtonElement;
   const btGrid = document.getElementById('bt-grid') as HTMLButtonElement;
+  const btSkeleton = document.getElementById('bt-skeleton') as HTMLButtonElement;
   const btInfo = document.getElementById('bt-info') as HTMLButtonElement;
   const sliderOutlineWidth = document.getElementById('slider-outline-width') as HTMLInputElement;
   const valOutlineWidth = document.getElementById('val-outline-width')!;
@@ -251,6 +288,7 @@ async function bootstrap(): Promise<void> {
   btWireframe.innerHTML = `${svgIcon('wireframe', 15)}<span>線框</span>`;
   btOutline.innerHTML = `${svgIcon('outline', 15)}<span>描邊</span>`;
   btGrid.innerHTML = `${svgIcon('grid', 15)}<span>網格</span>`;
+  btSkeleton.innerHTML = `${svgIcon('skeleton', 15)}<span>骨架</span>`;
   btInfo.innerHTML = `${svgIcon('info', 15)}<span>模型資訊</span>`;
 
   for (const entry of TEMPLATE_REGISTRY) {
@@ -306,6 +344,8 @@ async function bootstrap(): Promise<void> {
   let selectedPart: AnatomicalPartId | null = 'human';
   let activeFilterTab: PropertyFilterTab = 'part';
   let searchQuery = '';
+  let workMode: StudioWorkMode = 'human';
+  let skeletonOverlayUserToggle = false;
   // Strictly independent workspace visibility & fullscreen flags (Phase 1.1 Section III)
   const viewState: WorkspaceViewState = {
     isFullscreen: false,
@@ -328,8 +368,98 @@ async function bootstrap(): Promise<void> {
   };
   const controlRefs = new Map<ControlKey, ControlDomRefs>();
 
-  // Initialize 3D Viewport
+  // Initialize 3D Viewport & Non-destructive Skeleton Visualizer (Phase 2)
   const viewport = new ViewportScene(canvasHost);
+  const skeletonVis = new SkeletonVisualizer();
+  viewport.scene.add(skeletonVis.group);
+  let poseEditor!: PoseEditorController;
+
+  function mutatePoseDomain(
+    mutator: (pose: PoseDomain) => void,
+    recordHistory = true,
+    historyLabel = '編輯姿勢'
+  ): void {
+    mutator(studioDoc.pose);
+    studioDoc.updatedAt = new Date().toISOString();
+    if (recordHistory) {
+      history.push(extractEditableSnapshot(studioDoc), historyLabel);
+      applyAndSync(true, false, true);
+      scheduleAutosave();
+    } else {
+      applyAndSync(true, false, false);
+    }
+  }
+
+  viewport.attachSkeletonVisualizer(skeletonVis, {
+    onSelectBone: (boneName) => {
+      skeletonVis.setSelectedBone(boneName);
+      if (poseEditor) poseEditor.selectBone(boneName);
+      viewport.requestFrames(6);
+    },
+    onRotateStart: (boneName) => {
+      const lbl = JOINT_SPEC_BY_BONE.get(boneName)?.label ?? boneName;
+      history.beginTransaction(extractEditableSnapshot(studioDoc), `3D 旋轉關節：${lbl}`);
+    },
+    onRotateBoneAxis: (boneName, axis, deltaDeg, _space) => {
+      const spec = JOINT_SPEC_BY_BONE.get(boneName);
+      if (!spec || studioDoc.pose.jointLocks?.[boneName]) return;
+      const idx = axis === 'x' ? 0 : axis === 'y' ? 1 : 2;
+      mutatePoseDomain(
+        (pose) => {
+          const cur: [number, number, number] =
+            boneName === 'Root'
+              ? [...(pose.rootRotation ?? [0, 0, 0])]
+              : [...(pose.boneRotations?.[boneName] ?? [0, 0, 0])];
+          cur[idx] = +(cur[idx] + deltaDeg).toFixed(1);
+          const clamped = clampJointEulerDeg(boneName, cur, pose.mode);
+          if (boneName === 'Root') {
+            pose.rootRotation = clamped;
+          } else {
+            if (!pose.boneRotations) pose.boneRotations = {};
+            pose.boneRotations[boneName] = clamped;
+            if (boneName === 'lowerarm_r') pose.joints.rightElbowDeg = 0;
+            if (boneName === 'index_02_r') pose.joints.rightIndexPipDeg = 0;
+            if (pose.symmetryEnabled && spec.mirrorBone !== boneName && !pose.jointLocks?.[spec.mirrorBone]) {
+              const [sx, sy, sz] = spec.mirrorSign;
+              pose.boneRotations[spec.mirrorBone] = clampJointEulerDeg(
+                spec.mirrorBone,
+                [clamped[0] * sx, clamped[1] * sy, clamped[2] * sz],
+                pose.mode
+              );
+            }
+          }
+        },
+        false
+      );
+    },
+    onRotateEnd: () => {
+      history.commitTransaction(extractEditableSnapshot(studioDoc));
+      updateHistoryButtons();
+      scheduleAutosave();
+      if (workMode === 'pose' && poseEditor) poseEditor.render();
+    },
+    onDragIkStart: (chainId) => {
+      history.beginTransaction(extractEditableSnapshot(studioDoc), `拖曳 IK：${chainId}`);
+    },
+    onDragIkTarget: (chainId, worldPos) => {
+      mutatePoseDomain(
+        (pose) => {
+          if (!pose.ikChains) pose.ikChains = getDefaultIkChains();
+          const c = pose.ikChains[chainId] ?? getDefaultIkChains()[chainId];
+          c.enabled = true;
+          c.target = [+worldPos[0].toFixed(3), +worldPos[1].toFixed(3), +worldPos[2].toFixed(3)];
+          pose.ikChains[chainId] = c;
+        },
+        false
+      );
+    },
+    onDragIkEnd: () => {
+      history.commitTransaction(extractEditableSnapshot(studioDoc));
+      updateHistoryButtons();
+      scheduleAutosave();
+      if (workMode === 'pose' && poseEditor) poseEditor.render();
+    },
+  });
   viewport.setFpsCallback((fps) => {
     hudFpsEl.textContent = `${fps} FPS`;
   });
@@ -348,6 +478,7 @@ async function bootstrap(): Promise<void> {
   let lastViewCubeUpdateMs = 0;
   viewport.setCameraOrientationCallback((cam) => {
     if (activeRig) activeRig.orientSelectionIndicatorToCamera(cam);
+    if (skeletonVis.group.visible) skeletonVis.syncCameraScale(cam);
     const now = performance.now();
     if (now - lastViewCubeUpdateMs < 48) return;
     invCamMat.extractRotation(cam.matrixWorldInverse);
@@ -704,16 +835,22 @@ async function bootstrap(): Promise<void> {
       if (show) visibleCount++;
     }
 
-    inspectorTitleEl.textContent =
-      activeFilterTab === 'all'
-        ? '屬性：全部參數'
-        : activeFilterTab === 'modified'
-          ? '屬性：已修改參數'
-          : `屬性：${activeNode.label}`;
-    inspectorCountEl.textContent = `${visibleCount} 項`;
+    if (workMode === 'pose') {
+      const modBones = Object.keys(studioDoc.pose.boneRotations ?? {}).length;
+      inspectorTitleEl.textContent = `姿勢編輯器（${activeRig.manifest.skeleton.boneCount} 骨）`;
+      inspectorCountEl.textContent = `${modBones} 關節`;
+    } else {
+      inspectorTitleEl.textContent =
+        activeFilterTab === 'all'
+          ? '屬性：全部參數'
+          : activeFilterTab === 'modified'
+            ? '屬性：已修改參數'
+            : `屬性：${activeNode.label}`;
+      inspectorCountEl.textContent = `${visibleCount} 項`;
+    }
 
     // Honest notice when selected part has no Phase 1 editable controls (never invent fake sliders!)
-    if (visibleCount === 0) {
+    if (visibleCount === 0 && workMode === 'human') {
       partNoticeEl.classList.remove('hidden');
       if (activeFilterTab === 'modified') {
         partNoticeEl.innerHTML = '<span>目前所有參數均維持原型中立預設值。</span>';
@@ -744,6 +881,9 @@ async function bootstrap(): Promise<void> {
     btOutline.setAttribute('aria-pressed', String(r.outlineEnabled));
     btGrid.classList.toggle('active', r.showGrid);
     btGrid.setAttribute('aria-pressed', String(r.showGrid));
+    const skelVisOn = workMode === 'pose' ? Boolean(poseEditor?.getVisualOptions().showSkeleton) : skeletonOverlayUserToggle;
+    btSkeleton.classList.toggle('active', skelVisOn);
+    btSkeleton.setAttribute('aria-pressed', String(skelVisOn));
 
     sliderOutlineWidth.value = r.outlineThickness.toFixed(1);
     valOutlineWidth.textContent = r.outlineThickness.toFixed(1);
@@ -774,6 +914,7 @@ async function bootstrap(): Promise<void> {
     if (!pendingApply) return;
     pendingApply = false;
     latestMeasurements = activeRig.applyProject(studioDoc);
+    skeletonVis.sync(studioDoc.pose, viewport.camera);
 
     const r = studioDoc.rendering;
     const renderSig = `${r.showGrid}|${r.showShadow}|${r.showAxes}|${r.backgroundColor}|${r.qualityPreset}`;
@@ -1050,11 +1191,13 @@ async function bootstrap(): Promise<void> {
           );
 
       updateTechHudMeta(activeRig);
+      skeletonVis.bindRig(activeRig.bonesByName);
       activeRig.setSelectedPart(selectedPart);
       if (resetHistory) {
         history.reset(extractEditableSnapshot(studioDoc), `載入模板 ${entry.templateId}`);
       }
       applyAndSync(true, true);
+      if (workMode === 'pose' && poseEditor) poseEditor.render();
       if (!preserveCamera) {
         viewport.setCameraPreset('front', false);
       }
@@ -1145,6 +1288,7 @@ async function bootstrap(): Promise<void> {
     } else {
       studioDoc = nextDoc;
       applyAndSync(true, true);
+      if (workMode === 'pose' && poseEditor) poseEditor.render();
     }
     scheduleAutosave();
   }
@@ -1356,6 +1500,18 @@ async function bootstrap(): Promise<void> {
     applyAndSync(false);
     scheduleAutosave();
   });
+  btSkeleton.addEventListener('click', () => {
+    if (workMode === 'pose' && poseEditor) {
+      const next = !poseEditor.getVisualOptions().showSkeleton;
+      poseEditor.setVisualOptions({ showSkeleton: next });
+    } else {
+      skeletonOverlayUserToggle = !skeletonOverlayUserToggle;
+      skeletonVis.setVisible(skeletonOverlayUserToggle);
+      skeletonVis.sync(studioDoc.pose, viewport.camera);
+      viewport.requestFrames(6);
+      updateControlVisibilityAndValues();
+    }
+  });
   btInfo.addEventListener('click', () => {
     prefs.showTechHud = !prefs.showTechHud;
     applyUiPreferences();
@@ -1470,13 +1626,56 @@ async function bootstrap(): Promise<void> {
   document.getElementById('menu-edit')!.addEventListener('click', () => {
     if (!performUndo()) showBanner('目前已在最初狀態，可使用 Ctrl+Z／Ctrl+Y 復原與重做。', false);
   });
-  document.getElementById('menu-human')!.addEventListener('click', () => {
+  function setWorkMode(nextMode: StudioWorkMode): void {
+    workMode = nextMode;
+    const isPose = nextMode === 'pose';
+    menuHumanBtn.classList.toggle('active', !isPose);
+    menuPoseBtn.classList.toggle('active', isPose);
+    if (!isPose) {
+      menuHumanBtn.setAttribute('aria-current', 'page');
+      menuPoseBtn.removeAttribute('aria-current');
+    } else {
+      menuPoseBtn.setAttribute('aria-current', 'page');
+      menuHumanBtn.removeAttribute('aria-current');
+    }
+
+    inspectorToolsEl.classList.toggle('hidden', isPose);
+    controlsContainer.classList.toggle('hidden', isPose);
+    if (isPose) partNoticeEl.classList.add('hidden');
+    poseEditorPanelEl.classList.toggle('hidden', !isPose);
+
+    if (isPose) {
+      const vis = poseEditor.getVisualOptions();
+      skeletonVis.setVisible(vis.showSkeleton);
+      skeletonVis.setXray(vis.xray);
+      skeletonVis.setGizmoMode(vis.showGizmo, vis.gizmoSpace);
+      skeletonVis.setSelectedBone(poseEditor.getSelectedBone());
+      // Open right panel cleanly if collapsed so user immediately sees Pose Editor
+      if (isPortraitCompactViewport()) {
+        if (prefs.mobileSnap === 'min') prefs.mobileSnap = 'mid';
+        viewState.isRightPanelOpen = true;
+      } else {
+        viewState.isRightPanelOpen = true;
+      }
+      applyUiPreferences();
+      poseEditor.render();
+    } else {
+      skeletonVis.setGizmoMode(false, 'local');
+      skeletonVis.setVisible(skeletonOverlayUserToggle);
+    }
+
+    skeletonVis.sync(studioDoc.pose, viewport.camera);
+    updateControlVisibilityAndValues();
+    viewport.requestFrames(8);
+  }
+
+  menuHumanBtn.addEventListener('click', () => {
+    setWorkMode('human');
     selectPart('human', false);
     setFilterTab('all');
   });
-  document.getElementById('menu-pose')!.addEventListener('click', () => {
-    selectPart('rightArm', false);
-    showBanner('Phase 1 提供右肘與右食指局部骨架控制；完整全身 FK/IK 姿勢編輯器將於 Phase 2 開發（見 POSE_EDITOR.md）。', false);
+  menuPoseBtn.addEventListener('click', () => {
+    setWorkMode('pose');
   });
   btnSettings.addEventListener('click', () => openModal('modal-settings'));
   btnUndo.addEventListener('click', () => performUndo());
@@ -1765,6 +1964,53 @@ async function bootstrap(): Promise<void> {
 
   renderAnatomyTree();
   await activateTemplate(DEFAULT_TEMPLATE, studioDoc, false, true);
+
+  // Initialize Phase 2 Full-Body Pose Editor (Library tab enabled in Phase 2.1)
+  poseEditor = new PoseEditorController(
+    poseEditorPanelEl,
+    {
+      getDoc: () => studioDoc,
+      getManifest: () => activeRig.manifest,
+      getIkEndEffectorWorldPos: (chainId) => activeRig.getIkEndEffectorWorldPos(chainId),
+      captureThumbnail: () => {
+        const prevVis = skeletonVis.group.visible;
+        skeletonVis.group.visible = false;
+        viewport.renderOnce();
+        const url = viewport.captureThumbnailDataUrl(180, 180);
+        skeletonVis.group.visible = prevVis;
+        viewport.renderOnce();
+        return url;
+      },
+      beginEditTransaction: (label) => history.beginTransaction(extractEditableSnapshot(studioDoc), label),
+      commitEditTransaction: () => {
+        history.commitTransaction(extractEditableSnapshot(studioDoc));
+        updateHistoryButtons();
+        scheduleAutosave();
+      },
+      mutatePose: (mutator, recordHistory, label) => {
+        mutatePoseDomain(mutator, recordHistory, label);
+      },
+      onSelectBone: (boneName) => {
+        skeletonVis.setSelectedBone(boneName);
+        skeletonVis.sync(studioDoc.pose, viewport.camera);
+        viewport.requestFrames(6);
+      },
+      onVisualOptionsChange: (opts) => {
+        skeletonVis.setVisible(opts.showSkeleton);
+        skeletonVis.setXray(opts.xray);
+        skeletonVis.setGizmoMode(workMode === 'pose' && opts.showGizmo, opts.gizmoSpace);
+        skeletonVis.sync(studioDoc.pose, viewport.camera);
+        updateControlVisibilityAndValues();
+        viewport.requestFrames(6);
+      },
+      showBanner: (msg, isErr) => showBanner(msg, isErr),
+      saveCustomPose: (pose) => storage.saveCustomPose(pose),
+      listCustomPoses: () => storage.listCustomPoses(),
+      deleteCustomPose: (poseId) => storage.deleteCustomPose(poseId),
+    },
+    false
+  );
+
   applyUiPreferences();
 
   // Check IndexedDB autosave draft and offer non-destructive recovery (or auto-restore unfinished work)
@@ -1881,6 +2127,102 @@ async function bootstrap(): Promise<void> {
     exportJsonText: () => serializeProjectJson(studioDoc),
     getFps: () => viewport.getLastFps(),
     getLastBanner: () => ({ ...lastBanner }),
+    setWorkMode,
+    getWorkMode: () => workMode,
+    selectBone: (boneName) => poseEditor.selectBone(boneName),
+    setBoneRotation: (boneName, deg, recordHistory = true) => {
+      poseEditor.setBoneEuler(boneName, deg, recordHistory);
+      if (recordHistory) applyAndSync(true, true, true);
+    },
+    setRootTransform: (pos, rotDeg) => {
+      mutatePoseDomain(
+        (p) => {
+          if (pos) p.rootPosition = [...pos];
+          if (rotDeg) p.rootRotation = clampJointEulerDeg('Root', rotDeg, p.mode);
+        },
+        true,
+        '調整根節點變換'
+      );
+      applyAndSync(true, true, true);
+    },
+    setPelvisOffset: (offset) => {
+      mutatePoseDomain((p) => {
+        p.pelvisOffset = [...offset];
+      }, true, '調整骨盆位移');
+      applyAndSync(true, true, true);
+    },
+    setPoseLimitMode: (mode) => {
+      mutatePoseDomain((p) => {
+        p.mode = mode;
+      }, true, `切換關節限制：${mode}`);
+      applyAndSync(true, true, true);
+      if (workMode === 'pose') poseEditor.render();
+    },
+    setJointLock: (boneName, locked) => {
+      mutatePoseDomain((p) => {
+        if (!p.jointLocks) p.jointLocks = {};
+        p.jointLocks[boneName] = locked;
+      }, true, `${locked ? '鎖定' : '解鎖'}關節：${boneName}`);
+      if (workMode === 'pose') poseEditor.render();
+    },
+    setSymmetry: (enabled) => {
+      mutatePoseDomain((p) => {
+        p.symmetryEnabled = enabled;
+      }, false);
+      if (workMode === 'pose') poseEditor.render();
+    },
+    mirrorPose: () => {
+      poseEditor.mirrorPose();
+      applyAndSync(true, true, true);
+    },
+    setIkChain: (chainId, opts) => {
+      mutatePoseDomain((p) => {
+        if (!p.ikChains) p.ikChains = getDefaultIkChains();
+        const cur = p.ikChains[chainId] ?? getDefaultIkChains()[chainId];
+        if (typeof opts.enabled === 'boolean') cur.enabled = opts.enabled;
+        if (opts.target) cur.target = [...opts.target];
+        if (opts.poleOffset) cur.poleOffset = [...opts.poleOffset];
+        if (typeof opts.pinned === 'boolean') cur.pinned = opts.pinned;
+        p.ikChains[chainId] = cur;
+      }, true, `更新 IK：${chainId}`);
+      applyAndSync(true, true, true);
+      if (workMode === 'pose') poseEditor.render();
+    },
+    setSkeletonVisible: (visible, xray = true, showGizmo = true) => {
+      skeletonOverlayUserToggle = visible;
+      poseEditor.setVisualOptions({ showSkeleton: visible, xray, showGizmo });
+      skeletonVis.setVisible(visible);
+      skeletonVis.setXray(xray);
+      skeletonVis.setGizmoMode(workMode === 'pose' && showGizmo, poseEditor.getVisualOptions().gizmoSpace);
+      skeletonVis.sync(studioDoc.pose, viewport.camera);
+      viewport.renderOnce();
+    },
+    applyBuiltinPose: (presetId) => {
+      const ok = poseEditor.applyBuiltinPose(presetId);
+      applyAndSync(true, true, true);
+      return ok;
+    },
+    applyHandPreset: (side, presetId) => {
+      const ok = poseEditor.applyHandPreset(side, presetId);
+      applyAndSync(true, true, true);
+      return ok;
+    },
+    resetFullPose: () => {
+      poseEditor.resetFullPose();
+      applyAndSync(true, true, true);
+    },
+    saveCustomPose: (name) => poseEditor.saveCurrentAsCustomPose(name),
+    listCustomPoses: () => storage.listCustomPoses(),
+    exportJPoseText: (name) => poseEditor.exportCurrentJPoseText(name),
+    importJPoseText: (raw) => {
+      const r = poseEditor.importJPoseText(raw);
+      applyAndSync(true, true, true);
+      return r;
+    },
+    getBoneWorldPosition: (boneName) => {
+      const v = activeRig.getBoneWorldPosition(boneName);
+      return v ? [+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)] : null;
+    },
   };
 }
 

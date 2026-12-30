@@ -42,7 +42,8 @@ export type IconName =
   | 'menu'
   | 'sliders'
   | 'eye'
-  | 'layout';
+  | 'layout'
+  | 'skeleton';
 
 const ICON_PATHS: Record<IconName, string> = {
   undo: '<path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
@@ -80,4 +81,5 @@ const ICON_PATHS: Record<IconName, string> = {
   sliders: '<path d="M4 6h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><path d="M4 12h16"/><circle cx="15" cy="12" r="2" fill="currentColor"/><path d="M4 18h16"/><circle cx="11" cy="18" r="2" fill="currentColor"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   layout: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>',
+  skeleton: '<circle cx="12" cy="4.5" r="2"/><path d="M12 6.5v6"/><path d="M7 9.5h10"/><circle cx="7" cy="9.5" r="1.2"/><circle cx="17" cy="9.5" r="1.2"/><circle cx="12" cy="12.5" r="1.2"/><path d="M12 12.5 8.5 19.5"/><path d="M12 12.5 15.5 19.5"/>',
 };

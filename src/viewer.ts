@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type { SkeletonGizmoCallbacks, SkeletonVisualizer } from './skeletonVisualizer';
 import type { CameraPreset, ProjectionMode, QualityPreset } from './types';
 
 export interface CameraTargetProviders {
@@ -62,6 +63,9 @@ export class ViewportScene {
   private onSingleTap: ((ndcX: number, ndcY: number) => void) | null = null;
   private onDoubleTap: ((ndcX: number, ndcY: number) => void) | null = null;
   private onContextStatus: ((lost: boolean) => void) | null = null;
+  private skeletonVisualizer: SkeletonVisualizer | null = null;
+  private skeletonCallbacks: SkeletonGizmoCallbacks | null = null;
+  private gizmoCapturedPointerId: number | null = null;
 
   // Pointer gesture disambiguation (mouse + touch + stylus)
   private activePointers = new Map<number, { x: number; y: number }>();
@@ -187,6 +191,77 @@ export class ViewportScene {
   private bindPointerGestures(): void {
     const el = this.renderer.domElement;
 
+    // Capture-phase hook: FK Gizmo Rings, IK Handles & Skeleton Joint Spheres take strict priority
+    // over OrbitControls & body picking so dragging a joint NEVER rotates the camera!
+    el.addEventListener(
+      'pointerdown',
+      (ev) => {
+        if (!this.skeletonVisualizer || !this.skeletonCallbacks) return;
+        if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+        const rect = el.getBoundingClientRect();
+        const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+        const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+        const captured = this.skeletonVisualizer.handlePointerDown(
+          ndcX,
+          ndcY,
+          ev.clientX,
+          ev.clientY,
+          rect,
+          this.camera,
+          this.skeletonCallbacks
+        );
+        if (captured) {
+          this.gizmoCapturedPointerId = ev.pointerId;
+          this.controls.enabled = false;
+          try {
+            el.setPointerCapture(ev.pointerId);
+          } catch {
+            // Synthetic events in automated tests may not have active pointerId
+          }
+          this.requestFrames(16);
+          ev.stopImmediatePropagation();
+          ev.preventDefault();
+        }
+      },
+      { capture: true }
+    );
+
+    el.addEventListener(
+      'pointermove',
+      (ev) => {
+        if (this.gizmoCapturedPointerId !== ev.pointerId || !this.skeletonVisualizer || !this.skeletonCallbacks) {
+          return;
+        }
+        const rect = el.getBoundingClientRect();
+        const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+        const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+        this.skeletonVisualizer.handlePointerMove(
+          ndcX,
+          ndcY,
+          ev.clientX,
+          ev.clientY,
+          this.camera,
+          this.skeletonCallbacks
+        );
+        this.requestFrames(12);
+        ev.stopImmediatePropagation();
+      },
+      { capture: true }
+    );
+
+    const releaseGizmo = (ev: PointerEvent) => {
+      if (this.gizmoCapturedPointerId !== ev.pointerId) return;
+      this.gizmoCapturedPointerId = null;
+      this.controls.enabled = true;
+      if (this.skeletonVisualizer && this.skeletonCallbacks) {
+        this.skeletonVisualizer.handlePointerUp(this.skeletonCallbacks);
+      }
+      this.requestFrames(10);
+      ev.stopImmediatePropagation();
+    };
+    el.addEventListener('pointerup', releaseGizmo, { capture: true });
+    el.addEventListener('pointercancel', releaseGizmo, { capture: true });
+
     el.addEventListener('pointerdown', (ev) => {
       this.requestFrames(16);
       // Only track primary button for mouse; all touches/stylus for touch/pen
@@ -310,6 +385,43 @@ export class ViewportScene {
 
   setContextStatusCallback(cb: (lost: boolean) => void): void {
     this.onContextStatus = cb;
+  }
+
+  attachSkeletonVisualizer(visualizer: SkeletonVisualizer, callbacks: SkeletonGizmoCallbacks): void {
+    this.skeletonVisualizer = visualizer;
+    this.skeletonCallbacks = callbacks;
+    this.scene.add(visualizer.group);
+  }
+
+  captureThumbnailDataUrl(width = 160, height = 200): string {
+    this.renderOnce();
+    try {
+      const src = this.renderer.domElement;
+      const off = document.createElement('canvas');
+      off.width = width;
+      off.height = height;
+      const ctx = off.getContext('2d');
+      if (!ctx) return '';
+      const srcAspect = src.width / Math.max(1, src.height);
+      const dstAspect = width / height;
+      let sx = 0;
+      let sy = 0;
+      let sw = src.width;
+      let sh = src.height;
+      if (srcAspect > dstAspect) {
+        sw = src.height * dstAspect;
+        sx = (src.width - sw) * 0.5;
+      } else {
+        sh = src.width / dstAspect;
+        sy = (src.height - sh) * 0.5;
+      }
+      ctx.fillStyle = '#141821';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(src, sx, sy, sw, sh, 0, 0, width, height);
+      return off.toDataURL('image/webp', 0.82);
+    } catch {
+      return '';
+    }
   }
 
   setContinuousBenchmarkMode(enabled: boolean): void {

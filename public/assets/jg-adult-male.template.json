@@ -216,7 +216,9 @@
     }
   },
   "skeleton": {
-    "boneCount": 53,
+    "rigId": "jg-human-rig",
+    "rigVersion": "2.0.0",
+    "boneCount": 57,
     "bones": [
       "Root",
       "pelvis",
@@ -270,7 +272,11 @@
       "thumb_02_l",
       "thumb_02_r",
       "thumb_03_l",
-      "thumb_03_r"
+      "thumb_03_r",
+      "upperarm_twist_l",
+      "upperarm_twist_r",
+      "lowerarm_twist_l",
+      "lowerarm_twist_r"
     ],
     "restLocalPositions": {
       "Root": [
@@ -537,6 +543,26 @@
         0.013691,
         -0.014027,
         0.034999
+      ],
+      "upperarm_twist_l": [
+        0.084868,
+        -0.095471,
+        -0.001085
+      ],
+      "upperarm_twist_r": [
+        -0.084868,
+        -0.095471,
+        -0.001085
+      ],
+      "lowerarm_twist_l": [
+        0.067627,
+        -0.064487,
+        0.096456
+      ],
+      "lowerarm_twist_r": [
+        -0.067627,
+        -0.064487,
+        0.096456
       ]
     },
     "morphJointLocalOffsets": {
@@ -558,6 +584,16 @@
         ],
         "lowerarm_r": [
           0.0001,
+          0,
+          0
+        ],
+        "upperarm_twist_l": [
+          -0.00005,
+          0,
+          0
+        ],
+        "upperarm_twist_r": [
+          0.00005,
           0,
           0
         ]

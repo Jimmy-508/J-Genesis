@@ -1,5 +1,7 @@
+import { ALLOWED_BONE_NAMES, getDefaultIkChains, STANDARD_RIG_ID, STANDARD_RIG_VERSION } from './rigSchema';
 import type {
   EditableModelSnapshot,
+  IkChainId,
   LegacyProjectV1,
   PoseKey,
   RenderStyle,
@@ -145,10 +147,19 @@ export function createStudioProject(
     pose: {
       version: 1,
       mode: 'realistic',
+      rigId: STANDARD_RIG_ID,
+      rigVersion: STANDARD_RIG_VERSION,
       joints: {
         rightIndexPipDeg: 0,
         rightElbowDeg: 0,
       },
+      boneRotations: {},
+      rootPosition: [0, 0, 0],
+      rootRotation: [0, 0, 0],
+      pelvisOffset: [0, 0, 0],
+      jointLocks: {},
+      symmetryEnabled: false,
+      ikChains: getDefaultIkChains(),
     },
     expression: {
       version: 1,
@@ -531,6 +542,66 @@ export function parseAndValidateStudioProjectJson(
     parsed.pose.mode === 'free'
   ) {
     base.pose.mode = parsed.pose.mode;
+  }
+  if (typeof parsed.pose.rigId === 'string') base.pose.rigId = parsed.pose.rigId.slice(0, 64);
+  if (typeof parsed.pose.rigVersion === 'string') base.pose.rigVersion = parsed.pose.rigVersion.slice(0, 32);
+  if (typeof parsed.pose.symmetryEnabled === 'boolean') {
+    base.pose.symmetryEnabled = parsed.pose.symmetryEnabled;
+  }
+  if (isPlainObject(parsed.pose.boneRotations)) {
+    const cleanRots: Record<string, [number, number, number]> = {};
+    for (const [bName, arr] of Object.entries(parsed.pose.boneRotations)) {
+      if (!ALLOWED_BONE_NAMES.has(bName)) continue;
+      if (Array.isArray(arr) && arr.length === 3 && arr.every((v) => typeof v === 'number' && Number.isFinite(v))) {
+        cleanRots[bName] = [
+          Math.max(-180, Math.min(180, arr[0])),
+          Math.max(-180, Math.min(180, arr[1])),
+          Math.max(-180, Math.min(180, arr[2])),
+        ];
+      }
+    }
+    base.pose.boneRotations = cleanRots;
+  }
+  const parseVec3 = (raw: unknown, maxAbs = 360): [number, number, number] | null => {
+    if (Array.isArray(raw) && raw.length === 3 && raw.every((v) => typeof v === 'number' && Number.isFinite(v))) {
+      return [
+        Math.max(-maxAbs, Math.min(maxAbs, raw[0])),
+        Math.max(-maxAbs, Math.min(maxAbs, raw[1])),
+        Math.max(-maxAbs, Math.min(maxAbs, raw[2])),
+      ];
+    }
+    return null;
+  };
+  const rPos = parseVec3(parsed.pose.rootPosition, 10);
+  if (rPos) base.pose.rootPosition = rPos;
+  const rRot = parseVec3(parsed.pose.rootRotation, 180);
+  if (rRot) base.pose.rootRotation = rRot;
+  const pOff = parseVec3(parsed.pose.pelvisOffset, 2);
+  if (pOff) base.pose.pelvisOffset = pOff;
+
+  if (isPlainObject(parsed.pose.jointLocks)) {
+    const locks: Record<string, boolean> = {};
+    for (const [bName, flag] of Object.entries(parsed.pose.jointLocks)) {
+      if (ALLOWED_BONE_NAMES.has(bName) && typeof flag === 'boolean') locks[bName] = flag;
+    }
+    base.pose.jointLocks = locks;
+  }
+  if (isPlainObject(parsed.pose.ikChains)) {
+    const validChains: IkChainId[] = ['leftHand', 'rightHand', 'leftFoot', 'rightFoot'];
+    const defaults = getDefaultIkChains();
+    for (const cid of validChains) {
+      const c = parsed.pose.ikChains[cid];
+      if (!isPlainObject(c)) continue;
+      const t = parseVec3(c.target, 10);
+      const po = parseVec3(c.poleOffset, 5);
+      defaults[cid] = {
+        enabled: Boolean(c.enabled),
+        pinned: Boolean(c.pinned),
+        target: t ?? defaults[cid].target,
+        poleOffset: po ?? defaults[cid].poleOffset,
+      };
+    }
+    base.pose.ikChains = defaults;
   }
 
   base.rendering.style = styleRaw as RenderStyle;

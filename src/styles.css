@@ -1711,3 +1711,325 @@ html:-webkit-full-screen,
   .vc-top    { transform: rotateX(90deg) translateZ(17px); }
   .vc-bottom { transform: rotateX(-90deg) translateZ(17px); }
 }
+
+/* ==================== PHASE 2 / 2.1 FULL-BODY POSE EDITOR & POSE LIBRARY ==================== */
+.pose-editor-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pose-subtabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.pose-vis-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.84em;
+}
+
+.pose-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.pose-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pose-mode-row .chip-btn {
+  flex: 1 1 auto;
+  padding: 5px 8px;
+  min-height: 34px;
+  font-size: 0.82em;
+}
+
+.pose-bone-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 5px;
+  max-height: 158px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.pose-bone-chip {
+  padding: 6px 8px;
+  min-height: 34px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 0.8em;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pose-bone-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.pose-bone-chip.modified {
+  border-color: var(--accent-gold);
+  color: var(--text-primary);
+}
+
+.pose-bone-chip.locked {
+  border-color: var(--accent-warn);
+  color: #fdba74;
+}
+
+.pose-bone-chip.active {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: #fff;
+  font-weight: 600;
+}
+
+.pose-joint-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.pose-joint-card.ik-active {
+  border-color: var(--accent-blue);
+  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.35);
+}
+
+.pose-joint-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.9em;
+}
+
+.pose-joint-sub {
+  font-size: 0.76em;
+  color: var(--text-muted);
+}
+
+.pose-joint-actions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.pose-axis-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pose-axis-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.82em;
+  color: var(--text-secondary);
+}
+
+.pose-rom-hint {
+  font-size: 0.88em;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pose-axis-inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pose-axis-inputs .control-slider {
+  flex: 1 1 auto;
+  min-width: 72px;
+}
+
+.pose-pos-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pose-pos-lbl {
+  font-size: 0.78em;
+  color: var(--text-secondary);
+  min-width: 74px;
+  white-space: nowrap;
+}
+
+.pose-helper-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 6px;
+}
+
+.pose-preset-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pose-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 6px;
+}
+
+.pose-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 9px;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  text-align: left;
+}
+
+.pose-preset-btn:hover {
+  border-color: var(--accent-blue);
+  background: rgba(59, 130, 246, 0.14);
+}
+
+.preset-title {
+  font-size: 0.86em;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.preset-desc {
+  font-size: 0.72em;
+  color: var(--text-muted);
+  line-height: 1.25;
+}
+
+.pose-lib-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.custom-pose-card {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.pose-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+}
+
+.pose-thumb-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72em;
+  color: var(--text-muted);
+}
+
+.custom-pose-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.custom-pose-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.hand-preset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.hand-preset-name {
+  font-size: 0.82em;
+  color: var(--text-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hand-preset-btns {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) and (orientation: portrait), (max-width: 639px), (max-height: 500px) and (orientation: landscape) {
+  .pose-bone-chip,
+  .pose-mode-row .chip-btn,
+  .pose-preset-btn,
+  .pose-editor-panel .sub-btn {
+    min-height: 44px;
+  }
+}
+
+.studio-shell[data-font-scale='170'] .pose-bone-grid,
+.studio-shell[data-font-scale='200'] .pose-bone-grid {
+  grid-template-columns: 1fr;
+}
+
+.studio-shell[data-font-scale='170'] .pose-preset-grid,
+.studio-shell[data-font-scale='200'] .pose-preset-grid {
+  grid-template-columns: 1fr;
+}

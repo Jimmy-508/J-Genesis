@@ -3,10 +3,13 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { computeMorphTargetWeights, POSE_KEYS } from './projectSchema';
 import { computeModelMeasurementsMm } from './measurements';
 import { ANATOMY_NODES, classifyHitToAnatomicalPart } from './anatomyMap';
+import { solveTwoBoneIkChain, type IkChainBones } from './ikSolver';
+import { clampJointEulerDeg, jointDegToQuaternion } from './rigSchema';
 import { resolveAssetUrl } from './templates';
 import type {
   AnatomicalPartId,
   BindingValidationResult,
+  IkChainId,
   LegacyProjectV1,
   MeasurementsMm,
   RenderOptions,
@@ -183,6 +186,9 @@ export class HumanPrototypeController {
     wireframe: false,
   };
   private lastJointMorphKey = '';
+  private readonly morphedBoneRestPos = new Map<string, THREE.Vector3>();
+  private readonly ikChains = new Map<IkChainId, IkChainBones>();
+  private restFootY = 0.072;
 
   private constructor(
     manifest: TemplateManifest,
@@ -219,7 +225,57 @@ export class HumanPrototypeController {
     this.bindings = this.validateBindings();
     this.setupMaterials();
     this.setupOutlines();
+    this.setupIkChains();
     this.setRenderOptions(this.renderOptions);
+  }
+
+  private setupIkChains(): void {
+    const defs: Array<{ id: IkChainId; upper: string; lower: string; end: string; pole: [number, number, number]; isFoot: boolean }> = [
+      { id: 'leftHand', upper: 'upperarm_l', lower: 'lowerarm_l', end: 'hand_l', pole: [0.15, -0.15, -0.5], isFoot: false },
+      { id: 'rightHand', upper: 'upperarm_r', lower: 'lowerarm_r', end: 'hand_r', pole: [-0.15, -0.15, -0.5], isFoot: false },
+      { id: 'leftFoot', upper: 'thigh_l', lower: 'calf_l', end: 'foot_l', pole: [0.05, 0, 0.6], isFoot: true },
+      { id: 'rightFoot', upper: 'thigh_r', lower: 'calf_r', end: 'foot_r', pole: [-0.05, 0, 0.6], isFoot: true },
+    ];
+    for (const d of defs) {
+      const upper = this.bonesByName.get(d.upper);
+      const lower = this.bonesByName.get(d.lower);
+      const end = this.bonesByName.get(d.end);
+      if (upper && lower && end) {
+        this.ikChains.set(d.id, {
+          id: d.id,
+          upper,
+          lower,
+          end,
+          defaultPoleDir: new THREE.Vector3(d.pole[0], d.pole[1], d.pole[2]).normalize(),
+          isFoot: d.isFoot,
+        });
+      }
+    }
+    const foot = this.bonesByName.get('foot_l');
+    if (foot) {
+      this.root.updateMatrixWorld(true);
+      const p = new THREE.Vector3();
+      foot.getWorldPosition(p);
+      if (p.y > 0.01 && p.y < 0.25) this.restFootY = p.y;
+    }
+  }
+
+  getBoneWorldPosition(boneName: string, out = new THREE.Vector3()): THREE.Vector3 {
+    const bone = this.bonesByName.get(boneName);
+    if (bone) {
+      this.root.updateMatrixWorld(true);
+      bone.getWorldPosition(out);
+    }
+    return out;
+  }
+
+  getIkEndEffectorWorldPos(chainId: IkChainId): [number, number, number] {
+    const chain = this.ikChains.get(chainId);
+    if (!chain) return [0, 1, 0];
+    this.root.updateMatrixWorld(true);
+    const p = new THREE.Vector3();
+    chain.end.getWorldPosition(p);
+    return [+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4)];
   }
 
   static async load(manifestUrl: string): Promise<HumanPrototypeController> {
@@ -395,21 +451,82 @@ export class HumanPrototypeController {
       for (const skel of this.skeletons) {
         skel.calculateInverses();
       }
-    } else {
-      for (const key of POSE_KEYS) {
-        const bone = this.bonesByName.get(this.manifest.poseControls[key].bone);
-        if (bone) bone.quaternion.identity();
+      // Cache morphed rest bone local positions so pose root/pelvis offsets never drift or overwrite shape!
+      for (const [bName, bone] of this.bonesByName.entries()) {
+        const cached = this.morphedBoneRestPos.get(bName);
+        if (cached) cached.copy(bone.position);
+        else this.morphedBoneRestPos.set(bName, bone.position.clone());
       }
     }
 
+    // Reset ALL bones cleanly to morphed rest local position & identity quaternion before applying PoseDomain
+    for (const [bName, bone] of this.bonesByName.entries()) {
+      const restPos = this.morphedBoneRestPos.get(bName);
+      if (restPos) bone.position.copy(restPos);
+      bone.quaternion.identity();
+    }
+
+    // 1. Apply Phase 2 Full-Body FK Pose (Root transform, Pelvis offset, 57-bone local rotations)
+    if (project.schemaVersion === 2) {
+      const poseDomain = project.pose;
+      const rootBone = this.bonesByName.get('Root');
+      if (rootBone) {
+        if (poseDomain.rootPosition) {
+          rootBone.position.x += poseDomain.rootPosition[0];
+          rootBone.position.y += poseDomain.rootPosition[1];
+          rootBone.position.z += poseDomain.rootPosition[2];
+        }
+        if (poseDomain.rootRotation) {
+          jointDegToQuaternion('Root', poseDomain.rootRotation, this.manifest, this.tmpQuat);
+          rootBone.quaternion.copy(this.tmpQuat);
+        }
+      }
+      const pelvisBone = this.bonesByName.get('pelvis');
+      if (pelvisBone && poseDomain.pelvisOffset) {
+        pelvisBone.position.x += poseDomain.pelvisOffset[0];
+        pelvisBone.position.y += poseDomain.pelvisOffset[1];
+        pelvisBone.position.z += poseDomain.pelvisOffset[2];
+      }
+
+      if (poseDomain.boneRotations) {
+        for (const [bName, rawDeg] of Object.entries(poseDomain.boneRotations)) {
+          if (bName === 'Root') continue;
+          const bone = this.bonesByName.get(bName);
+          if (!bone) continue;
+          const clamped = clampJointEulerDeg(bName, rawDeg, poseDomain.mode);
+          if (Math.abs(clamped[0]) < 1e-4 && Math.abs(clamped[1]) < 1e-4 && Math.abs(clamped[2]) < 1e-4) {
+            continue;
+          }
+          jointDegToQuaternion(bName, clamped, this.manifest, this.tmpQuat);
+          bone.quaternion.copy(this.tmpQuat);
+        }
+      }
+    }
+
+    // 2. Apply Legacy 2-control pose sliders (rightElbowDeg & rightIndexPipDeg) seamlessly when non-zero
     for (const key of POSE_KEYS) {
       const def = this.manifest.poseControls[key];
       const deg = poseParams[key];
+      if (Math.abs(deg) < 1e-5) continue;
       const bone = this.bonesByName.get(def.bone);
       if (!bone) continue;
       this.tmpAxis.set(def.localAxis[0], def.localAxis[1], def.localAxis[2]).normalize();
       this.tmpQuat.setFromAxisAngle(this.tmpAxis, THREE.MathUtils.degToRad(deg));
-      bone.quaternion.copy(this.tmpQuat);
+      bone.quaternion.multiply(this.tmpQuat);
+    }
+
+    // 3. Apply Analytic 2-Bone IK Chains (Hands & Feet) on top of FK cleanly without bone stretching
+    if (project.schemaVersion === 2 && project.pose.ikChains) {
+      this.root.updateMatrixWorld(true);
+      const locks = project.pose.jointLocks ?? {};
+      const order: IkChainId[] = ['leftFoot', 'rightFoot', 'leftHand', 'rightHand'];
+      for (const cid of order) {
+        const state = project.pose.ikChains[cid];
+        const chain = this.ikChains.get(cid);
+        if (state?.enabled && chain) {
+          solveTwoBoneIkChain(chain, state, locks, project.pose.mode, this.restFootY);
+        }
+      }
     }
 
     this.root.updateMatrixWorld(true);

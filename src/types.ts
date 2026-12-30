@@ -72,10 +72,65 @@ export interface ShapeDomain {
   params: ShapeParams;
 }
 
+export type PoseLimitMode = 'realistic' | 'stylized' | 'free';
+export type IkChainId = 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot';
+export type GizmoSpace = 'local' | 'world';
+export type StudioWorkMode = 'human' | 'pose';
+
+export interface IkChainState {
+  enabled: boolean;
+  pinned: boolean;
+  target: [number, number, number];
+  poleOffset: [number, number, number];
+}
+
 export interface PoseDomain {
   version: 1;
-  mode: 'realistic' | 'stylized' | 'free';
+  mode: PoseLimitMode;
+  rigId?: string;
+  rigVersion?: string;
   joints: PoseParams;
+  /** Full-body per-bone local Euler rotations in degrees (standardized humanoid bones) */
+  boneRotations?: Record<string, [number, number, number]>;
+  /** Whole-body Root world displacement [x, y, z] in meters */
+  rootPosition?: [number, number, number];
+  /** Whole-body Root world Euler rotation [x, y, z] in degrees */
+  rootRotation?: [number, number, number];
+  /** Pelvis local offset [x, y, z] in meters (center of mass / crouch height) */
+  pelvisOffset?: [number, number, number];
+  /** Per-bone lock flags preventing FK/IK/reset edits */
+  jointLocks?: Record<string, boolean>;
+  /** Left-Right live symmetry editing flag */
+  symmetryEnabled?: boolean;
+  /** Analytic 2-bone IK chains for hands & feet */
+  ikChains?: Partial<Record<IkChainId, IkChainState>>;
+}
+
+/** Portable .jpose file format (Phase 2.1 — strictly decoupled from shape/face/skin/outfit) */
+export interface JPoseDocument {
+  formatVersion: 1;
+  poseId: string;
+  poseName: string;
+  rigId: string;
+  rigVersion: string;
+  boneMapping: Record<string, string>;
+  /** Per-bone local rotation as normalized Quaternion [x, y, z, w] */
+  localRotations: Record<string, [number, number, number, number]>;
+  rootTransform: {
+    position: [number, number, number];
+    rotation: [number, number, number, number];
+    pelvisOffset?: [number, number, number];
+  };
+  ikTargets?: Partial<Record<IkChainId, IkChainState>>;
+  jointLocks?: Record<string, boolean>;
+  metadata: {
+    category: 'fullbody' | 'hand-left' | 'hand-right' | 'custom';
+    createdAt: string;
+    updatedAt: string;
+    favorite?: boolean;
+    thumbnailDataUrl?: string;
+    description?: string;
+  };
 }
 
 export interface ExpressionDomain {
@@ -250,6 +305,8 @@ export interface TemplateManifest {
   shapeControls: Record<ShapeKey, ShapeControlDef>;
   poseControls: Record<PoseKey, PoseControlDef>;
   skeleton: {
+    rigId?: string;
+    rigVersion?: string;
     boneCount: number;
     bones: string[];
     restLocalPositions: Record<string, [number, number, number]>;
