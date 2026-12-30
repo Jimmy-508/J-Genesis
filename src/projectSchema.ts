@@ -762,6 +762,7 @@ export function parseAndValidateStudioProjectJson(
         v === 'athleticTee' || v === 'fittedTank' || v === 'baseSport' || v === 'none';
       const validHair: readonly HairStyleId[] = [
         'short-crisp', 'short-natural', 'side-part', 'textured-fluffy', 'medium-layered', 'long-flowing', 'ren-layered',
+        'urban-crisp', 'deep-side-part', 'tousled-volume', 'curtain-medium', 'shoulder-bob', 'long-straight', 'long-wave',
       ];
       const validBrow: readonly EyebrowStyleId[] = ['natural', 'thick', 'thin', 'sword'];
       const validBeard: readonly FacialHairStyleId[] = ['none', 'stubble', 'mustache', 'goatee', 'fullBeard'];

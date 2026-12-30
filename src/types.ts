@@ -176,7 +176,16 @@ export type HairStyleId =
   | 'textured-fluffy'
   | 'medium-layered'
   | 'long-flowing'
-  | 'ren-layered';
+  | 'ren-layered'
+  // 2026-12-30 catalog redesign (Task G): strand-system styles at ren-layered's
+  // generation grade. Old six stay available; retirement awaits Jimmy's pick.
+  | 'urban-crisp'
+  | 'deep-side-part'
+  | 'tousled-volume'
+  | 'curtain-medium'
+  | 'shoulder-bob'
+  | 'long-straight'
+  | 'long-wave';
 
 export type EyebrowStyleId = 'natural' | 'thick' | 'thin' | 'sword';
 export type FacialHairStyleId = 'none' | 'stubble' | 'mustache' | 'goatee' | 'fullBeard';

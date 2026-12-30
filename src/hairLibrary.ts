@@ -15,6 +15,13 @@ export const HAIR_STYLE_CATALOG: readonly HairStyleMeta[] = [
   { id: 'medium-layered', name: '中長髮', description: '及肩柔順層次內扣與臉側修飾長束' },
   { id: 'long-flowing', name: '長髮', description: '過肩垂墜分層長髮與柔美空氣瀏海' },
   { id: 'ren-layered', name: 'REN 層次短髮', description: 'JG-M001 REN 專屬：分束瀏海落至眉線、髮旋髮流、覆耳側束與漸短頸後' },
+  { id: 'urban-crisp', name: '都會俐落短髮', description: '緊貼頭型的短分束瀏海、兩側收淨、頸後漸短——俐落都會輪廓（新目錄）' },
+  { id: 'deep-side-part', name: '三七深側分', description: '深側分大片斜掠瀏海、髮流單向收束、不對稱份量感（新目錄）' },
+  { id: 'tousled-volume', name: '蓬鬆層次碎髮', description: '高聳髮量、多向碎束與髮旋動勢、瀏海長短錯落（新目錄）' },
+  { id: 'curtain-medium', name: '中分簾幕中長髮', description: '中分簾幕瀏海沿臉頰垂至下顎、側後層次落至頸側（新目錄）' },
+  { id: 'shoulder-bob', name: '及肩層次鮑伯', description: '鮑伯下襬內彎收至肩線、側邊髮片包覆臉側與耳際（新目錄）' },
+  { id: 'long-straight', name: '長直垂墜', description: '長髮自後腦順直垂至背中、額前長束分落臉側（新目錄）' },
+  { id: 'long-wave', name: '長捲波浪', description: '長髮波浪束帶起伏垂墜、側邊份量飽滿、簾幕瀏海（新目錄）' },
 ];
 
 export interface SkullFitMetrics {
@@ -372,7 +379,335 @@ function buildRenLayeredGeometry(fit: SkullFitMetrics): THREE.BufferGeometry {
 }
 
 /**
- * Generates an original sculpted 3D BufferGeometry for any of the 7 hairstyles,
+ * Catalog-redesign strand system (Task G, 2026-12-30): the ren-layered
+ * generation grade — anatomical shell as dark under-layer + ~180 narrow
+ * fixed-seed ribbons in six groups (back/side layers, fringe, crown whorl,
+ * top flow, ear-frame locks) — generalised into ONE config-driven builder.
+ * Each catalog style is a distinct silhouette expressed through its config:
+ * fringe language, crown flow, back length/drop, wave, ear treatment.
+ * Every style gets full back-of-head coverage and a nape finish from the
+ * shell + back layers by construction (no cap look). Ponytail/bun styles are
+ * deliberately NOT faked here: ribbons have no gather point, so a tied tail
+ * would read as pasted-on strands — reported as a mechanism limit instead.
+ */
+interface StrandStyleConfig {
+  seed: number;
+  shellLoft: number;
+  shellNape: number;
+  shellSideburn: number;
+  shellForehead: number;
+  clump: number;
+  strandWidth: number;
+  strandThick: number;
+  backLayers: number[];
+  backEndBase: number;
+  backEndCenter: number;
+  backEarCut: number;
+  backScatter: number;
+  backDrift: number;
+  /** Extra free-fall length (m) past the skull for medium/long styles. */
+  dropLen: number;
+  /** Inward pull while dropping (bob hem curl). */
+  dropInward: number;
+  waveAmp: number;
+  waveFreq: number;
+  fringeMode: 'separated' | 'swept' | 'curtain' | 'tousled' | 'longFront';
+  fringeCount: number;
+  fringeWidth: number;
+  fringeTipMin: number;
+  fringeTipMax: number;
+  fringeSweep: number;
+  /** Side locks drop (m) for curtain/longFront side strands. */
+  fringeSideDrop: number;
+  crownSwirl: number;
+  crownCount: number;
+  topCount: number;
+  topDrift: number;
+  topSplit: boolean;
+  earFront: number;
+  rootShade: number;
+  tipShade: number;
+}
+
+const STRAND_STYLE_CONFIGS: Partial<Record<HairStyleId, StrandStyleConfig>> = {
+  'urban-crisp': {
+    seed: 0x112b0, shellLoft: 1.09, shellNape: 1.86, shellSideburn: 1.48, shellForehead: 0.94, clump: 0.004,
+    strandWidth: 0.0115, strandThick: 0.0052,
+    backLayers: [46, 38, 30], backEndBase: 1.80, backEndCenter: 0.10, backEarCut: 0.22, backScatter: 0.12, backDrift: 0.08,
+    dropLen: 0, dropInward: 0, waveAmp: 0, waveFreq: 0,
+    fringeMode: 'separated', fringeCount: 26, fringeWidth: 0.0088, fringeTipMin: 1.02, fringeTipMax: 1.20, fringeSweep: 0.10, fringeSideDrop: 0,
+    crownSwirl: 0.22, crownCount: 14, topCount: 6, topDrift: 0.10, topSplit: false,
+    earFront: 1.48, rootShade: 0.66, tipShade: 0.94,
+  },
+  'deep-side-part': {
+    seed: 0xd51de, shellLoft: 1.10, shellNape: 1.88, shellSideburn: 1.46, shellForehead: 0.95, clump: 0.004,
+    strandWidth: 0.0120, strandThick: 0.0054,
+    backLayers: [44, 36, 28], backEndBase: 1.82, backEndCenter: 0.10, backEarCut: 0.24, backScatter: 0.12, backDrift: 0.07,
+    dropLen: 0, dropInward: 0, waveAmp: 0, waveFreq: 0,
+    fringeMode: 'swept', fringeCount: 24, fringeWidth: 0.0105, fringeTipMin: 1.04, fringeTipMax: 1.30, fringeSweep: 0.42, fringeSideDrop: 0,
+    crownSwirl: 0.12, crownCount: 12, topCount: 7, topDrift: 0.30, topSplit: false,
+    earFront: 1.44, rootShade: 0.66, tipShade: 0.95,
+  },
+  'tousled-volume': {
+    seed: 0x705e1, shellLoft: 1.14, shellNape: 1.90, shellSideburn: 1.50, shellForehead: 0.96, clump: 0.006,
+    strandWidth: 0.0125, strandThick: 0.0060,
+    backLayers: [48, 40, 32], backEndBase: 1.84, backEndCenter: 0.10, backEarCut: 0.20, backScatter: 0.22, backDrift: 0.20,
+    dropLen: 0, dropInward: 0, waveAmp: 0, waveFreq: 0,
+    fringeMode: 'tousled', fringeCount: 30, fringeWidth: 0.0090, fringeTipMin: 0.98, fringeTipMax: 1.26, fringeSweep: 0.14, fringeSideDrop: 0,
+    crownSwirl: 0.40, crownCount: 18, topCount: 9, topDrift: 0.16, topSplit: false,
+    earFront: 1.55, rootShade: 0.65, tipShade: 0.96,
+  },
+  'curtain-medium': {
+    seed: 0xc027a, shellLoft: 1.10, shellNape: 1.94, shellSideburn: 1.50, shellForehead: 1.10, clump: 0.004,
+    strandWidth: 0.0122, strandThick: 0.0054,
+    backLayers: [44, 36, 28], backEndBase: 1.86, backEndCenter: 0.08, backEarCut: 0.18, backScatter: 0.14, backDrift: 0.08,
+    dropLen: 0.05, dropInward: 0.004, waveAmp: 0, waveFreq: 0,
+    fringeMode: 'curtain', fringeCount: 30, fringeWidth: 0.0108, fringeTipMin: 1.04, fringeTipMax: 1.40, fringeSweep: 0.30, fringeSideDrop: 0.055,
+    crownSwirl: 0.06, crownCount: 10, topCount: 5, topDrift: 0.22, topSplit: true,
+    earFront: 1.60, rootShade: 0.66, tipShade: 0.95,
+  },
+  'shoulder-bob': {
+    seed: 0xb0b5, shellLoft: 1.09, shellNape: 1.96, shellSideburn: 1.48, shellForehead: 1.12, clump: 0.0035,
+    strandWidth: 0.0126, strandThick: 0.0056,
+    backLayers: [46, 38, 30], backEndBase: 1.88, backEndCenter: 0.06, backEarCut: 0.16, backScatter: 0.08, backDrift: 0.05,
+    dropLen: 0.11, dropInward: 0.012, waveAmp: 0, waveFreq: 0,
+    fringeMode: 'separated', fringeCount: 28, fringeWidth: 0.0106, fringeTipMin: 1.08, fringeTipMax: 1.22, fringeSweep: 0.05, fringeSideDrop: 0,
+    crownSwirl: 0.15, crownCount: 12, topCount: 6, topDrift: 0.08, topSplit: false,
+    earFront: 1.66, rootShade: 0.67, tipShade: 0.95,
+  },
+  'long-straight': {
+    seed: 0x1057a, shellLoft: 1.10, shellNape: 2.00, shellSideburn: 1.50, shellForehead: 1.08, clump: 0.004,
+    strandWidth: 0.0128, strandThick: 0.0056,
+    backLayers: [42, 34, 26], backEndBase: 1.88, backEndCenter: 0.08, backEarCut: 0.16, backScatter: 0.12, backDrift: 0.05,
+    dropLen: 0.30, dropInward: 0.004, waveAmp: 0, waveFreq: 0,
+    fringeMode: 'longFront', fringeCount: 28, fringeWidth: 0.0112, fringeTipMin: 1.08, fringeTipMax: 1.34, fringeSweep: 0.26, fringeSideDrop: 0.16,
+    crownSwirl: 0.10, crownCount: 12, topCount: 6, topDrift: 0.20, topSplit: true,
+    earFront: 1.58, rootShade: 0.66, tipShade: 0.96,
+  },
+  'long-wave': {
+    seed: 0x9a7e1, shellLoft: 1.11, shellNape: 2.00, shellSideburn: 1.50, shellForehead: 1.08, clump: 0.005,
+    strandWidth: 0.0145, strandThick: 0.0062,
+    backLayers: [42, 34, 26], backEndBase: 1.88, backEndCenter: 0.08, backEarCut: 0.16, backScatter: 0.14, backDrift: 0.07,
+    dropLen: 0.27, dropInward: 0.002, waveAmp: 0.016, waveFreq: 2.2,
+    fringeMode: 'curtain', fringeCount: 28, fringeWidth: 0.0116, fringeTipMin: 1.06, fringeTipMax: 1.36, fringeSweep: 0.30, fringeSideDrop: 0.10,
+    crownSwirl: 0.18, crownCount: 14, topCount: 6, topDrift: 0.22, topSplit: true,
+    earFront: 1.58, rootShade: 0.66, tipShade: 0.96,
+  },
+};
+
+function buildStrandStyleGeometry(fit: SkullFitMetrics, cfg: StrandStyleConfig): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const norm: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const rng = mulberry32(cfg.seed);
+
+  const c = fit.center;
+  const rx = fit.rx;
+  const ry = fit.ry;
+  const rz = fit.rz;
+
+  const skullPt = (theta: number, phi: number, loft = 1.08, dropY = 0, pushZ = 0, pushX = 0): THREE.Vector3 => {
+    const sp = Math.sin(phi);
+    const cp = Math.cos(phi);
+    return new THREE.Vector3(
+      c.x + Math.sin(theta) * sp * rx * loft + pushX,
+      c.y + cp * ry * loft - dropY,
+      c.z + Math.cos(theta) * sp * rz * loft + pushZ
+    );
+  };
+
+  const SHELL_LOFT = cfg.shellLoft;
+
+  // 1. Anatomical base shell (dark under-layer; silhouette comes from strands).
+  appendBaseHairShell(fit, SHELL_LOFT, cfg.shellNape, cfg.shellSideburn, cfg.shellForehead, cfg.clump, pos, norm, col, idx);
+
+  // 2. Back & side layered locks — full sweep temple→back→temple, 2–3 loft
+  //    layers, seeded length scatter, optional free-fall drop (medium/long)
+  //    and lateral wave offsets. Centre-back longest, over-ear shortened.
+  const totalLayers = cfg.backLayers.length;
+  for (let layer = 0; layer < totalLayers; layer++) {
+    const count = cfg.backLayers[layer];
+    const layerLoft = SHELL_LOFT + 0.012 + layer * 0.02;
+    for (let i = 0; i < count; i++) {
+      const frac = i / (count - 1);
+      const theta = Math.PI * (0.3 + frac * 1.4) + (rng() - 0.5) * 0.035;
+      const centerBack = Math.max(0, -Math.cos(theta));
+      const earW = Math.abs(Math.sin(theta));
+      const sideSign = Math.sin(theta) >= 0 ? 1 : -1;
+      const endPhi =
+        cfg.backEndBase + centerBack * cfg.backEndCenter - earW * cfg.backEarCut +
+        (rng() - 0.5) * cfg.backScatter - layer * 0.05;
+      const drift = (rng() - 0.5) * cfg.backDrift - Math.sin(theta) * 0.04;
+      const wavePhase = i * 1.93 + layer * 0.7;
+
+      const p0 = skullPt(theta, 0.16 + layer * 0.08, 1.03);
+      const p1 = skullPt(theta + drift * 0.3, 0.74, layerLoft + (rng() - 0.5) * 0.012);
+      const p2 = skullPt(theta + drift * 0.7, 1.26, layerLoft + 0.01);
+      const pts: THREE.Vector3[] = [p0, p1, p2];
+      if (cfg.dropLen > 0) {
+        const dropHere = cfg.dropLen * (0.82 + centerBack * 0.30 + (rng() - 0.5) * 0.10) * (1 - layer * 0.16);
+        const p3 = skullPt(theta + drift, Math.min(endPhi, 1.58), 1.045 + layer * 0.012);
+        p3.y -= dropHere * 0.42;
+        p3.x += Math.sin(wavePhase) * cfg.waveAmp * 0.55 + sideSign * cfg.dropInward * 0.4;
+        p3.z += -centerBack * 0.010 + (1 - centerBack) * 0.004;
+        const p4 = p3.clone();
+        p4.y -= dropHere * 0.58;
+        p4.x += Math.sin(wavePhase + cfg.waveFreq * 1.9) * cfg.waveAmp - sideSign * cfg.dropInward;
+        p4.z += -centerBack * 0.012 + (1 - centerBack) * 0.006;
+        pts.push(p3, p4);
+      } else {
+        const napeDrop = centerBack * (0.006 + rng() * 0.013) * (layer === 0 ? 1 : 0.3);
+        pts.push(skullPt(theta + drift, endPhi, 1.03 + layer * 0.012, napeDrop));
+      }
+      appendHairRibbon(pts, cfg.strandWidth, cfg.strandThick, c, cfg.rootShade + layer * 0.05, cfg.tipShade + layer * 0.04, pos, norm, col, idx, pts.length > 4 ? 13 : 10, 0.22, 0.85);
+    }
+  }
+
+  // 3. Fringe — ALWAYS generated on the skull surface (no dropY/pushZ on the
+  //    forehead: that was the ren-layered v1 floating-shard defect). Modes
+  //    differ in sweep field and tip-length distribution.
+  const partU = 0.42; // deep-side-part parting position (u units)
+  for (let i = 0; i < cfg.fringeCount; i++) {
+    const u = (i / (cfg.fringeCount - 1)) * 2 - 1; // -1 right .. +1 left
+    const absU = Math.abs(u);
+    const side = u >= 0 ? 1 : -1;
+    let pts: THREE.Vector3[];
+    if (cfg.fringeMode === 'swept') {
+      const dirS = u < partU ? -1 : 1;
+      const reach = Math.abs(u - partU);
+      const rootTheta = partU * 0.85 + (u - partU) * 0.38;
+      const tipTheta = u * 1.10 + dirS * cfg.fringeSweep * (0.30 + 0.70 * reach);
+      const tipPhi = cfg.fringeTipMin + reach * (cfg.fringeTipMax - cfg.fringeTipMin);
+      pts = [
+        skullPt(rootTheta, 0.15, SHELL_LOFT - 0.012),
+        skullPt(rootTheta + (tipTheta - rootTheta) * 0.35, 0.55, SHELL_LOFT + 0.016),
+        skullPt(rootTheta + (tipTheta - rootTheta) * 0.75, tipPhi * 0.74, 1.062),
+        skullPt(tipTheta, tipPhi, 1.034),
+      ];
+    } else if (cfg.fringeMode === 'curtain' || cfg.fringeMode === 'longFront') {
+      const sweep = side * (0.12 + absU * cfg.fringeSweep * 1.25) + (rng() - 0.5) * 0.05;
+      let tipPhi = cfg.fringeTipMin + Math.pow(absU, 1.25) * (cfg.fringeTipMax - cfg.fringeTipMin);
+      const theta = u * 1.16;
+      // Length is earned by position: a strand may only grow long once it has
+      // swept out to the side of the face (|theta| >= 0.80). Strands still in
+      // front of the face are capped above the eyes — otherwise long front
+      // hair sheets straight down over the cheeks (Sadako curtain defect).
+      if (Math.abs(theta + sweep) < 0.80) tipPhi = Math.min(tipPhi, 1.15);
+      pts = [
+        skullPt(theta * 0.30, 0.15, SHELL_LOFT - 0.012),
+        skullPt(theta * 0.62 + sweep * 0.4, 0.56, SHELL_LOFT + 0.014),
+        skullPt(theta * 0.86 + sweep * 0.8, tipPhi * 0.76, 1.060),
+        skullPt(theta + sweep, tipPhi, 1.034),
+      ];
+      // Side strands of curtain/longFront keep falling beside the face.
+      if (absU > 0.60 && cfg.fringeSideDrop > 0) {
+        const dropHere = cfg.fringeSideDrop * ((absU - 0.60) / 0.40) * (0.85 + rng() * 0.3);
+        const tip = pts[3].clone();
+        tip.y -= dropHere;
+        tip.x += side * 0.006;
+        pts.push(tip);
+      }
+    } else if (cfg.fringeMode === 'tousled') {
+      const lenR = rng();
+      const tipPhi = cfg.fringeTipMin + lenR * (cfg.fringeTipMax - cfg.fringeTipMin);
+      const theta = u * 1.16 + (rng() - 0.5) * 0.06;
+      const sweep = (rng() - 0.5) * 0.30 + side * 0.05;
+      pts = [
+        skullPt(theta * 0.55, 0.14, SHELL_LOFT - 0.010),
+        skullPt(theta + sweep * 0.35, 0.54, SHELL_LOFT + 0.020 + rng() * 0.026),
+        skullPt(theta + sweep * 0.72, tipPhi * 0.72, 1.066),
+        skullPt(theta + sweep, tipPhi, 1.036),
+      ];
+    } else {
+      // separated (REN pattern): most tips short, a few long points break the line.
+      const lenR = rng();
+      const tipPhi = cfg.fringeTipMin + Math.pow(lenR, 1.6) * (cfg.fringeTipMax - cfg.fringeTipMin);
+      const theta = u * 1.16 + (rng() - 0.5) * 0.03;
+      const sweep = cfg.fringeSweep + (rng() - 0.5) * 0.12;
+      pts = [
+        skullPt(theta * 0.55, 0.16, SHELL_LOFT - 0.012),
+        skullPt(theta + sweep * 0.35, 0.56, SHELL_LOFT + 0.014),
+        skullPt(theta + sweep * 0.72, tipPhi * 0.74, 1.062),
+        skullPt(theta + sweep, tipPhi, 1.034),
+      ];
+    }
+    appendHairRibbon(pts, cfg.fringeWidth, cfg.strandThick, c, cfg.rootShade + 0.02, cfg.tipShade + 0.01, pos, norm, col, idx, 12, 0.24, 0.85);
+  }
+
+  // 4. Crown whorl — consistent tangential sweep (never a woven cross-hatch).
+  for (let i = 0; i < cfg.crownCount; i++) {
+    const baseTheta = (i / cfg.crownCount) * Math.PI * 2 + 0.35;
+    const swirl = cfg.crownSwirl * (0.85 + rng() * 0.3);
+    const endPhi = 0.88 - 0.28 * Math.max(0, Math.cos(baseTheta + swirl));
+    appendHairRibbon(
+      [
+        skullPt(baseTheta, 0.1, 1.035),
+        skullPt(baseTheta + swirl * 0.4, 0.38, SHELL_LOFT + 0.03),
+        skullPt(baseTheta + swirl * 0.75, 0.66, SHELL_LOFT + 0.018),
+        skullPt(baseTheta + swirl, endPhi, SHELL_LOFT - 0.008),
+      ],
+      cfg.strandWidth, cfg.strandThick, c, cfg.rootShade + 0.04, cfg.tipShade + 0.02, pos, norm, col, idx, 9, 0.25, 0.85
+    );
+  }
+
+  // 5. Top flow strands — one consistent direction (or split at the parting).
+  for (let i = 0; i < cfg.topCount; i++) {
+    const theta = -0.9 + (i / Math.max(1, cfg.topCount - 1)) * 1.8 + (rng() - 0.5) * 0.07;
+    const drift = cfg.topSplit ? Math.sign(theta || 0.01) * cfg.topDrift : cfg.topDrift;
+    appendHairRibbon(
+      [
+        skullPt(theta, 0.22, 1.04),
+        skullPt(theta + drift * 0.3, 0.48, SHELL_LOFT + 0.028),
+        skullPt(theta + drift * 0.65, 0.70, SHELL_LOFT + 0.028),
+        skullPt(theta + drift, 0.90, SHELL_LOFT + 0.006),
+      ],
+      cfg.strandWidth * 0.92, cfg.strandThick, c, cfg.rootShade + 0.06, cfg.tipShade + 0.03, pos, norm, col, idx, 9, 0.25, 0.85
+    );
+  }
+
+  // 6. Sideburn & ear-frame locks (front locks fall to cfg.earFront, rear
+  //    locks frame the ear's back edge) — ears half-covered, never bald-sided.
+  for (const s of [1, -1]) {
+    for (let i = 0; i < 5; i++) {
+      const theta = s * (1.06 + i * 0.075) + (rng() - 0.5) * 0.02;
+      const endPhi = cfg.earFront + rng() * 0.09;
+      appendHairRibbon(
+        [
+          skullPt(theta, 0.42, 1.035),
+          skullPt(theta + s * 0.03, 0.92, SHELL_LOFT + 0.012),
+          skullPt(theta + s * 0.05, 1.3, SHELL_LOFT + 0.004),
+          skullPt(theta + s * 0.06, endPhi, 1.04),
+        ],
+        cfg.strandWidth, cfg.strandThick, c, cfg.rootShade + 0.01, cfg.tipShade - 0.02, pos, norm, col, idx, 10, 0.2, 0.85
+      );
+    }
+    for (let i = 0; i < 4; i++) {
+      const theta = s * (1.8 + i * 0.09) + (rng() - 0.5) * 0.02;
+      const endPhi = cfg.earFront + 0.16 + rng() * 0.08;
+      appendHairRibbon(
+        [
+          skullPt(theta, 0.4, 1.035),
+          skullPt(theta + s * 0.02, 0.94, SHELL_LOFT + 0.012),
+          skullPt(theta + s * 0.04, 1.34, SHELL_LOFT + 0.004),
+          skullPt(theta + s * 0.05, endPhi, 1.038),
+        ],
+        cfg.strandWidth, cfg.strandThick, c, cfg.rootShade + 0.01, cfg.tipShade - 0.02, pos, norm, col, idx, 10, 0.2, 0.85
+      );
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Generates an original sculpted 3D BufferGeometry for any of the hairstyles,
  * precisely conformed to the active prototype's cranium (in head-bone local coordinates).
  */
 export function buildSculptedHairstyleGeometry(
@@ -380,6 +715,8 @@ export function buildSculptedHairstyleGeometry(
   fit: SkullFitMetrics
 ): THREE.BufferGeometry {
   if (styleId === 'ren-layered') return buildRenLayeredGeometry(fit);
+  const strandCfg = STRAND_STYLE_CONFIGS[styleId];
+  if (strandCfg) return buildStrandStyleGeometry(fit, strandCfg);
   const pos: number[] = [];
   const norm: number[] = [];
   const col: number[] = [];
