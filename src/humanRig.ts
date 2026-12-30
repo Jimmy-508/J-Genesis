@@ -374,40 +374,72 @@ export class HumanPrototypeController {
     if (baseSportIndices.length > 200) {
       this.garmentIndexCache.set('baseSport', new THREE.Uint32BufferAttribute(baseSportIndices, 1));
     }
+
+    // REN TankTop is a dedicated GLB mesh (male template): hidden unless the garment mode is
+    // 'fittedTank'. Templates without the mesh (female/neutral) keep the legacy index path.
+    const tankTop = this.meshesByName.get('TankTop');
+    if (tankTop) this.setGarmentMeshVisible(tankTop, false);
+  }
+
+  /** Shows/hides a garment mesh together with its outline and pick-list membership. */
+  private setGarmentMeshVisible(mesh: THREE.Object3D, visible: boolean): void {
+    mesh.visible = visible;
+    const outline = this.outlineMeshes.find((o) => o.name === `${mesh.name}_Outline`);
+    if (outline) outline.visible = visible;
+    // THREE.Raycaster does not skip invisible objects, so keep the pick list in sync.
+    const pickIdx = this.pickableMeshes.indexOf(mesh);
+    if (visible && pickIdx < 0) this.pickableMeshes.push(mesh);
+    if (!visible && pickIdx >= 0) this.pickableMeshes.splice(pickIdx, 1);
+  }
+
+  /** Whether a top garment mesh is hidden by the current garment mode (drives outlines). */
+  private isTopGarmentHidden(meshName: string): boolean {
+    if (meshName === 'TShirt') {
+      return (
+        this.currentGarmentMode === 'none' ||
+        (this.currentGarmentMode === 'fittedTank' && this.meshesByName.has('TankTop'))
+      );
+    }
+    if (meshName === 'TankTop') {
+      return this.currentGarmentMode !== 'fittedTank';
+    }
+    return false;
   }
 
   private setGarmentDisplayMode(mode: GarmentDisplayMode): void {
     if (mode === this.currentGarmentMode) return;
     const tshirt = this.meshesByName.get('TShirt');
     if (!tshirt) return;
+    const tankTop = this.meshesByName.get('TankTop');
+    // Set the mode first so outline refresh below sees the new garment state.
+    this.currentGarmentMode = mode;
     if (mode === 'none') {
-      // 'none' （無上衣）: hide the whole TShirt instead of swapping its index buffer —
+      // 'none' （無上衣）: hide the whole top garment instead of swapping its index buffer —
       // an empty index would break computeVertexNormals and strand stale normals.
-      tshirt.visible = false;
-      const outline = this.outlineMeshes.find((o) => o.name === 'TShirt_Outline');
-      if (outline) outline.visible = false;
-      // THREE.Raycaster does not skip invisible objects, so drop the hidden shirt from
-      // the pick list explicitly; torso picks then land on the Body mesh directly.
-      const pickIdx = this.pickableMeshes.indexOf(tshirt);
-      if (pickIdx >= 0) this.pickableMeshes.splice(pickIdx, 1);
-      this.currentGarmentMode = mode;
+      // Torso picks then land on the Body mesh directly.
+      this.setGarmentMeshVisible(tshirt, false);
+      if (tankTop) this.setGarmentMeshVisible(tankTop, false);
+      this.updateOutlineVisibility();
       return;
     }
-    if (this.currentGarmentMode === 'none') {
-      // Restore the shirt before applying the requested cut. Set the mode first so the
-      // outline refresh below sees the restored (non-'none') state.
-      tshirt.visible = true;
-      if (!this.pickableMeshes.includes(tshirt)) this.pickableMeshes.push(tshirt);
-      this.currentGarmentMode = mode;
+    if (mode === 'fittedTank' && tankTop) {
+      // REN outfit: the dedicated TankTop mesh replaces the TShirt entirely.
+      this.setGarmentMeshVisible(tshirt, false);
+      this.setGarmentMeshVisible(tankTop, true);
       this.updateOutlineVisibility();
+      return;
     }
+    // Legacy index-cut modes (athleticTee / baseSport, and fittedTank on templates
+    // without a TankTop mesh): the TShirt is the visible top again.
+    if (tankTop) this.setGarmentMeshVisible(tankTop, false);
+    this.setGarmentMeshVisible(tshirt, true);
     const attr = this.garmentIndexCache.get(mode) ?? this.garmentIndexCache.get('athleticTee');
     if (!attr) return;
     tshirt.geometry.setIndex(attr);
     // Recompute normals across the newly active triangles so vertices hidden during fittedTank/baseSport
     // never keep stale zero normals when switching back to athleticTee!
     tshirt.geometry.computeVertexNormals();
-    this.currentGarmentMode = mode;
+    this.updateOutlineVisibility();
   }
 
   /**
@@ -709,8 +741,15 @@ export class HumanPrototypeController {
         });
         attachSemiRealisticCelShader(toonMat, { isHair: true, uniforms: this.celUniforms });
       } else {
+        // Garments built with baked COLOR_0 shading (TankTop trim bands, Shorts v2 bands)
+        // multiply the material color by their vertex colors — one shade deeper on trims.
+        // Templates whose garment geometry predates COLOR_0 (e.g. female) keep plain color.
+        const useVertexColors =
+          (name === 'TankTop' || name === 'Shorts') &&
+          Boolean(mesh.geometry.getAttribute('color'));
         toonMat = new THREE.MeshToonMaterial({
           color: origColor,
+          vertexColors: useVertexColors,
           gradientMap: this.gradientMap,
         });
         attachSemiRealisticCelShader(toonMat, { uniforms: this.celUniforms });
@@ -718,6 +757,7 @@ export class HumanPrototypeController {
 
       let clayColor = 0xcfcac3;
       if (name === 'TShirt') clayColor = 0x9fa6b0;
+      else if (name === 'TankTop') clayColor = 0x848b96;
       else if (name === 'Shorts') clayColor = 0x878e99;
       else if (name === 'Hair') clayColor = 0x777d88;
       else if (name === 'Eyelashes') clayColor = 0x5c616a;
@@ -1063,8 +1103,9 @@ export class HumanPrototypeController {
       this.renderOptions.outlineEnabled &&
       !this.renderOptions.wireframe;
     for (const o of this.outlineMeshes) {
-      // While the garment mode is 'none', the TShirt outline must stay hidden with its mesh.
-      o.visible = show && !(this.currentGarmentMode === 'none' && o.name === 'TShirt_Outline');
+      // A top garment hidden by the current garment mode ('none', or TShirt under the
+      // TankTop outfit) must keep its outline hidden with its mesh.
+      o.visible = show && !this.isTopGarmentHidden(o.name.replace(/_Outline$/, ''));
     }
   }
 
