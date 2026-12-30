@@ -1,6 +1,4 @@
-import { sanitizeAdultAnatomyDomain } from './adultAnatomy';
 import type {
-  AdultAnatomyDomain,
   AnatomicalPartId,
   AppearanceSettings,
   EyebrowStyleId,
@@ -294,44 +292,7 @@ export function createDefaultAppearance(gender: TemplateManifest['genderPreset']
   };
 }
 
-export function createDefaultAdultAnatomy(): AdultAnatomyDomain {
-  return {
-    version: 1,
-    adultPrototypeOnly: true,
-    enabled: false,
-    variant: 'none',
-    defaultGarmentCovered: true,
-    params: {
-      overallScale: 50,
-      lengthScale: 50,
-      widthScale: 50,
-      projectionDepth: 50,
-      verticalOffset: 50,
-      pitchAngle: 50,
-      pelvicContour: 50,
-      symmetryBias: 50,
-      garmentCompression: 65,
-    },
-    material: {
-      inheritBodySkin: true,
-      toneHueShift: 0,
-      toneSaturation: 0,
-      toneLightness: 0,
-      roughness: 64,
-      gloss: 22,
-    },
-    pelvicHair: {
-      enabled: false,
-      styleId: 'natural',
-      density: 50,
-      length: 50,
-      thickness: 50,
-      coverage: 50,
-      inheritHairColor: true,
-      customColor: '#221c18',
-    },
-  };
-}
+
 
 export interface SkinTonePreset {
   id: string;
@@ -703,6 +664,10 @@ const ALLOWED_JMODEL_KEYS = new Set([
   'locked',
   'shape',
   'appearance',
+  // Legacy key: the Adult Anatomy Module was removed on 2026-12-31 (owner
+  // decision). The key stays whitelisted as KNOWN-BUT-IGNORED so character
+  // files saved while the module existed still import cleanly; the value is
+  // dropped during sanitisation and never carried into the document.
   'adultAnatomy',
   'assetDependencies',
   'createdAt',
@@ -715,7 +680,7 @@ export function exportCharacterToJModel(
   shape: ShapeDomain,
   appearance: AppearanceSettings,
   manifest: TemplateManifest,
-  options?: { characterId?: string; locked?: boolean; thumbnailDataUrl?: string; adultAnatomy?: AdultAnatomyDomain }
+  options?: { characterId?: string; locked?: boolean; thumbnailDataUrl?: string }
 ): JModelDocument {
   const now = new Date().toISOString();
   return {
@@ -729,7 +694,6 @@ export function exportCharacterToJModel(
     locked: Boolean(options?.locked),
     shape: JSON.parse(JSON.stringify(shape)),
     appearance: { ...appearance },
-    ...(options?.adultAnatomy ? { adultAnatomy: JSON.parse(JSON.stringify(options.adultAnatomy)) } : {}),
     assetDependencies: {
       baseAssetPath: manifest.assetPath,
       license: manifest.source.license,
@@ -802,8 +766,8 @@ export function parseAndValidateJModel(rawText: string): JModelValidationResult 
   const defApp = createDefaultAppearance();
   const safeHex = (v: unknown, fb: string) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : fb);
   const now = new Date().toISOString();
-  // Adult Anatomy: strict whitelist sanitize + adult-only guard (spec §8).
-  const cleanAdultAnatomy = sanitizeAdultAnatomyDomain(obj.adultAnatomy, obj.templateId);
+  // NOTE: a legacy `adultAnatomy` field (removed module) is tolerated by the
+  // key whitelist above and intentionally NOT copied into the document.
 
   return {
     ok: true,
@@ -876,7 +840,6 @@ export function parseAndValidateJModel(rawText: string): JModelValidationResult 
             ? appRaw.garmentMode
             : 'athleticTee',
       },
-      ...(cleanAdultAnatomy ? { adultAnatomy: cleanAdultAnatomy } : {}),
       assetDependencies: {
         baseAssetPath:
           typeof (obj.assetDependencies as Record<string, unknown> | undefined)?.baseAssetPath === 'string'

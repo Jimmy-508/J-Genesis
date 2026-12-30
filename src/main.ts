@@ -6,8 +6,6 @@ import { SkeletonVisualizer } from './skeletonVisualizer';
 import { PoseEditorController } from './poseEditorUi';
 import { SculptEditorController, type HumanSubTab } from './sculptUi';
 import type { RandomizeScope } from './sculptSchema';
-import { createDefaultAdultAnatomy } from './sculptSchema';
-import { ADULT_ANATOMY_PARAM_KEYS, ADULT_ANATOMY_PARAM_LABELS, isAdultTemplate } from './adultAnatomy';
 import { buildCollisionSafeHandPose, type HandCollisionMetrics, type HandSide } from './handSolver';
 import { clampJointEulerDeg, getDefaultIkChains, JOINT_SPEC_BY_BONE } from './rigSchema';
 import {
@@ -39,7 +37,6 @@ import {
   toLegacyV1,
 } from './projectSchema';
 import type {
-  AdultAnatomyDomain,
   AnatomicalPartId,
   AppBuildInfo,
   AppearanceSettings,
@@ -105,8 +102,6 @@ declare global {
       setStyle: (style: RenderStyle) => void;
       setOutline: (enabled: boolean, thickness?: number) => void;
       setInteriorLines: (enabled: boolean, threshold?: number) => void;
-      setAnatomyReview: (on: boolean) => void;
-      getAnatomyReviewOn: () => boolean;
       applyRenClumpPrototypeHair: () => { clumps: number; vertices: number; triangles: number } | null;
       setWireframe: (enabled: boolean) => void;
       setProjection: (mode: ProjectionMode) => void;
@@ -1277,7 +1272,6 @@ async function bootstrap(): Promise<void> {
     preserveCamera = false,
     resetHistory = true
   ): Promise<boolean> {
-    forceAnatomyCovered();
     try {
       let rig = rigCache.get(entry.templateId);
       if (!rig) {
@@ -1587,59 +1581,6 @@ async function bootstrap(): Promise<void> {
     scheduleAutosave();
   }
 
-  // ---- Adult Anatomy Module (ADULT_ANATOMY.md): session review state +
-  // coverage guards. The review flag is NEVER persisted; preset switches,
-  // random generation, template switches and thumbnail captures all force
-  // the covered state first (spec §1.4 / §7.3). ----
-  let anatomyReviewOn = false;
-  const aaRefreshers: Array<() => void> = [];
-
-  function forceAnatomyCovered(): void {
-    if (!anatomyReviewOn) return;
-    anatomyReviewOn = false;
-    activeRig?.setAnatomyReviewOn(false);
-    applyAndSync(false);
-    refreshAdultAnatomyPanel();
-  }
-
-  function setAnatomyReview(on: boolean): void {
-    anatomyReviewOn = on;
-    activeRig?.setAnatomyReviewOn(on);
-    applyAndSync(false);
-    refreshAdultAnatomyPanel();
-  }
-
-  function mutateAdultAnatomy(fn: (d: AdultAnatomyDomain) => void): void {
-    if (!studioDoc.adultAnatomy) studioDoc.adultAnatomy = createDefaultAdultAnatomy();
-    fn(studioDoc.adultAnatomy);
-    activeRig?.setAnatomyReviewOn(anatomyReviewOn);
-    applyAndSync(false);
-    scheduleAutosave();
-    refreshAdultAnatomyPanel();
-  }
-
-  function refreshAdultAnatomyPanel(): void {
-    const panel = document.getElementById('panel-adult-anatomy');
-    if (!panel) return;
-    const d = studioDoc.adultAnatomy ?? createDefaultAdultAnatomy();
-    const adult = isAdultTemplate(studioDoc.templateId);
-    (document.getElementById('aa-enabled') as HTMLInputElement).checked = d.enabled && adult;
-    (document.getElementById('aa-enabled') as HTMLInputElement).disabled = !adult;
-    (document.getElementById('aa-variant') as HTMLSelectElement).value = adult ? d.variant : 'none';
-    (document.getElementById('aa-variant') as HTMLSelectElement).disabled = !adult;
-    (document.getElementById('aa-inherit-skin') as HTMLInputElement).checked = d.material.inheritBodySkin;
-    (document.getElementById('aa-hair-enabled') as HTMLInputElement).checked = d.pelvicHair.enabled;
-    const reviewBtn = document.getElementById('aa-review-toggle') as HTMLButtonElement;
-    reviewBtn.textContent = `解剖檢視：${anatomyReviewOn ? '開' : '關'}`;
-    reviewBtn.setAttribute('aria-pressed', String(anatomyReviewOn));
-    reviewBtn.disabled = !adult || !d.enabled || d.variant === 'none';
-    document.getElementById('aa-cover-state')!.textContent = anatomyReviewOn
-      ? '目前狀態：檢視中（未覆蓋）'
-      : '目前狀態：覆蓋中';
-    document.getElementById('aa-guard-note')!.classList.toggle('hidden', adult);
-    for (const fn of aaRefreshers) fn();
-  }
-
   function setWireframe(enabled: boolean): void {
     studioDoc.rendering.wireframe = enabled;
     applyAndSync(false);
@@ -1696,105 +1637,6 @@ async function bootstrap(): Promise<void> {
     setInteriorLines(studioDoc.rendering.interiorLines ?? true, Number(sliderCreaseThreshold.value));
   });
 
-  // ---- Adult Anatomy Module panel (built once; values refreshed on open) ----
-  function buildAaSlider(
-    container: HTMLElement,
-    label: string,
-    get: () => number,
-    set: (v: number) => void
-  ): void {
-    const row = document.createElement('div');
-    row.className = 'aa-slider-row';
-    const lab = document.createElement('label');
-    lab.textContent = label;
-    const input = document.createElement('input');
-    input.type = 'range';
-    input.min = '0';
-    input.max = '100';
-    input.step = '1';
-    const val = document.createElement('span');
-    val.className = 'mini-val';
-    input.addEventListener('input', () => {
-      set(Number(input.value));
-      val.textContent = input.value;
-    });
-    row.append(lab, input, val);
-    container.appendChild(row);
-    aaRefreshers.push(() => {
-      input.value = String(get());
-      val.textContent = String(get());
-    });
-  }
-  const aaParamsEl = document.getElementById('aa-params')!;
-  for (const key of ADULT_ANATOMY_PARAM_KEYS) {
-    buildAaSlider(aaParamsEl, ADULT_ANATOMY_PARAM_LABELS[key], () => studioDoc.adultAnatomy?.params[key] ?? (key === 'garmentCompression' ? 65 : 50), (v) =>
-      mutateAdultAnatomy((d) => { d.params[key] = v; })
-    );
-  }
-  const aaMatEl = document.getElementById('aa-material-params')!;
-  buildAaSlider(aaMatEl, '粗糙度', () => studioDoc.adultAnatomy?.material.roughness ?? 64, (v) =>
-    mutateAdultAnatomy((d) => { d.material.roughness = v; })
-  );
-  buildAaSlider(aaMatEl, '光澤度', () => studioDoc.adultAnatomy?.material.gloss ?? 22, (v) =>
-    mutateAdultAnatomy((d) => { d.material.gloss = v; })
-  );
-  const aaHairEl = document.getElementById('aa-hair-params')!;
-  buildAaSlider(aaHairEl, '體毛密度', () => studioDoc.adultAnatomy?.pelvicHair.density ?? 50, (v) =>
-    mutateAdultAnatomy((d) => { d.pelvicHair.density = v; })
-  );
-  buildAaSlider(aaHairEl, '分布範圍', () => studioDoc.adultAnatomy?.pelvicHair.coverage ?? 50, (v) =>
-    mutateAdultAnatomy((d) => { d.pelvicHair.coverage = v; })
-  );
-  // The anatomy module lives in a docked panel / bottom drawer, NOT a modal:
-  // opening or closing the panel never touches the review state — review is
-  // session state that only forceAnatomyCovered() (template / preset /
-  // randomize / thumbnail) or the explicit cover button ends.
-  function setAaPanelOpen(open: boolean): void {
-    const panel = document.getElementById('panel-adult-anatomy');
-    if (!panel) return;
-    if (open) openModal(null); // keep modals mutually exclusive with the panel
-    panel.classList.toggle('hidden', !open);
-    if (open) refreshAdultAnatomyPanel();
-  }
-  document.getElementById('btn-open-adult-anatomy')!.addEventListener('click', () => setAaPanelOpen(true));
-  document.getElementById('aa-close')!.addEventListener('click', () => setAaPanelOpen(false));
-  document.querySelectorAll<HTMLButtonElement>('[data-aa-snap]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const panel = document.getElementById('panel-adult-anatomy');
-      if (!panel) return;
-      const snap = btn.dataset.aaSnap ?? 'mid';
-      panel.classList.remove('snap-min', 'snap-mid', 'snap-full');
-      panel.classList.add(`snap-${snap}`);
-      document.querySelectorAll<HTMLButtonElement>('[data-aa-snap]').forEach((b) =>
-        b.classList.toggle('active', b === btn)
-      );
-    });
-  });
-  document.getElementById('aa-force-cover')!.addEventListener('click', () => {
-    setAnatomyReview(false);
-    if (studioDoc.material.appearance?.garmentMode === 'none') {
-      sculptEditor.setAppearance({ garmentMode: 'athleticTee' }, true);
-      applyAndSync(true, true, true);
-    }
-    showBanner('已強制恢復基礎衣物覆蓋（解剖檢視關閉）。', false);
-  });
-  document.getElementById('aa-enabled')!.addEventListener('change', (e) => {
-    const on = (e.target as HTMLInputElement).checked;
-    if (!on) setAnatomyReview(false);
-    mutateAdultAnatomy((d) => { d.enabled = on; });
-  });
-  document.getElementById('aa-variant')!.addEventListener('change', (e) => {
-    const v = (e.target as HTMLSelectElement).value as AdultAnatomyDomain['variant'];
-    if (v === 'none') setAnatomyReview(false);
-    mutateAdultAnatomy((d) => { d.variant = v; });
-  });
-  document.getElementById('aa-review-toggle')!.addEventListener('click', () => setAnatomyReview(!anatomyReviewOn));
-  document.getElementById('aa-inherit-skin')!.addEventListener('change', (e) => {
-    mutateAdultAnatomy((d) => { d.material.inheritBodySkin = (e.target as HTMLInputElement).checked; });
-  });
-  document.getElementById('aa-hair-enabled')!.addEventListener('change', (e) => {
-    mutateAdultAnatomy((d) => { d.pelvicHair.enabled = (e.target as HTMLInputElement).checked; });
-  });
   btGrid.addEventListener('click', () => {
     studioDoc.rendering.showGrid = !studioDoc.rendering.showGrid;
     applyAndSync(false);
@@ -1910,8 +1752,6 @@ async function bootstrap(): Promise<void> {
   function openModal(id: 'modal-projects' | 'modal-settings' | null): void {
     document.getElementById('modal-projects')!.classList.toggle('hidden', id !== 'modal-projects');
     document.getElementById('modal-settings')!.classList.toggle('hidden', id !== 'modal-settings');
-    // The anatomy panel shares the mutually-exclusive surface with the modals.
-    document.getElementById('panel-adult-anatomy')?.classList.add('hidden');
     if (id === 'modal-projects') void refreshRecentProjectsList();
   }
   document.querySelectorAll<HTMLButtonElement>('[data-close-modal]').forEach((btn) => {
@@ -2297,8 +2137,7 @@ async function bootstrap(): Promise<void> {
       applyAndSync(true, true, true);
     },
     captureThumbnail: () => {
-      forceAnatomyCovered();
-      const prevVis = skeletonVis.group.visible;
+        const prevVis = skeletonVis.group.visible;
       skeletonVis.group.visible = false;
       viewport.renderOnce();
       const url = viewport.captureThumbnailDataUrl(180, 180);
@@ -2334,8 +2173,7 @@ async function bootstrap(): Promise<void> {
       getManifest: () => activeRig.manifest,
       getIkEndEffectorWorldPos: (chainId) => activeRig.getIkEndEffectorWorldPos(chainId),
       captureThumbnail: () => {
-        forceAnatomyCovered();
-        const prevVis = skeletonVis.group.visible;
+            const prevVis = skeletonVis.group.visible;
         skeletonVis.group.visible = false;
         viewport.renderOnce();
         const url = viewport.captureThumbnailDataUrl(180, 180);
@@ -2627,12 +2465,9 @@ async function bootstrap(): Promise<void> {
       applyAndSync(true, true, true);
     },
     getClothingHexColors: () => activeRig.getClothingHexColors(),
-    setAnatomyReview,
-    getAnatomyReviewOn: () => anatomyReviewOn,
     applyRenClumpPrototypeHair: () => activeRig.applyRenClumpPrototypeHair(),
     applyBodyPreset: (presetId) => {
-      forceAnatomyCovered();
-      const ok = sculptEditor.applyBodyPreset(presetId);
+        const ok = sculptEditor.applyBodyPreset(presetId);
       applyAndSync(true, true, true);
       return ok;
     },
@@ -2658,8 +2493,7 @@ async function bootstrap(): Promise<void> {
       applyAndSync(false, true, true);
     },
     applyRandomize: (scope, seed) => {
-      forceAnatomyCovered();
-      const s = sculptEditor.applyRandomize(scope, seed);
+        const s = sculptEditor.applyRandomize(scope, seed);
       applyAndSync(true, true, true);
       return s;
     },

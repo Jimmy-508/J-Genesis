@@ -224,45 +224,6 @@ export interface AppearanceSettings {
   garmentMode: GarmentDisplayMode;
 }
 
-/** Optional Phase 3.1 Adult Anatomy Module compatibility domain (ADULT_ANATOMY.md — strictly decoupled & covered by default) */
-export type AdultAnatomyVariant = 'none' | 'male-anatomy' | 'female-anatomy' | 'custom-proxy';
-export interface AdultAnatomyDomain {
-  version: 1;
-  adultPrototypeOnly: true;
-  enabled: boolean;
-  variant: AdultAnatomyVariant;
-  defaultGarmentCovered: boolean;
-  params: {
-    overallScale: number;
-    lengthScale: number;
-    widthScale: number;
-    projectionDepth: number;
-    verticalOffset: number;
-    pitchAngle: number;
-    pelvicContour: number;
-    symmetryBias: number;
-    garmentCompression: number;
-  };
-  material: {
-    inheritBodySkin: boolean;
-    toneHueShift: number;
-    toneSaturation: number;
-    toneLightness: number;
-    roughness: number;
-    gloss: number;
-  };
-  pelvicHair: {
-    enabled: boolean;
-    styleId: string;
-    density: number;
-    length: number;
-    thickness: number;
-    coverage: number;
-    inheritHairColor: boolean;
-    customColor: string;
-  };
-}
-
 export interface MaterialDomain {
   version: 1;
   overrides: Record<string, { colorHex?: string }>;
@@ -281,8 +242,6 @@ export interface JModelDocument {
   locked: boolean;
   shape: ShapeDomain;
   appearance: AppearanceSettings;
-  /** Optional backward-compatible Adult Anatomy compatibility field (omitted when disabled) */
-  adultAnatomy?: AdultAnatomyDomain;
   assetDependencies: {
     baseAssetPath: string;
     license: string;
@@ -343,8 +302,6 @@ export interface StudioProjectDocument {
   rendering: RenderingDomain;
   motion: MotionDomain;
   camera: CameraDomain;
-  /** Optional Adult Anatomy extension domain (ADULT_ANATOMY.md §8). */
-  adultAnatomy?: AdultAnatomyDomain;
 }
 
 /**
@@ -413,7 +370,7 @@ export interface TemplateManifest {
   templateId: string;
   templateVersion: string;
   displayName?: string;
-  /** Adult-only guard source for the Adult Anatomy Module (spec §1.1). */
+  /** Prototype age category from the template manifest (e.g. 'adult'). */
   ageCategory?: string;
   genderPreset?: 'male' | 'female' | 'neutral' | 'custom';
   assetPath: string;

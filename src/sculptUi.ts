@@ -441,8 +441,7 @@ export class SculptEditorController {
       doc.shape,
       doc.material.appearance ?? createDefaultAppearance(manifest.genderPreset),
       manifest,
-      // Spec §8.2: serialize the module domain only when enabled.
-      { locked: false, adultAnatomy: doc.adultAnatomy?.enabled ? doc.adultAnatomy : undefined }
+      { locked: false }
     );
     return JSON.stringify(jmodel, null, 2) + '\n';
   }

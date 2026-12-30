@@ -1257,67 +1257,6 @@ select:focus-visible {
   gap: 14px;
 }
 
-/* ==================== ADULT ANATOMY PANEL ====================
-   Docked side panel (desktop/tablet landscape): sits over the right
-   property-panel zone below the topbar, with NO backdrop — the 3D viewport
-   stays visible and rotatable while sliders are adjusted. On portrait /
-   narrow screens it becomes a bottom drawer with the same 3-snap language
-   as the property panel (see the portrait media query below). Closing the
-   panel never ends the anatomy review state. */
-.aa-panel {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(360px, 94vw);
-  z-index: 25;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-panel);
-  border-left: 1px solid var(--border-strong);
-  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
-}
-
-.aa-panel-header {
-  flex: 0 0 auto;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.aa-panel-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.aa-panel-title-row h2 {
-  margin: 0;
-  font-size: 1.02em;
-}
-
-.aa-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* Snap controls & drag handle only exist in the bottom-drawer layout. */
-.aa-sheet-handle,
-.aa-snap-btns {
-  display: none;
-}
-
-.aa-panel-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 14px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
 .form-row {
   display: flex;
   flex-direction: column;
@@ -1709,59 +1648,6 @@ html:-webkit-full-screen,
   .right-panel.snap-min .inspector-tools,
   .right-panel.snap-min .inspector-scroll {
     display: none;
-  }
-
-  /* Adult Anatomy panel becomes a bottom drawer with the same 3 snaps as
-     the property panel: the model stays visible (and rotatable) above it. */
-  .aa-panel {
-    left: 0;
-    right: 0;
-    top: auto;
-    bottom: 0;
-    width: 100%;
-    border-left: none;
-    border-top: 1px solid var(--border-strong);
-    box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.45);
-    transition: height 0.16s ease;
-    z-index: 26;
-  }
-
-  .aa-panel.snap-min {
-    height: 58px;
-  }
-
-  .aa-panel.snap-mid {
-    height: 44dvh;
-  }
-
-  .aa-panel.snap-full {
-    height: 72dvh;
-  }
-
-  .aa-panel.snap-min .aa-panel-body {
-    display: none;
-  }
-
-  .aa-panel-header {
-    padding: 2px 10px 7px;
-  }
-
-  .aa-sheet-handle {
-    display: flex;
-    justify-content: center;
-    padding: 5px 0 1px;
-  }
-
-  .aa-sheet-handle span {
-    width: 40px;
-    height: 4px;
-    border-radius: 999px;
-    background: var(--border-strong);
-  }
-
-  .aa-snap-btns {
-    display: flex;
-    gap: 4px;
   }
 
   .mobile-sheet-bar {
@@ -2685,24 +2571,9 @@ html:-webkit-full-screen,
   color: var(--text-muted);
 }
 
-/* Adult Anatomy Module modal (ADULT_ANATOMY.md) */
 .form-hint {
   color: var(--text-dim, #8b93a5);
   font-size: 12px;
   line-height: 1.5;
   margin: 4px 0;
-}
-.aa-slider-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.aa-slider-row label {
-  flex: 0 0 128px;
-}
-.aa-slider-row input[type='range'] {
-  flex: 1;
-}
-.aa-slider-row {
-  margin: 6px 0;
 }

@@ -1,176 +1,148 @@
 import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
-  buildAdultAnatomyGeometry,
-  isAdultTemplate,
-  isAnatomyVisible,
-  sanitizeAdultAnatomyDomain,
-} from '../src/adultAnatomy';
-import {
-  createDefaultAdultAnatomy,
   createDefaultAppearance,
   exportCharacterToJModel,
   parseAndValidateJModel,
 } from '../src/sculptSchema';
-import { createStudioProject, parseAndValidateStudioProjectJson } from '../src/projectSchema';
+import {
+  createStudioProject,
+  parseAndValidateStudioProjectJson,
+  serializeProjectJson,
+} from '../src/projectSchema';
+import { TEMPLATE_REGISTRY } from '../src/templates';
 import type { TemplateManifest } from '../src/types';
 
-const baseParams = createDefaultAdultAnatomy().params;
+const maleManifest = JSON.parse(
+  fs.readFileSync(path.resolve('public/assets/jg-adult-male.template.json'), 'utf8')
+) as TemplateManifest;
 
-describe('sanitizeAdultAnatomyDomain (whitelist + clamps + guard)', () => {
-  it('drops unknown keys and clamps out-of-range values', () => {
-    const out = sanitizeAdultAnatomyDomain(
-      {
-        enabled: true,
-        variant: 'male-anatomy',
-        hacker: 'x',
-        params: { overallScale: 250, lengthScale: -5, garmentCompression: 65, bogus: 1 },
-        material: { toneHueShift: 99, roughness: 40 },
-        pelvicHair: { customColor: 'not-a-color', density: 30 },
-      },
-      'jg-adult-male'
-    )!;
-    expect(out.enabled).toBe(true);
-    expect(out.variant).toBe('male-anatomy');
-    expect((out as unknown as Record<string, unknown>).hacker).toBeUndefined();
-    expect(out.params.overallScale).toBe(100);
-    expect(out.params.lengthScale).toBe(0);
-    expect(out.params.garmentCompression).toBe(65);
-    expect((out.params as unknown as Record<string, unknown>).bogus).toBeUndefined();
-    expect(out.material.toneHueShift).toBe(15);
-    expect(out.material.roughness).toBe(40);
-    expect(out.pelvicHair.customColor).toBe('#221c18');
-    expect(out.pelvicHair.density).toBe(30);
-  });
+const allowedRefs = TEMPLATE_REGISTRY.map((t) => ({
+  templateId: t.templateId,
+  templateVersion: t.templateVersion,
+}));
 
-  it('rejects invalid variant and non-object input', () => {
-    expect(sanitizeAdultAnatomyDomain({ variant: 'evil' }, 'jg-adult-male')!.variant).toBe('none');
-    expect(sanitizeAdultAnatomyDomain('nope', 'jg-adult-male')).toBeUndefined();
-    expect(sanitizeAdultAnatomyDomain(null, 'jg-adult-male')).toBeUndefined();
-    expect(sanitizeAdultAnatomyDomain([1, 2], 'jg-adult-male')).toBeUndefined();
-  });
+/**
+ * Representative payload as written by the Adult Anatomy Module before its
+ * removal on 2026-12-31 (owner decision: the module did not fit the model).
+ * Files carrying this field must still load — the key is whitelisted as
+ * known-but-ignored and the value is dropped during sanitisation.
+ */
+const LEGACY_FIELD = {
+  version: 1,
+  adultPrototypeOnly: true,
+  enabled: true,
+  variant: 'male-anatomy',
+  defaultGarmentCovered: true,
+  params: {
+    overallScale: 84,
+    lengthScale: 90,
+    widthScale: 88,
+    projectionDepth: 92,
+    verticalOffset: 50,
+    pitchAngle: 60,
+    pelvicContour: 70,
+    symmetryBias: 50,
+    garmentCompression: 100,
+  },
+  material: {
+    inheritBodySkin: true,
+    toneHueShift: 0,
+    toneSaturation: 0,
+    toneLightness: 0,
+    roughness: 64,
+    gloss: 22,
+  },
+  pelvicHair: {
+    enabled: false,
+    styleId: 'natural',
+    density: 50,
+    length: 50,
+    thickness: 50,
+    coverage: 50,
+    inheritHairColor: true,
+    customColor: '#221c18',
+  },
+};
 
-  it('adult-only guard: non-adult template forces disabled + none', () => {
-    const out = sanitizeAdultAnatomyDomain(
-      { enabled: true, variant: 'male-anatomy' },
-      'jg-child-template'
-    )!;
-    expect(out.enabled).toBe(false);
-    expect(out.variant).toBe('none');
-    expect(isAdultTemplate('jg-child-template')).toBe(false);
-    expect(isAdultTemplate('jg-adult-female')).toBe(true);
-  });
-});
+describe('Legacy adultAnatomy field tolerance (module removed 2026-12-31)', () => {
+  it('studio project JSON with the legacy field loads; field dropped, other domains unchanged', () => {
+    const doc = createStudioProject('jg-adult-male', '0.1.0', '舊檔相容測試');
+    doc.shape.sculpt = { muscleMass: 77 };
+    doc.pose.boneRotations = { upperarm_l: [10, 20, 30] };
+    doc.rendering.celSteps = 4;
 
-describe('isAnatomyVisible (coverage guard matrix)', () => {
-  const domain = { ...createDefaultAdultAnatomy(), enabled: true, variant: 'male-anatomy' as const };
-  it('requires enabled + variant + adult template + explicit review', () => {
-    expect(isAnatomyVisible({ domain, templateId: 'jg-adult-male', reviewViewOn: true })).toBe(true);
-    expect(isAnatomyVisible({ domain, templateId: 'jg-adult-male', reviewViewOn: false })).toBe(false);
-    expect(isAnatomyVisible({ domain: { ...domain, enabled: false }, templateId: 'jg-adult-male', reviewViewOn: true })).toBe(false);
-    expect(isAnatomyVisible({ domain: { ...domain, variant: 'none' }, templateId: 'jg-adult-male', reviewViewOn: true })).toBe(false);
-    expect(isAnatomyVisible({ domain, templateId: 'other', reviewViewOn: true })).toBe(false);
-    expect(isAnatomyVisible({ domain: undefined, templateId: 'jg-adult-male', reviewViewOn: true })).toBe(false);
-  });
-});
-
-describe('buildAdultAnatomyGeometry (clean-room procedural)', () => {
-  it('none builds nothing; forms are deterministic and finite', () => {
-    expect(buildAdultAnatomyGeometry('none', baseParams)).toBeNull();
-    for (const v of ['male-anatomy', 'female-anatomy', 'custom-proxy'] as const) {
-      const a = buildAdultAnatomyGeometry(v, baseParams)!;
-      const b = buildAdultAnatomyGeometry(v, baseParams)!;
-      expect(a.getAttribute('position').count).toBe(b.getAttribute('position').count);
-      const pa = a.getAttribute('position').array as Float32Array;
-      const pb = b.getAttribute('position').array as Float32Array;
-      for (let i = 0; i < pa.length; i++) {
-        expect(Number.isFinite(pa[i])).toBe(true);
-        expect(pa[i]).toBeCloseTo(pb[i], 6);
-      }
-    }
-  });
-
-  it('overallScale grows the volume monotonically', () => {
-    const size = (v: number) => {
-      const g = buildAdultAnatomyGeometry('male-anatomy', { ...baseParams, overallScale: v })!;
-      g.computeBoundingBox();
-      const bb = g.boundingBox!;
-      return (bb.max.x - bb.min.x) * (bb.max.y - bb.min.y) * (bb.max.z - bb.min.z);
-    };
-    expect(size(90)).toBeGreaterThan(size(50));
-    expect(size(50)).toBeGreaterThan(size(10));
-  });
-
-  it('proxy form is compressed vs full form at garmentCompression 65', () => {
-    const full = buildAdultAnatomyGeometry('male-anatomy', baseParams, 'full')!;
-    const proxy = buildAdultAnatomyGeometry('male-anatomy', baseParams, 'proxy')!;
-    full.computeBoundingBox();
-    proxy.computeBoundingBox();
-    const fz = full.boundingBox!.max.z - full.boundingBox!.min.z;
-    const pz = proxy.boundingBox!.max.z - proxy.boundingBox!.min.z;
-    expect(pz).toBeLessThan(fz);
-  });
-});
-
-describe('zero cross-domain pollution', () => {
-  it('project round-trip keeps shape/pose/outfit identical with the module attached', () => {
-    const doc = createStudioProject('jg-adult-male');
-    const withModule = JSON.parse(JSON.stringify(doc));
-    withModule.adultAnatomy = {
-      enabled: true,
-      variant: 'male-anatomy',
-      params: { overallScale: 80 },
-    };
-    const parsed = parseAndValidateStudioProjectJson(
-      JSON.stringify(withModule),
+    const clean = parseAndValidateStudioProjectJson(
+      serializeProjectJson(doc),
       'jg-adult-male',
-      doc.templateVersion
+      '0.1.0',
+      maleManifest,
+      allowedRefs
     );
-    expect(parsed.ok).toBe(true);
-    if (parsed.ok && 'data' in parsed) {
-      const data = parsed.data;
-      expect(JSON.stringify(data.shape)).toBe(JSON.stringify(doc.shape));
-      expect(JSON.stringify(data.pose)).toBe(JSON.stringify(doc.pose));
-      expect(JSON.stringify(data.outfit)).toBe(JSON.stringify(doc.outfit));
-      expect(data.adultAnatomy?.enabled).toBe(true);
-      expect(data.adultAnatomy?.params.overallScale).toBe(80);
-      expect(data.adultAnatomy?.params.garmentCompression).toBe(65);
+    expect(clean.ok).toBe(true);
+
+    const raw = JSON.parse(serializeProjectJson(doc)) as Record<string, unknown>;
+    raw.adultAnatomy = LEGACY_FIELD;
+    const res = parseAndValidateStudioProjectJson(
+      JSON.stringify(raw),
+      'jg-adult-male',
+      '0.1.0',
+      maleManifest,
+      allowedRefs
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok && clean.ok) {
+      expect('adultAnatomy' in res.data).toBe(false);
+      // Every other domain is identical to loading the same file without
+      // the legacy field.
+      expect(res.data.shape).toEqual(clean.data.shape);
+      expect(res.data.pose).toEqual(clean.data.pose);
+      expect(res.data.outfit).toEqual(clean.data.outfit);
+      expect(res.data.material).toEqual(clean.data.material);
+      expect(res.data.rendering).toEqual(clean.data.rendering);
+      expect(res.data.shape.sculpt.muscleMass).toBe(77);
+      expect(res.data.pose.boneRotations?.upperarm_l).toEqual([10, 20, 30]);
     }
   });
 
-  it('project without the field loads with a disabled default domain', () => {
-    const doc = createStudioProject('jg-adult-male');
-    const raw = JSON.parse(JSON.stringify(doc));
-    delete raw.adultAnatomy;
-    const parsed = parseAndValidateStudioProjectJson(JSON.stringify(raw), 'jg-adult-male', doc.templateVersion);
+  it('.jmodel with the legacy field loads; field dropped, shape/appearance unchanged', () => {
+    const doc = createStudioProject('jg-adult-male', '0.1.0', '舊檔相容測試');
+    const appearance = { ...createDefaultAppearance('male'), hairStyleId: 'side-part' as const };
+    const jmodel = exportCharacterToJModel('舊檔角色', doc.shape, appearance, maleManifest, {});
+    const raw = JSON.parse(JSON.stringify(jmodel)) as Record<string, unknown>;
+    raw.adultAnatomy = LEGACY_FIELD;
+    const parsed = parseAndValidateJModel(JSON.stringify(raw));
     expect(parsed.ok).toBe(true);
-    if (parsed.ok && 'data' in parsed) {
-      expect(parsed.data.adultAnatomy?.enabled).toBe(false);
-      expect(parsed.data.adultAnatomy?.variant).toBe('none');
+    if (parsed.ok) {
+      expect('adultAnatomy' in parsed.data).toBe(false);
+      expect(parsed.data.characterName).toBe('舊檔角色');
+      expect(parsed.data.appearance?.hairStyleId).toBe('side-part');
+      expect(parsed.data.shape).toEqual(jmodel.shape);
     }
   });
 
-  it('.jmodel export/import round-trip carries the domain only when enabled', () => {
-    const doc = createStudioProject('jg-adult-male');
-    const manifest = {
-      templateId: 'jg-adult-male',
-      templateVersion: doc.templateVersion,
-      assetPath: './assets/jg-adult-male.glb',
-      source: { repository: 'x', commit: 'x', license: 'CC0-1.0', rig: 'x', weights: 'x' },
-      skeleton: { rigId: 'jg-human-rig', rigVersion: '2.0.0' },
-      heightMeters: 1.74,
-    } as unknown as TemplateManifest;
-    const domain = { ...createDefaultAdultAnatomy(), enabled: true, variant: 'male-anatomy' as const };
-    const jm = exportCharacterToJModel('測試', doc.shape, createDefaultAppearance('male'), manifest, {
-      adultAnatomy: domain,
-    });
-    expect(jm.adultAnatomy?.variant).toBe('male-anatomy');
-    const back = parseAndValidateJModel(JSON.stringify(jm));
-    expect(back.ok).toBe(true);
-    if (back.ok && 'data' in back) {
-      expect(back.data.adultAnatomy?.enabled).toBe(true);
-      expect(JSON.stringify(back.data.shape.sculpt)).toBe(JSON.stringify(doc.shape.sculpt));
-    }
-    const jmOff = exportCharacterToJModel('測試', doc.shape, createDefaultAppearance('male'), manifest, {});
-    expect(jmOff.adultAnatomy).toBeUndefined();
+  it('freshly created/exported documents no longer contain the field', () => {
+    const doc = createStudioProject('jg-adult-male', '0.1.0', '新檔');
+    expect('adultAnatomy' in doc).toBe(false);
+    expect(serializeProjectJson(doc)).not.toContain('adultAnatomy');
+    const jmodel = exportCharacterToJModel('新檔角色', doc.shape, createDefaultAppearance('male'), maleManifest, {});
+    expect('adultAnatomy' in jmodel).toBe(false);
+  });
+
+  it('a truly unknown top-level key is still rejected (tolerance is scoped to the legacy key)', () => {
+    const raw = JSON.parse(serializeProjectJson(createStudioProject('jg-adult-male', '0.1.0', 'x'))) as Record<
+      string,
+      unknown
+    >;
+    raw.someUnknownKey = 1;
+    const res = parseAndValidateStudioProjectJson(
+      JSON.stringify(raw),
+      'jg-adult-male',
+      '0.1.0',
+      maleManifest,
+      allowedRefs
+    );
+    expect(res.ok).toBe(false);
   });
 });

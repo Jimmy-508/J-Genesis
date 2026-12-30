@@ -2,10 +2,8 @@ import { ALLOWED_BONE_NAMES, getDefaultIkChains, STANDARD_RIG_ID, STANDARD_RIG_V
 import {
   clampSculptValue,
   createDefaultAppearance,
-  createDefaultAdultAnatomy,
   SCULPT_PARAM_BY_KEY,
 } from './sculptSchema';
-import { sanitizeAdultAnatomyDomain } from './adultAnatomy';
 import type {
   AppearanceSettings,
   BackgroundMode,
@@ -55,6 +53,10 @@ export const STUDIO_TOP_LEVEL_KEYS = [
   'rendering',
   'motion',
   'camera',
+  // Legacy key: the Adult Anatomy Module was removed on 2026-12-31 (owner
+  // decision). The key stays whitelisted as KNOWN-BUT-IGNORED so project
+  // files saved while the module existed still load; the value is dropped
+  // during sanitisation and never carried into the document.
   'adultAnatomy',
 ] as const;
 
@@ -241,7 +243,6 @@ export function createStudioProject(
       position: [0, 0.93, 3.45],
       target: [0, 0.88, 0.04],
     },
-    adultAnatomy: createDefaultAdultAnatomy(),
   };
 }
 
@@ -677,12 +678,8 @@ export function parseAndValidateStudioProjectJson(
     base.pose.ikChains = defaults;
   }
 
-  // Adult Anatomy extension domain: strict whitelist + adult-only guard.
-  const cleanAdultAnatomy = sanitizeAdultAnatomyDomain(
-    (parsed as Record<string, unknown>).adultAnatomy,
-    base.templateId
-  );
-  if (cleanAdultAnatomy) base.adultAnatomy = cleanAdultAnatomy;
+  // NOTE: a legacy `adultAnatomy` field (removed module) is tolerated by the
+  // top-level key whitelist above and intentionally NOT copied into the doc.
 
   base.rendering.style = styleRaw as RenderStyle;
   if (typeof parsed.rendering.wireframe === 'boolean') {

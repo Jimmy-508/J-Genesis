@@ -5,7 +5,6 @@ import * as THREE from 'three';
 import {
   BODY_PRESETS,
   clampSculptValue,
-  createDefaultAdultAnatomy,
   createDefaultAppearance,
   exportCharacterToJModel,
   FACE_PRESETS,
@@ -283,7 +282,7 @@ describe('Phase 3 Deterministic Seeded Randomizer, Locks & .jmodel v1 Codec', ()
   });
 });
 
-describe('Phase 3.4-3.9 MPFB2 Real Morph Pack, Face Presets, Hairstyles, Cel Lighting & AdultAnatomy', () => {
+describe('Phase 3.4-3.9 MPFB2 Real Morph Pack, Face Presets, Hairstyles & Cel Lighting', () => {
   it('verifies 186 official CC0 MPFB2 morph pack and prototype vmap.bin assets exist and are valid', () => {
     const idxPath = path.resolve('public/assets/jg-mpfb2-morphs.json');
     const binPath = path.resolve('public/assets/jg-mpfb2-morphs.bin');
@@ -329,7 +328,7 @@ describe('Phase 3.4-3.9 MPFB2 Real Morph Pack, Face Presets, Hairstyles, Cel Lig
     expect(createDefaultAppearance('female').hairStyleId).toBe('medium-layered');
   });
 
-  it('round-trips hair, brows, facial hair, body hair, celSteps, lightingPreset & AdultAnatomyDomain cleanly', () => {
+  it('round-trips hair, brows, facial hair, body hair, celSteps & lightingPreset cleanly', () => {
     const doc = createStudioProject('jg-adult-male', '0.1.0', 'Phase 3.9 完整外觀測試');
     doc.material.appearance = {
       ...createDefaultAppearance('male'),
@@ -364,15 +363,10 @@ describe('Phase 3.4-3.9 MPFB2 Real Morph Pack, Face Presets, Hairstyles, Cel Lig
       expect(res.data.rendering.faceShadowSoftness).toBe(42);
     }
 
-    const adult = createDefaultAdultAnatomy();
-    expect(adult.defaultGarmentCovered).toBe(true);
-    const jmodel = exportCharacterToJModel('完整角色', doc.shape, doc.material.appearance!, maleManifest, {
-      adultAnatomy: adult,
-    });
+    const jmodel = exportCharacterToJModel('完整角色', doc.shape, doc.material.appearance!, maleManifest, {});
     const parsedJ = parseAndValidateJModel(JSON.stringify(jmodel));
     expect(parsedJ.ok).toBe(true);
     if (parsedJ.ok) {
-      expect(parsedJ.data.adultAnatomy?.defaultGarmentCovered).toBe(true);
       expect(parsedJ.data.appearance?.hairStyleId).toBe('side-part');
       expect(parsedJ.data.appearance?.facialHairStyleId).toBe('fullBeard');
     }
