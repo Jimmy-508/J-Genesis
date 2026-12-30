@@ -101,6 +101,7 @@ declare global {
       pickAtNdc: (ndcX: number, ndcY: number, isDouble?: boolean) => AnatomicalPartId | null;
       setStyle: (style: RenderStyle) => void;
       setOutline: (enabled: boolean, thickness?: number) => void;
+      setInteriorLines: (enabled: boolean, threshold?: number) => void;
       setWireframe: (enabled: boolean) => void;
       setProjection: (mode: ProjectionMode) => void;
       setQuality: (preset: QualityPreset) => void;
@@ -285,6 +286,9 @@ async function bootstrap(): Promise<void> {
   const btInfo = document.getElementById('bt-info') as HTMLButtonElement;
   const sliderOutlineWidth = document.getElementById('slider-outline-width') as HTMLInputElement;
   const valOutlineWidth = document.getElementById('val-outline-width')!;
+  const btInterior = document.getElementById('bt-interior') as HTMLButtonElement;
+  const sliderCreaseThreshold = document.getElementById('slider-crease-threshold') as HTMLInputElement;
+  const valCreaseThreshold = document.getElementById('val-crease-threshold')!;
 
   // Inject crisp consistent SVG vector icons (zero emojis)
   btnToggleLeft.innerHTML = svgIcon('panelLeft', 16);
@@ -320,6 +324,7 @@ async function bootstrap(): Promise<void> {
   btClay.innerHTML = `${svgIcon('clay', 15)}<span>素模</span>`;
   btWireframe.innerHTML = `${svgIcon('wireframe', 15)}<span>線框</span>`;
   btOutline.innerHTML = `${svgIcon('outline', 15)}<span>描邊</span>`;
+  btInterior.innerHTML = `${svgIcon('sliders', 15)}<span>內線</span>`;
   btGrid.innerHTML = `${svgIcon('grid', 15)}<span>網格</span>`;
   btSkeleton.innerHTML = `${svgIcon('skeleton', 15)}<span>骨架</span>`;
   btInfo.innerHTML = `${svgIcon('info', 15)}<span>模型資訊</span>`;
@@ -984,6 +989,11 @@ async function bootstrap(): Promise<void> {
     sliderOutlineWidth.value = r.outlineThickness.toFixed(1);
     valOutlineWidth.textContent = r.outlineThickness.toFixed(1);
     sliderOutlineWidth.disabled = r.style !== 'toon3' || !r.outlineEnabled;
+    btInterior.classList.toggle('active', (r.interiorLines ?? true) && r.style === 'toon3');
+    btInterior.setAttribute('aria-pressed', String(r.interiorLines ?? true));
+    sliderCreaseThreshold.value = (r.creaseThreshold ?? 0.16).toFixed(2);
+    valCreaseThreshold.textContent = (r.creaseThreshold ?? 0.16).toFixed(2);
+    sliderCreaseThreshold.disabled = r.style !== 'toon3' || !(r.interiorLines ?? true);
 
     const proj = viewport.getProjectionMode();
     btProjection.innerHTML = `${svgIcon('cube', 15)}<span>${proj === 'orthographic' ? '正交' : '透視'}</span>`;
@@ -1561,6 +1571,15 @@ async function bootstrap(): Promise<void> {
     scheduleAutosave();
   }
 
+  function setInteriorLines(enabled: boolean, threshold?: number): void {
+    studioDoc.rendering.interiorLines = enabled;
+    if (typeof threshold === 'number' && Number.isFinite(threshold)) {
+      studioDoc.rendering.creaseThreshold = Math.max(0.05, Math.min(0.8, threshold));
+    }
+    applyAndSync(false);
+    scheduleAutosave();
+  }
+
   function setWireframe(enabled: boolean): void {
     studioDoc.rendering.wireframe = enabled;
     applyAndSync(false);
@@ -1611,6 +1630,10 @@ async function bootstrap(): Promise<void> {
   btOutline.addEventListener('click', () => setOutline(!studioDoc.rendering.outlineEnabled));
   sliderOutlineWidth.addEventListener('input', () => {
     setOutline(studioDoc.rendering.outlineEnabled, Number(sliderOutlineWidth.value));
+  });
+  btInterior.addEventListener('click', () => setInteriorLines(!(studioDoc.rendering.interiorLines ?? true)));
+  sliderCreaseThreshold.addEventListener('input', () => {
+    setInteriorLines(studioDoc.rendering.interiorLines ?? true, Number(sliderCreaseThreshold.value));
   });
   btGrid.addEventListener('click', () => {
     studioDoc.rendering.showGrid = !studioDoc.rendering.showGrid;
@@ -2246,6 +2269,7 @@ async function bootstrap(): Promise<void> {
     pickAtNdc: (x, y, isDouble = false) => handleViewportPick(x, y, isDouble),
     setStyle,
     setOutline,
+    setInteriorLines,
     setWireframe,
     setProjection: (mode) => {
       viewport.setProjectionMode(mode);

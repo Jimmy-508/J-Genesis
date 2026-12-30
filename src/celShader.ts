@@ -351,27 +351,54 @@ export function attachSemiRealisticCelShader(
  * - Per-vertex `aOutlineScale` mask (0.0 inside nostrils, mouth corners, inner eye lids -> ZERO black fragments!)
  * - Camera-distance adaptive thickness scaling so close-ups never look bloated and full-body shots stay crisp!
  */
+/**
+ * Shared interior-line controls (Task J2). One threshold + enable flag drive
+ * every hull material; per-material gain/offset are baked in as constants.
+ * The thickness uniform stays the single width control for BOTH the
+ * silhouette and the interior lines (one visual language).
+ */
+export const creaseUniforms = {
+  uCreaseThreshold: { value: 0.16 },
+  uCreaseEnabled: { value: 1 },
+};
+
+export interface OutlineCreaseOptions {
+  /** extra expansion factor at full crease (relative to the base mask) */
+  gain: number;
+  /** added to the shared threshold (e.g. hair needs a higher bar) */
+  thresholdOffset: number;
+}
+
 export function createSmartOutlineMaterial(
   thicknessUniform: { value: number },
   useVertexOutlineScale: boolean,
-  thicknessMultiplier = 1.0
+  thicknessMultiplier = 1.0,
+  crease: OutlineCreaseOptions | null = null
 ): THREE.MeshNormalMaterial {
   const mat = new THREE.MeshNormalMaterial({
     side: THREE.BackSide,
     depthWrite: true,
   });
   const multStr = thicknessMultiplier.toFixed(3);
+  const creaseKey = crease ? `-cr${crease.gain.toFixed(2)}o${crease.thresholdOffset.toFixed(2)}` : '';
   mat.customProgramCacheKey = () =>
-    `jg-smart-outline-v5-mask${useVertexOutlineScale ? 1 : 0}-m${multStr}`;
+    `jg-smart-outline-v6-mask${useVertexOutlineScale ? 1 : 0}-m${multStr}${creaseKey}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uOutlineThickness = thicknessUniform;
+    if (crease) {
+      shader.uniforms.uCreaseThreshold = creaseUniforms.uCreaseThreshold;
+      shader.uniforms.uCreaseEnabled = creaseUniforms.uCreaseEnabled;
+    }
     shader.vertexShader =
-      `uniform float uOutlineThickness;\n${useVertexOutlineScale ? 'attribute float aOutlineScale;\n' : ''}` +
+      `uniform float uOutlineThickness;\n${useVertexOutlineScale ? 'attribute float aOutlineScale;\n' : ''}${crease ? 'attribute float aCrease;\nuniform float uCreaseThreshold;\nuniform float uCreaseEnabled;\n' : ''}` +
       shader.vertexShader;
+    const creaseExpr = crease
+      ? ` + ( uCreaseEnabled * ${crease.gain.toFixed(3)} * smoothstep( uCreaseThreshold + ${crease.thresholdOffset.toFixed(3)}, uCreaseThreshold + ${(crease.thresholdOffset + 0.12).toFixed(3)}, aCrease ) )`
+      : '';
     shader.vertexShader = shader.vertexShader.replace(
       '#include <morphtarget_vertex>',
       `#include <morphtarget_vertex>
-      float jgMask = ${useVertexOutlineScale ? 'aOutlineScale' : '1.0'};
+      float jgMask = ${useVertexOutlineScale ? 'aOutlineScale' : '1.0'}${creaseExpr};
       vec4 jgMvPos = modelViewMatrix * vec4( transformed, 1.0 );
       float jgDistFactor = clamp( length( jgMvPos.xyz ) / 2.2, 0.38, 1.35 );
       transformed += normalize( objectNormal ) * ( uOutlineThickness * ${multStr} * jgDistFactor * jgMask );`

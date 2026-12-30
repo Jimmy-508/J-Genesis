@@ -18,9 +18,12 @@ import {
   attachSemiRealisticCelShader,
   createSmartOutlineMaterial,
   createSmoothCelGradientMap,
+  creaseUniforms,
   LIGHTING_PRESETS,
   type CelUniformSet,
 } from './celShader';
+import { refreshCreaseAttribute } from './creaseLines';
+import { buildToonLashGeometry } from './toonLashes';
 import {
   buildSculptedHairstyleGeometry,
   estimateSkullFitInHeadLocal,
@@ -148,7 +151,10 @@ export class HumanPrototypeController {
     outlineEnabled: true,
     outlineThickness: 1.4,
     wireframe: false,
+    interiorLines: true,
+    creaseThreshold: 0.16,
   };
+  private toonLashMesh: THREE.SkinnedMesh | null = null;
   private lastJointMorphKey = '';
   private readonly morphedBoneRestPos = new Map<string, THREE.Vector3>();
   private readonly ikChains = new Map<IkChainId, IkChainBones>();
@@ -198,9 +204,9 @@ export class HumanPrototypeController {
       uSkinProjBounds: { value: new THREE.Vector4(0.03, manifest.heightMeters * 0.84, manifest.heightMeters + 0.012, manifest.heightMeters) },
       uSkinMicroDetail: { value: new THREE.Vector2(0.45, 0.34) },
     };
-    this.bodyOutlineMat = createSmartOutlineMaterial(this.outlineUniform, true, 1.0);
-    this.outlineMat = createSmartOutlineMaterial(this.outlineUniform, false, 1.0);
-    this.hairOutlineMat = createSmartOutlineMaterial(this.outlineUniform, false, 0.42);
+    this.bodyOutlineMat = createSmartOutlineMaterial(this.outlineUniform, true, 1.0, { gain: 1.6, thresholdOffset: 0 });
+    this.outlineMat = createSmartOutlineMaterial(this.outlineUniform, false, 1.0, { gain: 1.6, thresholdOffset: 0 });
+    this.hairOutlineMat = createSmartOutlineMaterial(this.outlineUniform, false, 0.42, { gain: 0.8, thresholdOffset: 0.22 });
     this.selectionIndicator = createSelectionIndicator();
 
     const skeletonSet = new Set<THREE.Skeleton>();
@@ -270,6 +276,7 @@ export class HumanPrototypeController {
 
     this.setupMaterials();
     this.setupOutlines();
+    this.setupToonLashes();
     this.setupModularHair();
     this.setupGarmentDisplayModes();
     this.setupIkChains();
@@ -304,6 +311,7 @@ export class HumanPrototypeController {
     const hairPair = this.materialPairs.get('Hair');
     const initStyle: HairStyleId = this.manifest.genderPreset === 'female' ? 'medium-layered' : 'ren-layered';
     const geo = buildSculptedHairstyleGeometry(initStyle, this.skullFit);
+    refreshCreaseAttribute(geo);
     this.hairGeoCache.set(initStyle, geo);
     this.activeHairStyleId = initStyle;
 
@@ -328,6 +336,7 @@ export class HumanPrototypeController {
     let geo = this.hairGeoCache.get(styleId);
     if (!geo) {
       geo = buildSculptedHairstyleGeometry(styleId, this.skullFit);
+      refreshCreaseAttribute(geo);
       this.hairGeoCache.set(styleId, geo);
     }
     this.hairMeshObj.geometry = geo;
@@ -791,7 +800,77 @@ export class HumanPrototypeController {
       outline.morphTargetInfluences = mesh.morphTargetInfluences;
       mesh.parent?.add(outline);
       this.outlineMeshes.push(outline);
+      // Interior-line crease metric from the geometry itself (Task J2);
+      // refreshed on sculpt commits for the deformable meshes.
+      refreshCreaseAttribute(mesh.geometry);
     }
+  }
+
+  /**
+   * Cel eyelashes (Task J1): builds the ink-lash SkinnedMesh from the stock
+   * Eyelashes strip + Eyes geometry. The stock strip stays for clay style;
+   * in toon style it is hidden and the ink geometry takes its place.
+   */
+  private setupToonLashes(): void {
+    const lashMesh = this.meshesByName.get('Eyelashes');
+    const eyesMesh = this.meshesByName.get('Eyes');
+    if (!lashMesh || !eyesMesh || !lashMesh.parent) return;
+    const geo = this.buildToonLashBufferGeometry();
+    if (!geo) return;
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x11141c,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    const mesh = new THREE.SkinnedMesh(geo, mat);
+    mesh.name = 'ToonLashes';
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.bind(lashMesh.skeleton, lashMesh.bindMatrix);
+    lashMesh.parent.add(mesh);
+    this.toonLashMesh = mesh;
+    this.updateLashVisibility();
+  }
+
+  private buildToonLashBufferGeometry(): THREE.BufferGeometry | null {
+    const lashMesh = this.meshesByName.get('Eyelashes');
+    const eyesMesh = this.meshesByName.get('Eyes');
+    if (!lashMesh || !eyesMesh) return null;
+    const lg = lashMesh.geometry;
+    const skinIndexAttr = lg.getAttribute('skinIndex');
+    const skinWeightAttr = lg.getAttribute('skinWeight');
+    const data = buildToonLashGeometry(
+      {
+        positions: lg.getAttribute('position').array as Float32Array,
+        skinIndex: skinIndexAttr ? (skinIndexAttr.array as Uint16Array) : null,
+        skinWeight: skinWeightAttr ? (skinWeightAttr.array as Float32Array) : null,
+      },
+      eyesMesh.geometry.getAttribute('position').array as Float32Array
+    );
+    if (!data) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    geo.setAttribute('skinIndex', new THREE.BufferAttribute(data.skinIndex, 4));
+    geo.setAttribute('skinWeight', new THREE.BufferAttribute(data.skinWeight, 4));
+    geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  private refreshToonLashes(): void {
+    if (!this.toonLashMesh) return;
+    const geo = this.buildToonLashBufferGeometry();
+    if (!geo) return;
+    this.toonLashMesh.geometry.dispose();
+    this.toonLashMesh.geometry = geo;
+  }
+
+  private updateLashVisibility(): void {
+    const toon = this.currentStyle === 'toon3';
+    if (this.toonLashMesh) this.toonLashMesh.visible = toon;
+    const lashMesh = this.meshesByName.get('Eyelashes');
+    if (lashMesh) lashMesh.visible = !toon;
   }
 
   applyProject(project: LegacyProjectV1 | StudioProjectDocument): MeasurementsMm {
@@ -806,6 +885,15 @@ export class HumanPrototypeController {
       sculptResult.faceCenterWorld[1],
       sculptResult.faceCenterWorld[2]
     );
+
+    if (sculptResult.changed) {
+      // Geometry-derived interior lines + ink lashes track the sculpted shape.
+      for (const name of [this.manifest.landmarks.bodyMesh, 'TankTop', 'Shorts', 'TShirt']) {
+        const m = this.meshesByName.get(name);
+        if (m) refreshCreaseAttribute(m.geometry);
+      }
+      this.refreshToonLashes();
+    }
 
     if (this.hairContainer) {
       this.hairContainer.scale.set(
@@ -1032,12 +1120,16 @@ export class HumanPrototypeController {
       if (
         r.outlineEnabled !== this.renderOptions.outlineEnabled ||
         Math.abs(r.outlineThickness - this.renderOptions.outlineThickness) > 1e-6 ||
-        r.wireframe !== this.renderOptions.wireframe
+        r.wireframe !== this.renderOptions.wireframe ||
+        (r.interiorLines ?? true) !== this.renderOptions.interiorLines ||
+        Math.abs((r.creaseThreshold ?? 0.16) - this.renderOptions.creaseThreshold) > 1e-6
       ) {
         this.setRenderOptions({
           outlineEnabled: r.outlineEnabled,
           outlineThickness: r.outlineThickness,
           wireframe: r.wireframe,
+          interiorLines: r.interiorLines ?? true,
+          creaseThreshold: r.creaseThreshold ?? 0.16,
         });
       }
     }
@@ -1068,6 +1160,7 @@ export class HumanPrototypeController {
     }
     this.applyWireframeFlag();
     this.updateOutlineVisibility();
+    this.updateLashVisibility();
   }
 
   setRenderOptions(opts: Partial<RenderOptions>): void {
@@ -1080,7 +1173,15 @@ export class HumanPrototypeController {
     if (typeof opts.wireframe === 'boolean') {
       this.renderOptions.wireframe = opts.wireframe;
     }
+    if (typeof opts.interiorLines === 'boolean') {
+      this.renderOptions.interiorLines = opts.interiorLines;
+    }
+    if (typeof opts.creaseThreshold === 'number' && Number.isFinite(opts.creaseThreshold)) {
+      this.renderOptions.creaseThreshold = Math.max(0.05, Math.min(0.8, opts.creaseThreshold));
+    }
     this.outlineUniform.value = this.renderOptions.outlineThickness * 0.0015;
+    creaseUniforms.uCreaseEnabled.value = this.renderOptions.interiorLines ? 1 : 0;
+    creaseUniforms.uCreaseThreshold.value = this.renderOptions.creaseThreshold;
     this.applyWireframeFlag();
     this.updateOutlineVisibility();
   }

@@ -298,6 +298,8 @@ export interface RenderingDomain {
   wireframe: boolean;
   outlineEnabled: boolean;
   outlineThickness: number;
+  interiorLines?: boolean;
+  creaseThreshold?: number;
   celSteps?: CelStepMode;
   lightingPreset?: LightingPresetId;
   backgroundMode?: BackgroundMode;
@@ -364,6 +366,10 @@ export interface RenderOptions {
   outlineEnabled: boolean;
   outlineThickness: number;
   wireframe: boolean;
+  /** Interior toon lines from geometry creases (Task J2). */
+  interiorLines: boolean;
+  /** Crease threshold 0.05..0.8 — higher = fewer, only the sharpest folds. */
+  creaseThreshold: number;
 }
 
 export interface TemplateRegistryEntry {

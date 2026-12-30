@@ -213,6 +213,8 @@ export function createStudioProject(
       wireframe: false,
       outlineEnabled: true,
       outlineThickness: 1.4,
+      interiorLines: true,
+      creaseThreshold: 0.16,
       showGrid: true,
       showShadow: true,
       showAxes: false,
@@ -690,6 +692,22 @@ export function parseAndValidateStudioProjectJson(
       };
     }
     base.rendering.outlineThickness = parsed.rendering.outlineThickness;
+  }
+  if (typeof parsed.rendering.interiorLines === 'boolean') {
+    base.rendering.interiorLines = parsed.rendering.interiorLines;
+  }
+  if (
+    typeof parsed.rendering.creaseThreshold === 'number' &&
+    Number.isFinite(parsed.rendering.creaseThreshold)
+  ) {
+    if (parsed.rendering.creaseThreshold < 0.05 || parsed.rendering.creaseThreshold > 0.8) {
+      return {
+        ok: false,
+        field: 'rendering.creaseThreshold',
+        error: `欄位 rendering.creaseThreshold=${parsed.rendering.creaseThreshold} 超出範圍 [0.05, 0.8]。已保留原作品。`,
+      };
+    }
+    base.rendering.creaseThreshold = parsed.rendering.creaseThreshold;
   }
   if (typeof parsed.rendering.showGrid === 'boolean') base.rendering.showGrid = parsed.rendering.showGrid;
   if (typeof parsed.rendering.showShadow === 'boolean') base.rendering.showShadow = parsed.rendering.showShadow;
