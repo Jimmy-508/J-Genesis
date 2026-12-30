@@ -485,6 +485,11 @@ export class ParametricSculptEngine {
     addBi('torso-vert-incr', 'torso-vert-decr', d('torsoLength') + d('sittingHeight') * 0.45, 0.80);
     addBi('torso-vshape-incr', 'torso-vshape-decr', d('latissimus') * 0.75 - d('waistCurve') * 0.15 + d('waistCurve') * 0.35, 0.85);
     addBi('pec-muscle-incr', 'pec-muscle-decr', (d('pecThickness') + d('pecWidth') * 0.45 + muscleFullness * 0.3) * fatSoftenFactor, 0.90);
+    // JG original definition morphs (procedurally authored — scripts/build-jg-custom-morphs.py).
+    // Single signed targets: negative weights honestly soften the definition (same
+    // signed pattern as 'eyebrow-fwd' below), so no fake counterpart target is needed.
+    const pecSepAmt = d('pecSeparation') * fatSoftenFactor;
+    if (Math.abs(pecSepAmt) > 1e-4) w['jg-pec-define'] = (w['jg-pec-define'] ?? 0) + pecSepAmt * 1.10;
     addBi('dorsi-muscle-incr', 'dorsi-muscle-decr', (d('latissimus') * 0.7 + d('backThickness') * 0.65) * fatSoftenFactor, 0.90);
     addBi('waist-circ-incr', 'waist-circ-decr', d('waistWidth') * 0.75 + d('waistDepth') * 0.45 - d('waistCurve') * 0.55 + d('bellySize') * 0.45, 0.82);
     addBi('hips-circ-incr', 'hips-circ-decr', d('hipSize') * 0.75 + d('pelvisWidth') * 0.45, 0.82);
@@ -494,6 +499,8 @@ export class ParametricSculptEngine {
     addBi('stomach-tone-incr', 'stomach-tone-decr', (d('absDefinition') * 0.75 + d('muscleDefinition') * 0.35) * fatSoftenFactor - d('bellySize') * 0.45, 0.88);
     if (d('bellyProtrusion') > 0.01) w['stomach-protrude-incr'] = d('bellyProtrusion') * 0.48;
     addBi('pelvis-tone-incr', 'pelvis-tone-decr', (d('obliques') * 0.6 + d('absDefinition') * 0.35) * fatSoftenFactor, 0.75);
+    const absSepAmt = d('absSeparation') * fatSoftenFactor;
+    if (Math.abs(absSepAmt) > 1e-4) w['jg-abs-define'] = (w['jg-abs-define'] ?? 0) + absSepAmt * 1.10;
 
     // Breast controls (real official CC0 MPFB2 breast targets!)
     addBi('breast-cup-incr', 'breast-cup-decr', d('breastSize'), isFemale ? 0.90 : 0.45);
@@ -539,6 +546,11 @@ export class ParametricSculptEngine {
 
     addBi('jaw-bones-incr', 'jaw-bones-decr', d('jawWidth'), 1.35);
     addBi('jaw-drop-incr', 'jaw-drop-decr', d('jawAngle'), 1.25);
+    // JG original jaw definition morphs (signed single targets, as above)
+    const jawSharpAmt = d('jawAngleSharp');
+    if (Math.abs(jawSharpAmt) > 1e-4) w['jg-jaw-angle-sharp'] = (w['jg-jaw-angle-sharp'] ?? 0) + jawSharpAmt * 1.15;
+    const jawlineAmt = d('jawlineDefine');
+    if (Math.abs(jawlineAmt) > 1e-4) w['jg-jawline-define'] = (w['jg-jawline-define'] ?? 0) + jawlineAmt * 1.15;
     addBi('chin-height-incr', 'chin-height-decr', d('chinLength'), 1.30);
     addBi('chin-width-incr', 'chin-width-decr', d('chinWidth'), 1.30);
     addBi('chin-prom-incr', 'chin-prom-decr', d('chinProtrusion'), 1.25);
@@ -557,6 +569,10 @@ export class ParametricSculptEngine {
     if (Math.abs(browFwdAmt) > 1e-4) w['eyebrow-fwd'] = (w['eyebrow-fwd'] ?? 0) + browFwdAmt * 1.25;
     addBi('eyebrow-up', 'eyebrow-down', d('browHeight'), 1.20);
     addBi('eyebrow-angle-up', 'eyebrow-angle-down', d('browAngle'), 1.30);
+    // JG original brow ridge: browProtrusion moves the whole brow forward; this one
+    // carves the ridge ledge profile (signed single target, as above).
+    const browRidgeAmt = d('browRidge');
+    if (Math.abs(browRidgeAmt) > 1e-4) w['jg-brow-ridge'] = (w['jg-brow-ridge'] ?? 0) + browRidgeAmt * 1.20;
 
     addBi('nose-horiz-incr', 'nose-horiz-decr', d('noseSize') * 0.55 + d('noseWingWidth') * 0.45, 1.20);
     addBi('nose-vert-incr', 'nose-vert-decr', d('noseSize') * 0.65, 1.20);

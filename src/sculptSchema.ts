@@ -126,7 +126,7 @@ export const SCULPT_PARAM_DEFS: readonly SculptParamDef[] = [
   p('shoulderContour', '肩膀輪廓（平肩／斜肩）', 'neckShoulder', '3.1', ['shoulders']),
   p('adamsApple', '喉結突出程度', 'neckShoulder', '3.1', ['neck']),
 
-  // Chest (9 — including L/R independent breast/chest fine bias)
+  // Chest (10 — including L/R independent breast/chest fine bias)
   p('ribcageSize', '胸廓大小', 'chest', '3.1', ['torso', 'chest']),
   p('breastSize', '胸部大小', 'chest', '3.1', ['torso', 'chest']),
   p('breastShape', '胸部形狀', 'chest', '3.1', ['chest']),
@@ -134,6 +134,7 @@ export const SCULPT_PARAM_DEFS: readonly SculptParamDef[] = [
   p('breastSpacing', '胸部間距', 'chest', '3.1', ['chest']),
   p('pecThickness', '胸肌厚度', 'chest', '3.1', ['torso', 'chest']),
   p('pecWidth', '胸肌寬度', 'chest', '3.1', ['chest']),
+  p('pecSeparation', '胸肌分離', 'chest', '3.1', ['torso', 'chest']),
   p('chestLeftBias', '左胸獨立微調', 'chest', '3.1', ['chest']),
   p('chestRightBias', '右胸獨立微調', 'chest', '3.1', ['chest']),
 
@@ -143,10 +144,11 @@ export const SCULPT_PARAM_DEFS: readonly SculptParamDef[] = [
   p('scapulaContour', '肩胛區域輪廓', 'back', '3.1', ['back']),
   p('backCurvature', '上背與下背輪廓', 'back', '3.1', ['back']),
 
-  // Abdomen (5)
+  // Abdomen (6)
   p('bellySize', '腹部大小', 'abdomen', '3.1', ['torso', 'abdomen']),
   p('bellyProtrusion', '腹部隆起', 'abdomen', '3.1', ['abdomen']),
   p('absDefinition', '腹肌明顯程度', 'abdomen', '3.1', ['abdomen']),
+  p('absSeparation', '腹肌分離', 'abdomen', '3.1', ['abdomen']),
   p('waistCurve', '腰部曲線收窄', 'abdomen', '3.1', ['torso', 'abdomen']),
   p('obliques', '側腹（腹外斜肌）輪廓', 'abdomen', '3.1', ['abdomen']),
 
@@ -188,6 +190,8 @@ export const SCULPT_PARAM_DEFS: readonly SculptParamDef[] = [
   p('cheekHollow', '臉頰凹陷程度', 'headFace', '3.2', ['head', 'headShape']),
   p('jawWidth', '下顎寬度', 'headFace', '3.2', ['head', 'jaw']),
   p('jawAngle', '下顎角度', 'headFace', '3.2', ['head', 'jaw']),
+  p('jawAngleSharp', '下顎角銳利度', 'headFace', '3.2', ['head', 'jaw']),
+  p('jawlineDefine', '下顎線分離', 'headFace', '3.2', ['head', 'jaw']),
   p('chinLength', '下巴長度', 'headFace', '3.2', ['head', 'jaw']),
   p('chinWidth', '下巴寬度', 'headFace', '3.2', ['head', 'jaw']),
   p('chinProtrusion', '下巴突出程度', 'headFace', '3.2', ['head', 'jaw']),
@@ -203,10 +207,11 @@ export const SCULPT_PARAM_DEFS: readonly SculptParamDef[] = [
   p('doubleEyelid', '雙眼皮程度', 'eyes', '3.2', ['head', 'eyes']),
   p('irisSize', '虹膜大小', 'eyes', '3.2', ['head', 'eyes']),
 
-  // Brows (3 — REAL MPFB2 eyebrow targets that shipped in the morph pack but were never wired until now!)
+  // Brows (4 — REAL MPFB2 eyebrow targets that shipped in the morph pack but were never wired until now, + JG original brow ridge)
   p('browProtrusion', '眉骨前突', 'eyes', '3.2', ['head', 'eyebrows']),
   p('browHeight', '眉毛高低', 'eyes', '3.2', ['head', 'eyebrows']),
   p('browAngle', '眉角角度（上揚／下壓）', 'eyes', '3.2', ['head', 'eyebrows']),
+  p('browRidge', '眉骨稜線', 'eyes', '3.2', ['head', 'eyebrows']),
 
   // Nose (8)
   p('noseSize', '鼻子大小', 'nose', '3.2', ['head', 'nose']),

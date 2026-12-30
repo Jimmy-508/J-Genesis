@@ -59,13 +59,13 @@ describe('Phase 3 Multi-Prototype Registry & Official Female Prototype', () => {
   });
 });
 
-describe('Phase 3 Declarative 118-Parameter Sculpt Schema & Staged Rollout', () => {
-  it('contains exact staged counts: 3.0=22, 3.1=70, 3.2=118 unique parameters', () => {
+describe('Phase 3 Declarative 123-Parameter Sculpt Schema & Staged Rollout', () => {
+  it('contains exact staged counts: 3.0=22, 3.1=72, 3.2=123 unique parameters', () => {
     const keys = new Set(SCULPT_PARAM_DEFS.map((d) => d.key));
     expect(keys.size).toBe(SCULPT_PARAM_DEFS.length);
     expect(getSculptParamsUpToStage('3.0').length).toBe(22);
-    expect(getSculptParamsUpToStage('3.1').length).toBe(70);
-    expect(getSculptParamsUpToStage('3.2').length).toBe(118);
+    expect(getSculptParamsUpToStage('3.1').length).toBe(72);
+    expect(getSculptParamsUpToStage('3.2').length).toBe(123);
     expect(BODY_PRESETS.length).toBe(10);
     expect(SKIN_TONE_PRESETS.length).toBe(8);
   });
@@ -92,6 +92,38 @@ describe('Phase 3 Declarative 118-Parameter Sculpt Schema & Staged Rollout', () 
     for (const key of newKeys) delete legacy.shape.sculpt[key];
     const parsedLegacy = parseAndValidateJModel(JSON.stringify(legacy));
     expect(parsedLegacy.ok).toBe(true);
+  });
+
+  it('registers 5 JG original definition morphs in the pack and wires their params with round-trip', () => {
+    const idx = JSON.parse(fs.readFileSync(path.resolve('public/assets/jg-mpfb2-morphs.json'), 'utf8'));
+    const jgNames = ['jg-jaw-angle-sharp', 'jg-brow-ridge', 'jg-jawline-define', 'jg-abs-define', 'jg-pec-define'];
+    for (const name of jgNames) {
+      expect(idx.morphs[name]).toBeDefined();
+      expect(idx.morphs[name].count).toBeGreaterThan(0);
+    }
+    expect(idx.morphCount).toBe(191);
+    expect(Object.keys(idx.morphs).filter((k: string) => !k.startsWith('jg-')).length).toBe(186);
+
+    const newKeys = ['jawAngleSharp', 'jawlineDefine', 'browRidge', 'absSeparation', 'pecSeparation'];
+    for (const key of newKeys) {
+      expect(SCULPT_PARAM_BY_KEY.has(key)).toBe(true);
+      expect(getSculptNeutralValue(key, maleManifest)).toBe(50);
+    }
+    const doc = createStudioProject('jg-adult-male', '0.1.0');
+    doc.shape.sculpt = { jawAngleSharp: 84, jawlineDefine: 78, browRidge: 80, absSeparation: 88, pecSeparation: 76 };
+    const jm = exportCharacterToJModel('自製鍵接線測試', doc.shape, createDefaultAppearance('male'), maleManifest);
+    const parsed = parseAndValidateJModel(JSON.stringify(jm));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.data.shape.sculpt?.jawAngleSharp).toBe(84);
+      expect(parsed.data.shape.sculpt?.jawlineDefine).toBe(78);
+      expect(parsed.data.shape.sculpt?.browRidge).toBe(80);
+      expect(parsed.data.shape.sculpt?.absSeparation).toBe(88);
+      expect(parsed.data.shape.sculpt?.pecSeparation).toBe(76);
+    }
+    const legacy = JSON.parse(JSON.stringify(jm)) as { shape: { sculpt: Record<string, number> } };
+    for (const key of newKeys) delete legacy.shape.sculpt[key];
+    expect(parseAndValidateJModel(JSON.stringify(legacy)).ok).toBe(true);
   });
 
   it('resolves prototype-specific neutral heightCm (174cm male vs 163cm female)', () => {
