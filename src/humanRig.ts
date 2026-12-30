@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { computeMorphTargetWeights, POSE_KEYS } from './projectSchema';
 import { computeModelMeasurementsMm } from './measurements';
+import { ANATOMY_NODES, classifyHitToAnatomicalPart } from './anatomyMap';
+import { resolveAssetUrl } from './templates';
 import type {
+  AnatomicalPartId,
   BindingValidationResult,
+  LegacyProjectV1,
   MeasurementsMm,
-  ProjectData,
   RenderOptions,
   RenderStyle,
+  StudioProjectDocument,
   TemplateManifest,
 } from './types';
 
@@ -16,13 +20,22 @@ interface MaterialPair {
   clay: THREE.Material;
 }
 
+export interface PartPickResult {
+  partId: AnatomicalPartId;
+  meshName: string;
+  dominantBone: string;
+  hitPoint: THREE.Vector3;
+}
+
+export interface PartFocusInfo {
+  partId: AnatomicalPartId;
+  target: THREE.Vector3;
+  distance: number;
+  viewAngles?: { azDeg: number; elDeg: number };
+}
+
 const OUTLINE_EXCLUDED_MESHES = new Set(['Eyes', 'Eyelashes', 'MouthInterior']);
 
-/**
- * Creates a crisp 3-step DataTexture gradient map for hard-edge cel shading.
- * Values tuned for semi-realistic NMH3-inspired muscle & facial relief:
- * shadow band (88), midtone band (176), lit band (255).
- */
 function createThreeStepGradientMap(): THREE.DataTexture {
   const bands = new Uint8Array([
     88, 88, 88, 255,
@@ -66,7 +79,6 @@ function attachToonCelEnhancements(
           vec3 lDir = normalize( vec3( 0.55, 0.62, 0.55 ) );
           vec3 hDir = normalize( lDir + vDir );
           float specBand = smoothstep( 0.86, 0.92, pow( max( dot( nView, hDir ), 0.0 ), 28.0 ) );
-          // Keep crown highlight sleek along angled strand ridges, not a flat circular dot on top
           float ridgeBias = smoothstep( 0.96, 0.72, abs( nView.y ) );
           outgoingLight += vec3( 0.32, 0.38, 0.48 ) * specBand * ridgeBias * uHairSpecStrength;
         }
@@ -78,8 +90,6 @@ function attachToonCelEnhancements(
 }
 
 function createOutlineMaterial(thicknessUniform: { value: number }): THREE.MeshNormalMaterial {
-  // MeshNormalMaterial skips all scene light & shadow-map shaders (1-instruction ink output!)
-  // while natively providing objectNormal, morphTarget, and skinning vertex transforms.
   const mat = new THREE.MeshNormalMaterial({
     side: THREE.BackSide,
     depthWrite: true,
@@ -98,6 +108,55 @@ function createOutlineMaterial(thicknessUniform: { value: number }): THREE.MeshN
   return mat;
 }
 
+/**
+ * Non-destructive 3D anatomical selection halo (Champagne Gold + Tech Blue reticle).
+ * Never alters any mesh material on the character!
+ */
+function createSelectionIndicator(): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'JG_SelectionIndicator';
+  group.visible = false;
+
+  const outerGeo = new THREE.RingGeometry(0.055, 0.064, 32);
+  const outerMat = new THREE.MeshBasicMaterial({
+    color: 0xd4a853, // Champagne gold accent
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.92,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const outerRing = new THREE.Mesh(outerGeo, outerMat);
+  outerRing.renderOrder = 999;
+
+  const innerGeo = new THREE.RingGeometry(0.036, 0.041, 24);
+  const innerMat = new THREE.MeshBasicMaterial({
+    color: 0x3b82f6, // Tech blue secondary ring
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.85,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const innerRing = new THREE.Mesh(innerGeo, innerMat);
+  innerRing.renderOrder = 999;
+
+  const dotGeo = new THREE.CircleGeometry(0.008, 16);
+  const dotMat = new THREE.MeshBasicMaterial({
+    color: 0xfef3c7,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.95,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const dot = new THREE.Mesh(dotGeo, dotMat);
+  dot.renderOrder = 1000;
+
+  group.add(outerRing, innerRing, dot);
+  return group;
+}
+
 export class HumanPrototypeController {
   readonly manifest: TemplateManifest;
   readonly root: THREE.Group;
@@ -108,17 +167,21 @@ export class HumanPrototypeController {
   private readonly gradientMap: THREE.DataTexture;
   private readonly materialPairs = new Map<string, MaterialPair>();
   private readonly outlineMeshes: THREE.SkinnedMesh[] = [];
+  private readonly pickableMeshes: THREE.SkinnedMesh[] = [];
   private readonly outlineUniform = { value: 0.0021 };
   private readonly outlineMat: THREE.MeshNormalMaterial;
+  private readonly selectionIndicator: THREE.Group;
   private readonly skeletons: THREE.Skeleton[] = [];
   private readonly tmpAxis = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
+  private readonly tmpVec = new THREE.Vector3();
   private currentStyle: RenderStyle = 'toon3';
+  private selectedPart: AnatomicalPartId | null = null;
   private renderOptions: RenderOptions = {
     outlineEnabled: true,
     outlineThickness: 1.4,
+    wireframe: false,
   };
-  // Cache joint-morph state so skeleton.calculateInverses() only runs when joint-shifting morphs change
   private lastJointMorphKey = '';
 
   private constructor(
@@ -130,6 +193,7 @@ export class HumanPrototypeController {
     this.root = root;
     this.gradientMap = gradientMap;
     this.outlineMat = createOutlineMaterial(this.outlineUniform);
+    this.selectionIndicator = createSelectionIndicator();
 
     const skeletonSet = new Set<THREE.Skeleton>();
     root.traverse((obj) => {
@@ -139,6 +203,7 @@ export class HumanPrototypeController {
         sm.castShadow = true;
         sm.receiveShadow = true;
         this.meshesByName.set(sm.name, sm);
+        this.pickableMeshes.push(sm);
         if (sm.skeleton) {
           skeletonSet.add(sm.skeleton);
           for (const b of sm.skeleton.bones) {
@@ -150,6 +215,7 @@ export class HumanPrototypeController {
       }
     });
     this.skeletons = [...skeletonSet];
+    this.root.add(this.selectionIndicator);
     this.bindings = this.validateBindings();
     this.setupMaterials();
     this.setupOutlines();
@@ -157,14 +223,17 @@ export class HumanPrototypeController {
   }
 
   static async load(manifestUrl: string): Promise<HumanPrototypeController> {
-    const manifestRes = await fetch(manifestUrl);
+    const resolvedManifestUrl = manifestUrl.startsWith('/') || manifestUrl.startsWith('http')
+      ? manifestUrl
+      : resolveAssetUrl(manifestUrl);
+    const manifestRes = await fetch(resolvedManifestUrl);
     if (!manifestRes.ok) {
-      throw new Error(`無法載入原型清單 ${manifestUrl}（HTTP ${manifestRes.status}）`);
+      throw new Error(`無法載入原型清單 ${resolvedManifestUrl}（HTTP ${manifestRes.status}）`);
     }
     const manifest = (await manifestRes.json()) as TemplateManifest;
 
     const loader = new GLTFLoader();
-    const gltf = await loader.loadAsync(manifest.assetPath);
+    const gltf = await loader.loadAsync(resolveAssetUrl(manifest.assetPath));
     const gradientMap = createThreeStepGradientMap();
     return new HumanPrototypeController(manifest, gltf.scene, gradientMap);
   }
@@ -213,7 +282,6 @@ export class HumanPrototypeController {
 
       let toonMat: THREE.MeshToonMaterial;
       if (name === 'Eyes') {
-        // Matte cel eyes with crisp iris texture & zero rim glare (RENDERING.md)
         toonMat = new THREE.MeshToonMaterial({
           color: new THREE.Color(0xffffff),
           map: origMap,
@@ -241,7 +309,6 @@ export class HumanPrototypeController {
         attachToonCelEnhancements(toonMat, new THREE.Color(0xc8d9f0), 0.22, 0.0);
       }
 
-      // Studio Clay material (素模): neutral matte sculpt preserving garment & anatomy contrast
       let clayColor = 0xcfcac3;
       if (name === 'TShirt') clayColor = 0x9fa6b0;
       else if (name === 'Shorts') clayColor = 0x878e99;
@@ -271,7 +338,6 @@ export class HumanPrototypeController {
       outline.castShadow = false;
       outline.receiveShadow = false;
       outline.bind(mesh.skeleton, mesh.bindMatrix);
-      // Share morphTargetInfluences array directly so outline deforms in 100% lockstep!
       outline.morphTargetDictionary = mesh.morphTargetDictionary;
       outline.morphTargetInfluences = mesh.morphTargetInfluences;
       mesh.parent?.add(outline);
@@ -279,17 +345,10 @@ export class HumanPrototypeController {
     }
   }
 
-  /**
-   * Re-evaluates the entire character deterministically from neutral bind pose:
-   *   1. Aggregate morph target weights from neutral 50
-   *   2. Apply morph weights to all synchronized meshes (body, eyes, eyelashes, garments, hair + outlines)
-   *   3. Update skeleton rest positions + morph-driven joint shifts; recompute inverse bind matrices
-   *      ONLY when joint-shifting morph weights change (major Intel UHD 630 FPS optimization!)
-   *   4. Apply local pose rotations (rightElbowDeg, rightIndexPipDeg)
-   *   5. Apply render style (independent of geometry)
-   */
-  applyProject(project: ProjectData): MeasurementsMm {
+  applyProject(project: LegacyProjectV1 | StudioProjectDocument): MeasurementsMm {
     const morphWeights = computeMorphTargetWeights(project, this.manifest);
+    const poseParams = project.schemaVersion === 2 ? project.pose.joints : project.pose;
+    const style = project.schemaVersion === 2 ? project.rendering.style : project.style;
 
     for (const mesh of this.meshesByName.values()) {
       const dict = mesh.morphTargetDictionary;
@@ -303,7 +362,6 @@ export class HumanPrototypeController {
       }
     }
 
-    // Build signature of morph targets that actually shift bone joint positions
     const jointOffsets = this.manifest.skeleton.morphJointLocalOffsets;
     const jointKeyParts: string[] = [];
     for (const tName of Object.keys(jointOffsets)) {
@@ -338,7 +396,6 @@ export class HumanPrototypeController {
         skel.calculateInverses();
       }
     } else {
-      // Reset pose rotations cleanly before applying current angles
       for (const key of POSE_KEYS) {
         const bone = this.bonesByName.get(this.manifest.poseControls[key].bone);
         if (bone) bone.quaternion.identity();
@@ -347,7 +404,7 @@ export class HumanPrototypeController {
 
     for (const key of POSE_KEYS) {
       const def = this.manifest.poseControls[key];
-      const deg = project.pose[key];
+      const deg = poseParams[key];
       const bone = this.bonesByName.get(def.bone);
       if (!bone) continue;
       this.tmpAxis.set(def.localAxis[0], def.localAxis[1], def.localAxis[2]).normalize();
@@ -360,7 +417,25 @@ export class HumanPrototypeController {
       skel.update();
     }
 
-    this.setStyle(project.style);
+    if (project.schemaVersion === 2) {
+      const r = project.rendering;
+      if (
+        r.outlineEnabled !== this.renderOptions.outlineEnabled ||
+        Math.abs(r.outlineThickness - this.renderOptions.outlineThickness) > 1e-6 ||
+        r.wireframe !== this.renderOptions.wireframe
+      ) {
+        this.setRenderOptions({
+          outlineEnabled: r.outlineEnabled,
+          outlineThickness: r.outlineThickness,
+          wireframe: r.wireframe,
+        });
+      }
+    }
+    if (style !== this.currentStyle) {
+      this.setStyle(style);
+    }
+    this.refreshSelectionIndicatorPosition();
+
     return computeModelMeasurementsMm(this.meshesByName, this.manifest);
   }
 
@@ -371,6 +446,7 @@ export class HumanPrototypeController {
       if (!pair) continue;
       mesh.material = style === 'toon3' ? pair.toon3 : pair.clay;
     }
+    this.applyWireframeFlag();
     this.updateOutlineVisibility();
   }
 
@@ -381,8 +457,11 @@ export class HumanPrototypeController {
     if (typeof opts.outlineThickness === 'number' && Number.isFinite(opts.outlineThickness)) {
       this.renderOptions.outlineThickness = Math.max(0.5, Math.min(3.0, opts.outlineThickness));
     }
-    // Map UI thickness 0.5..3.0 -> 0.00075..0.0045 meters
+    if (typeof opts.wireframe === 'boolean') {
+      this.renderOptions.wireframe = opts.wireframe;
+    }
     this.outlineUniform.value = this.renderOptions.outlineThickness * 0.0015;
+    this.applyWireframeFlag();
     this.updateOutlineVisibility();
   }
 
@@ -390,16 +469,225 @@ export class HumanPrototypeController {
     return { ...this.renderOptions };
   }
 
+  private applyWireframeFlag(): void {
+    const wf = this.renderOptions.wireframe;
+    for (const pair of this.materialPairs.values()) {
+      (pair.toon3 as THREE.MeshToonMaterial).wireframe = wf;
+      (pair.clay as THREE.MeshStandardMaterial).wireframe = wf;
+    }
+  }
+
   private updateOutlineVisibility(): void {
-    const show = this.currentStyle === 'toon3' && this.renderOptions.outlineEnabled;
+    const show =
+      this.currentStyle === 'toon3' &&
+      this.renderOptions.outlineEnabled &&
+      !this.renderOptions.wireframe;
     for (const o of this.outlineMeshes) {
       o.visible = show;
     }
   }
 
+  /**
+   * Direct 3D anatomical part picking using Three.js SkinnedMesh Raycasting
+   * + dominant bone weight inspection + anatomical facial/torso sub-region classification.
+   */
+  pickPart(raycaster: THREE.Raycaster): PartPickResult | null {
+    this.root.updateMatrixWorld(true);
+    const hits = raycaster.intersectObjects(this.pickableMeshes, false);
+    if (hits.length === 0) return null;
+
+    const hit = hits[0];
+    const mesh = hit.object as THREE.SkinnedMesh;
+    const face = hit.face;
+    let dominantBone = 'head';
+
+    if (face && mesh.skeleton) {
+      const skinIdx = mesh.geometry.getAttribute('skinIndex');
+      const skinWt = mesh.geometry.getAttribute('skinWeight');
+      if (skinIdx && skinWt) {
+        const boneScores = new Map<number, number>();
+        for (const vi of [face.a, face.b, face.c]) {
+          for (let k = 0; k < 4; k++) {
+            const bIdx = skinIdx.getComponent(vi, k);
+            const wt = skinWt.getComponent(vi, k);
+            if (wt > 1e-4) {
+              boneScores.set(bIdx, (boneScores.get(bIdx) ?? 0) + wt);
+            }
+          }
+        }
+        let bestBoneIdx = -1;
+        let bestW = -1;
+        for (const [bIdx, wt] of boneScores.entries()) {
+          if (wt > bestW) {
+            bestW = wt;
+            bestBoneIdx = bIdx;
+          }
+        }
+        if (bestBoneIdx >= 0 && mesh.skeleton.bones[bestBoneIdx]) {
+          dominantBone = mesh.skeleton.bones[bestBoneIdx].name;
+        }
+      }
+    }
+
+    // Gather live world reference landmarks for accurate facial & torso classification
+    const headPos = this.getBoneWorld('head', new THREE.Vector3(0, 1.58, 0.04));
+    const shL = this.getBoneWorld('upperarm_l', new THREE.Vector3(0.20, 1.38, 0.02));
+    const shR = this.getBoneWorld('upperarm_r', new THREE.Vector3(-0.20, 1.38, 0.02));
+    const spine2 = this.getBoneWorld('spine_02', new THREE.Vector3(0, 1.13, -0.02));
+    const pelvis = this.getBoneWorld('pelvis', new THREE.Vector3(0, 0.94, 0.01));
+
+    const eyesMesh = this.meshesByName.get(this.manifest.landmarks.eyesMesh);
+    const lEye = new THREE.Vector3(0.03, headPos.y + 0.04, headPos.z + 0.08);
+    const rEye = new THREE.Vector3(-0.03, headPos.y + 0.04, headPos.z + 0.08);
+    if (eyesMesh && this.manifest.landmarks.leftEyeVertices.length > 0) {
+      lEye.set(0, 0, 0);
+      for (const vi of this.manifest.landmarks.leftEyeVertices) {
+        eyesMesh.getVertexPosition(vi, this.tmpVec);
+        lEye.add(this.tmpVec);
+      }
+      lEye.divideScalar(this.manifest.landmarks.leftEyeVertices.length);
+      eyesMesh.localToWorld(lEye);
+
+      rEye.set(0, 0, 0);
+      for (const vi of this.manifest.landmarks.rightEyeVertices) {
+        eyesMesh.getVertexPosition(vi, this.tmpVec);
+        rEye.add(this.tmpVec);
+      }
+      rEye.divideScalar(this.manifest.landmarks.rightEyeVertices.length);
+      eyesMesh.localToWorld(rEye);
+    }
+
+    const partId = classifyHitToAnatomicalPart({
+      meshName: mesh.name,
+      dominantBone,
+      hitWorld: [hit.point.x, hit.point.y, hit.point.z],
+      headWorld: [headPos.x, headPos.y, headPos.z],
+      leftEyeWorld: [lEye.x, lEye.y, lEye.z],
+      rightEyeWorld: [rEye.x, rEye.y, rEye.z],
+      shoulderY: (shL.y + shR.y) * 0.5,
+      chestMidY: spine2.y + 0.06,
+      pelvisY: pelvis.y,
+      torsoCenterZ: spine2.z + 0.04,
+    });
+
+    return {
+      partId,
+      meshName: mesh.name,
+      dominantBone,
+      hitPoint: hit.point.clone(),
+    };
+  }
+
+  private getBoneWorld(boneName: string, fallback: THREE.Vector3): THREE.Vector3 {
+    const bone = this.bonesByName.get(boneName);
+    if (!bone) return fallback;
+    bone.getWorldPosition(fallback);
+    return fallback;
+  }
+
+  getPartFocusInfo(partId: AnatomicalPartId): PartFocusInfo {
+    const node = ANATOMY_NODES[partId] ?? ANATOMY_NODES.human;
+    this.root.updateMatrixWorld(true);
+
+    const target = new THREE.Vector3();
+    let count = 0;
+    for (const bName of node.focusBones) {
+      const bone = this.bonesByName.get(bName);
+      if (bone) {
+        bone.getWorldPosition(this.tmpVec);
+        target.add(this.tmpVec);
+        count++;
+      }
+    }
+    if (count > 0) {
+      target.divideScalar(count);
+    } else {
+      target.set(0, this.manifest.heightMeters * 0.5, 0.04);
+    }
+    if (node.focusOffset) {
+      target.x += node.focusOffset[0];
+      target.y += node.focusOffset[1];
+      target.z += node.focusOffset[2];
+    }
+
+    // Refine nose / eyes target directly from live morphed landmarks
+    const body = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
+    const eyes = this.meshesByName.get(this.manifest.landmarks.eyesMesh);
+    if (partId === 'nose' && body) {
+      body.getVertexPosition(this.manifest.landmarks.noseTipVertex, target);
+      body.localToWorld(target);
+    } else if (partId === 'eyes' && eyes && this.manifest.landmarks.leftEyeVertices.length > 0) {
+      const c = new THREE.Vector3();
+      const all = [...this.manifest.landmarks.leftEyeVertices, ...this.manifest.landmarks.rightEyeVertices];
+      for (const vi of all) {
+        eyes.getVertexPosition(vi, this.tmpVec);
+        c.add(this.tmpVec);
+      }
+      c.divideScalar(all.length);
+      eyes.localToWorld(c);
+      target.copy(c);
+    }
+
+    return {
+      partId,
+      target,
+      distance: node.focusDistance,
+      viewAngles: node.focusViewAngles,
+    };
+  }
+
+  setSelectedPart(partId: AnatomicalPartId | null): void {
+    this.selectedPart = partId;
+    this.refreshSelectionIndicatorPosition();
+  }
+
+  refreshSelectionIndicatorPosition(): void {
+    if (!this.selectedPart || this.selectedPart === 'human') {
+      this.selectionIndicator.visible = false;
+      return;
+    }
+    const info = this.getPartFocusInfo(this.selectedPart);
+    this.selectionIndicator.position.copy(info.target);
+    // Scale ring cleanly based on anatomical part size (delicate on facial features)
+    const isFaceDetail = ['eyes', 'eyebrows', 'nose', 'mouth', 'ears', 'jaw'].includes(this.selectedPart);
+    const isSmallLimb = ['leftHand', 'rightHand', 'leftFoot', 'rightFoot', 'hair', 'headShape'].includes(
+      this.selectedPart
+    );
+    const isLarge = ['torso', 'shoulders', 'chest', 'back', 'pelvis', 'outfit'].includes(this.selectedPart);
+    const s = isFaceDetail ? 0.34 : isSmallLimb ? 0.56 : isLarge ? 1.15 : 0.85;
+    this.selectionIndicator.scale.setScalar(s);
+    this.selectionIndicator.visible = true;
+  }
+
+  orientSelectionIndicatorToCamera(camera: THREE.Camera): void {
+    if (this.selectionIndicator.visible) {
+      this.selectionIndicator.quaternion.copy(camera.quaternion);
+    }
+  }
+
+  getMeshStats(): { vertices: number; triangles: number; bones: number; targets: number; meshes: number } {
+    return {
+      vertices: this.manifest.meshes.reduce((s, m) => s + m.vertices, 0),
+      triangles: this.manifest.meshes.reduce((s, m) => s + m.triangles, 0),
+      bones: this.manifest.skeleton.boneCount,
+      targets: this.manifest.morphTargetNames.length,
+      meshes: this.manifest.meshes.length,
+    };
+  }
+
   getRightHandWorldPosition(): THREE.Vector3 {
     const bone = this.bonesByName.get('index_02_r') ?? this.bonesByName.get('hand_r');
     const out = new THREE.Vector3(-0.48, 1.04, 0.28);
+    if (bone) {
+      this.root.updateMatrixWorld(true);
+      bone.getWorldPosition(out);
+    }
+    return out;
+  }
+
+  getLeftHandWorldPosition(): THREE.Vector3 {
+    const bone = this.bonesByName.get('index_02_l') ?? this.bonesByName.get('hand_l');
+    const out = new THREE.Vector3(0.48, 1.04, 0.28);
     if (bone) {
       this.root.updateMatrixWorld(true);
       bone.getWorldPosition(out);
@@ -450,6 +738,7 @@ export class HumanPrototypeController {
     for (const o of this.outlineMeshes) {
       o.parent?.remove(o);
     }
+    this.selectionIndicator.parent?.remove(this.selectionIndicator);
     for (const pair of this.materialPairs.values()) {
       pair.toon3.dispose();
       pair.clay.dispose();

@@ -1,8 +1,42 @@
 export type RenderStyle = 'toon3' | 'clay';
+export type ProjectionMode = 'perspective' | 'orthographic';
+export type QualityPreset = 'auto' | 'low' | 'medium' | 'high';
+export type FontScalePercent = 100 | 120 | 140 | 150 | 170 | 200;
+export type MobileSheetSnap = 'min' | 'mid' | 'full';
+export type PropertyFilterTab = 'part' | 'all' | 'modified';
 
 export type ShapeKey = 'shoulderWidth' | 'upperArm' | 'eyeSpacing' | 'noseProjection';
 export type PoseKey = 'rightIndexPipDeg' | 'rightElbowDeg';
 export type ControlKey = ShapeKey | PoseKey;
+
+export type AnatomicalPartId =
+  | 'human'
+  | 'head'
+  | 'headShape'
+  | 'hair'
+  | 'eyebrows'
+  | 'eyes'
+  | 'nose'
+  | 'mouth'
+  | 'ears'
+  | 'jaw'
+  | 'neck'
+  | 'torso'
+  | 'shoulders'
+  | 'chest'
+  | 'back'
+  | 'abdomen'
+  | 'pelvis'
+  | 'leftArm'
+  | 'rightArm'
+  | 'leftHand'
+  | 'rightHand'
+  | 'leftLeg'
+  | 'rightLeg'
+  | 'leftFoot'
+  | 'rightFoot'
+  | 'outfit'
+  | 'accessories';
 
 export interface ShapeParams {
   shoulderWidth: number;
@@ -16,7 +50,10 @@ export interface PoseParams {
   rightElbowDeg: number;
 }
 
-export interface ProjectData {
+/**
+ * Legacy Phase 0 / 0.1 schema (v1) — preserved for 100% backward-compatible import & migration.
+ */
+export interface LegacyProjectV1 {
   schemaVersion: 1;
   templateId: string;
   templateVersion: string;
@@ -25,9 +62,119 @@ export interface ProjectData {
   style: RenderStyle;
 }
 
+/**
+ * 9 Independent Character Data Domains (Phase 1 long-term architecture).
+ * Each domain carries its own schema version so shape, pose, expression, gaze,
+ * outfit, material, rendering, motion, and camera remain strictly decoupled.
+ */
+export interface ShapeDomain {
+  version: 1;
+  params: ShapeParams;
+}
+
+export interface PoseDomain {
+  version: 1;
+  mode: 'realistic' | 'stylized' | 'free';
+  joints: PoseParams;
+}
+
+export interface ExpressionDomain {
+  version: 1;
+  preset: string;
+  symmetryLocked: boolean;
+  weights: Record<string, number>;
+}
+
+export interface GazeDomain {
+  version: 1;
+  mode: 'neutral' | 'angles' | 'target';
+  yawDeg: number;
+  pitchDeg: number;
+}
+
+export interface OutfitDomain {
+  version: 1;
+  slots: {
+    top: string;
+    bottom: string;
+    hair: string;
+    accessories: string[];
+  };
+}
+
+export interface MaterialDomain {
+  version: 1;
+  overrides: Record<string, { colorHex?: string }>;
+}
+
+export interface RenderingDomain {
+  version: 1;
+  style: RenderStyle;
+  wireframe: boolean;
+  outlineEnabled: boolean;
+  outlineThickness: number;
+  showGrid: boolean;
+  showShadow: boolean;
+  showAxes: boolean;
+  backgroundColor: string;
+  qualityPreset: QualityPreset;
+}
+
+export interface MotionDomain {
+  version: 1;
+  clipId: string | null;
+  fps: number;
+  keyframes: Array<{ timeSec: number; pose?: Partial<PoseParams> }>;
+}
+
+export interface CameraDomain {
+  version: 1;
+  projection: ProjectionMode;
+  preset: CameraPreset;
+  position: [number, number, number];
+  target: [number, number, number];
+}
+
+export interface StudioProjectDocument {
+  schemaVersion: 2;
+  projectId: string;
+  projectName: string;
+  templateId: string;
+  templateVersion: string;
+  createdAt: string;
+  updatedAt: string;
+  shape: ShapeDomain;
+  pose: PoseDomain;
+  expression: ExpressionDomain;
+  gaze: GazeDomain;
+  outfit: OutfitDomain;
+  material: MaterialDomain;
+  rendering: RenderingDomain;
+  motion: MotionDomain;
+  camera: CameraDomain;
+}
+
+/**
+ * Model-only editable snapshot used by Undo/Redo history.
+ * Strictly excludes camera movement and transient UI state.
+ */
+export interface EditableModelSnapshot {
+  templateId: string;
+  templateVersion: string;
+  shape: ShapeDomain;
+  pose: PoseDomain;
+  expression: ExpressionDomain;
+  gaze: GazeDomain;
+  outfit: OutfitDomain;
+  material: MaterialDomain;
+  rendering: RenderingDomain;
+  motion: MotionDomain;
+}
+
 export interface RenderOptions {
   outlineEnabled: boolean;
-  outlineThickness: number; // UI scale 0.5 .. 3.0 (mapped to meters in shader)
+  outlineThickness: number;
+  wireframe: boolean;
 }
 
 export interface TemplateRegistryEntry {
@@ -138,6 +285,38 @@ export interface BindingValidationResult {
   targetCount: number;
 }
 
+export interface UiPreferences {
+  fontScale: FontScalePercent;
+  leftCollapsed: boolean;
+  rightCollapsed: boolean;
+  leftWidthPx: number;
+  rightWidthPx: number;
+  mobileSnap: MobileSheetSnap;
+  showTechHud: boolean;
+}
+
+/**
+ * Strictly decoupled workspace display flags (Phase 1.1 Section III).
+ * Fullscreen mode NEVER locks or overrides panel open/closed state or toolbars.
+ */
+export interface WorkspaceViewState {
+  isFullscreen: boolean;
+  isFullscreenFallback: boolean;
+  isLeftPanelOpen: boolean;
+  isRightPanelOpen: boolean;
+  isTopToolbarVisible: boolean;
+  isBottomToolbarVisible: boolean;
+  isPresentationMode: boolean;
+}
+
+export interface AppBuildInfo {
+  appName: string;
+  version: string;
+  phase: string;
+  buildDate: string;
+  gitCommit: string;
+}
+
 export type CameraPreset =
   | 'front'
   | 'frontLeft45'
@@ -150,11 +329,16 @@ export type CameraPreset =
   | 'side'
   | 'topDown'
   | 'bottomUp'
+  | 'isometric'
   | 'faceFront'
   | 'faceSide'
   | 'hairCloseup'
   | 'upperBody'
   | 'rightHand'
+  | 'leftHand'
   | 'rightArmBend'
   | 'shoulderTopDown'
   | 'feet';
+
+// Compatibility alias for existing tests and helpers
+export type ProjectData = LegacyProjectV1;

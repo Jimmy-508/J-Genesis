@@ -1,0 +1,369 @@
+{
+  "phase": "1.1",
+  "version": "v0.1.1",
+  "timestamp": "2026-12-30T05:31:59.773Z",
+  "subpathUrlTested": "http://127.0.0.1:5130/J-Genesis/",
+  "browserExecutable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "webglRenderer": "ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "loadTimeMs": 218,
+  "buildInfo": {
+    "appName": "J-Genesis",
+    "version": "v0.1.1",
+    "phase": "Phase 1.1",
+    "buildDate": "2026-12-30",
+    "gitCommit": "5115c87"
+  },
+  "fullscreenChecks": {
+    "01_both_open_enter_fs": {
+      "status": "PASS",
+      "nativeFullscreen": true,
+      "leftW": 248,
+      "rightW": 332
+    },
+    "03_fs_collapse_left": {
+      "status": "PASS",
+      "canvasW": 943
+    },
+    "04_fs_reopen_left": {
+      "status": "PASS",
+      "leftW": 248,
+      "treeClickable": true
+    },
+    "05_fs_collapse_right": {
+      "status": "PASS",
+      "canvasW": 1027
+    },
+    "06_fs_reopen_right": {
+      "status": "PASS",
+      "rightW": 332
+    },
+    "07_fs_both_close_and_reopen": {
+      "status": "PASS",
+      "closedCanvasW": 1280,
+      "openCanvasW": 690
+    },
+    "02_both_closed_enter_fs": {
+      "status": "PASS"
+    },
+    "08_fs_direct_picking": {
+      "status": "PASS",
+      "pickedParts": [
+        "shoulders",
+        "rightHand"
+      ]
+    },
+    "09_fs_param_edit": {
+      "status": "PASS",
+      "shoulderWidth": 88,
+      "rightElbowDeg": 72,
+      "rightIndexPipDeg": 58
+    },
+    "10_fs_bottom_toolbar": {
+      "status": "PASS"
+    },
+    "11_fs_settings_modal": {
+      "status": "PASS",
+      "visible": true,
+      "version": "v0.1.1",
+      "phase": "Phase 1.1",
+      "buildDate": "2026-12-30",
+      "commit": "5115c87"
+    },
+    "12_presentation_toggle_and_shortcuts": {
+      "status": "PASS",
+      "tabEntered": true,
+      "escExited": true,
+      "restoreBtnWorked": true
+    },
+    "13_five_consecutive_fs_cycles": {
+      "status": "PASS",
+      "cycles": 5
+    },
+    "14_esc_exit_fullscreen": {
+      "status": "PASS",
+      "nativeFullscreenUsed": true,
+      "escExitedDirectlyInHeadless": false
+    },
+    "15_font_scales_170_200": {
+      "status": "PASS",
+      "scale170": {
+        "vw": 1280,
+        "vh": 800,
+        "canvas": {
+          "width": 730,
+          "height": 658,
+          "areaRatio": 0.469
+        },
+        "topBarOverlaps": [],
+        "bottomBarOverlaps": [],
+        "hasUnexpectedViewportHScroll": false
+      },
+      "scale200": {
+        "vw": 1280,
+        "vh": 800,
+        "canvas": {
+          "width": 750,
+          "height": 647,
+          "areaRatio": 0.474
+        },
+        "topBarOverlaps": [],
+        "bottomBarOverlaps": [],
+        "hasUnexpectedViewportHScroll": false
+      }
+    },
+    "16_camera_and_pick_accuracy": {
+      "status": "PASS",
+      "camBeforeFs": {
+        "position": [
+          0.7518,
+          0.9287,
+          3.4022
+        ],
+        "target": [
+          0,
+          0.8787,
+          0.04
+        ]
+      }
+    },
+    "17_edits_preserved": {
+      "status": "PASS",
+      "shoulderWidth": 88,
+      "rightElbowDeg": 72,
+      "rightIndexPipDeg": 58
+    }
+  },
+  "viewports": {
+    "1920x1080": {
+      "name": "desktop-fhd",
+      "category": "desktop",
+      "status": "PASS",
+      "preservedState": true,
+      "sliderEditable": true,
+      "vw": 1920,
+      "vh": 1080,
+      "canvas": {
+        "width": 1330,
+        "height": 950,
+        "areaRatio": 0.609
+      },
+      "topBarOverlaps": [],
+      "bottomBarOverlaps": [],
+      "hasUnexpectedViewportHScroll": false
+    },
+    "1366x768": {
+      "name": "desktop-hd",
+      "category": "desktop",
+      "status": "PASS",
+      "preservedState": true,
+      "sliderEditable": true,
+      "vw": 1366,
+      "vh": 768,
+      "canvas": {
+        "width": 776,
+        "height": 638,
+        "areaRatio": 0.472
+      },
+      "topBarOverlaps": [],
+      "bottomBarOverlaps": [],
+      "hasUnexpectedViewportHScroll": false
+    },
+    "1280x800": {
+      "name": "desktop-1280",
+      "category": "desktop",
+      "status": "PASS",
+      "preservedState": true,
+      "sliderEditable": true,
+      "vw": 1280,
+      "vh": 800,
+      "canvas": {
+        "width": 690,
+        "height": 670,
+        "areaRatio": 0.451
+      },
+      "topBarOverlaps": [],
+      "bottomBarOverlaps": [],
+      "hasUnexpectedViewportHScroll": false
+    },
+    "1180x820": {
+      "name": "tablet-landscape-1180",
+      "category": "tablet-landscape",
+      "status": "PASS",
+      "preservedState": true,
+      "sliderEditable": true,
+      "vw": 1180,
+      "vh": 820,
+      "canvas": {
+        "width": 650,
+        "height": 655,
+        "areaRatio": 0.44
+      },
+      "topBarOverlaps": [],
+      "bottomBarOverlaps": [],
+      "hasUnexpectedViewportHScroll": false
+    },
+    "820x1180": {
+      "name": "tablet-portrait-820",
+      "category": "tablet-portrait",
+      "status": "PASS",
+      "preservedState": true,
+      "sliderEditable": true,
+      "vw": 820,
+      "vh": 1180,
+      "canvas": {
+        "width": 820,
+        "height": 915,
+        "areaRatio": 0.775
+      },
+      "topBarOverlaps": [],
+      "bottomBarOverlaps": [],
+      "hasUnexpectedViewportHScroll": false
+    },
+    "1024x768": {
+      "name": "tablet-landscape-1024",
+      "category": "tablet-landscape",
+      "status": "PASS",
+      "preservedState": true,
+      "sliderEditable": true,
+      "vw": 1024,
+      "vh": 768,
+      "canvas": {
+        "width": 719,
+        "height": 603,
+        "areaRatio": 0.552
+      },
+      "topBarOverlaps": [],
+      "bottomBarOverlaps": [],
+      "hasUnexpectedViewportHScroll": false
+    },
+    "768x1024": {
+      "name": "tablet-portrait-768",
+      "category": "tablet-portrait",
+      "status": "PASS",
+      "preservedState": true,
+      "sliderEditable": true,
+      "vw": 768,
+      "vh": 1024,
+      "canvas": {
+        "width": 768,
+        "height": 759,
+        "areaRatio": 0.741
+      },
+      "topBarOverlaps": [],
+      "bottomBarOverlaps": [],
+      "hasUnexpectedViewportHScroll": false
+    },
+    "440x956": {
+      "name": "mobile-iphone16pm-portrait",
+      "category": "mobile-portrait",
+      "status": "PASS",
+      "preservedState": true,
+      "sliderEditable": true,
+      "vw": 440,
+      "vh": 956,
+      "canvas": {
+        "width": 440,
+        "height": 643,
+        "areaRatio": 0.673
+      },
+      "topBarOverlaps": [],
+      "bottomBarOverlaps": [],
+      "hasUnexpectedViewportHScroll": false
+    },
+    "956x440": {
+      "name": "mobile-iphone16pm-landscape",
+      "category": "mobile-landscape",
+      "status": "PASS",
+      "preservedState": true,
+      "sliderEditable": true,
+      "vw": 956,
+      "vh": 440,
+      "canvas": {
+        "width": 656,
+        "height": 303,
+        "areaRatio": 0.473
+      },
+      "topBarOverlaps": [],
+      "bottomBarOverlaps": [],
+      "hasUnexpectedViewportHScroll": false
+    },
+    "390x844": {
+      "name": "mobile-390-portrait",
+      "category": "mobile-portrait",
+      "status": "PASS",
+      "preservedState": true,
+      "sliderEditable": true,
+      "vw": 390,
+      "vh": 844,
+      "canvas": {
+        "width": 390,
+        "height": 531,
+        "areaRatio": 0.629
+      },
+      "topBarOverlaps": [],
+      "bottomBarOverlaps": [],
+      "hasUnexpectedViewportHScroll": false
+    },
+    "844x390": {
+      "name": "mobile-844-landscape",
+      "category": "mobile-landscape",
+      "status": "PASS",
+      "preservedState": true,
+      "sliderEditable": true,
+      "vw": 844,
+      "vh": 390,
+      "canvas": {
+        "width": 844,
+        "height": 253,
+        "areaRatio": 0.649
+      },
+      "topBarOverlaps": [],
+      "bottomBarOverlaps": [],
+      "hasUnexpectedViewportHScroll": false
+    },
+    "360x800": {
+      "name": "mobile-360-portrait",
+      "category": "mobile-portrait",
+      "status": "PASS",
+      "preservedState": true,
+      "sliderEditable": true,
+      "vw": 360,
+      "vh": 800,
+      "canvas": {
+        "width": 360,
+        "height": 487,
+        "areaRatio": 0.609
+      },
+      "topBarOverlaps": [],
+      "bottomBarOverlaps": [],
+      "hasUnexpectedViewportHScroll": false
+    }
+  },
+  "performance": {
+    "durationMs": 30013,
+    "totalFrames": 1801,
+    "avgFps": 60.01,
+    "p95FrameMs": 17,
+    "maxFrameMs": 18.3,
+    "jsHeapStartMB": 20,
+    "jsHeapEndMB": 20
+  },
+  "screenshots": [
+    "01_normal_studio.png",
+    "02_fullscreen_both_open.png",
+    "04_fullscreen_right_only.png",
+    "03_fullscreen_left_only.png",
+    "05_fullscreen_both_closed.png",
+    "07_fullscreen_param_edit.png",
+    "06_presentation_mode.png",
+    "12_font_scale_170.png",
+    "08_tablet_landscape.png",
+    "09_tablet_portrait.png",
+    "10_mobile_portrait.png",
+    "11_mobile_landscape.png"
+  ],
+  "externalRequestsCount": 0,
+  "failed404Count": 0,
+  "consoleErrorsCount": 0,
+  "errors": []
+}

@@ -2,143 +2,339 @@
 <html lang="zh-Hant">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>J-Genesis Phase 0.1 — 成年男性人體原型驗證頁</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>J-Genesis｜創世・3D 建模工作室</title>
   </head>
   <body>
-    <div id="app">
+    <div id="app" class="studio-shell" data-font-scale="100">
+      <!-- Top Main Studio Bar -->
       <header class="topbar" role="banner">
-        <div class="brand">
-          <span class="brand-badge">PHASE 0.1</span>
-          <h1>J-Genesis 人體原型驗證頁</h1>
-          <label class="template-select-wrap" for="template-select">
-            <span class="sr-only">選擇人體原型模板</span>
-            <select id="template-select" class="template-select" title="切換人體原型模板"></select>
-          </label>
-          <span id="template-meta" class="meta-pill">載入原型中…</span>
+        <div class="topbar-left">
+          <button id="btn-toggle-left" type="button" class="icon-btn" title="切換模型階層面板" aria-label="切換模型階層面板"></button>
+          <div class="brand">
+            <span class="brand-logo" aria-hidden="true">JG</span>
+            <div class="brand-text">
+              <span class="brand-name">J-Genesis</span>
+              <span class="brand-sub">創世・3D 建模工作室</span>
+            </div>
+          </div>
+          <button id="btn-project-title" type="button" class="project-pill" title="開啟專案管理與重新命名">
+            <span id="project-name-label">未命名人物專案</span>
+            <span id="autosave-indicator" class="autosave-dot" title="本機自動儲存狀態">已同步</span>
+          </button>
         </div>
-        <div class="topbar-actions">
-          <button id="btn-load-example" type="button" class="btn btn-secondary">
-            <span class="icon" aria-hidden="true">◈</span> 載入範例
+
+        <nav class="main-menu" aria-label="主選單">
+          <button id="menu-file" type="button" class="menu-btn">檔案</button>
+          <button id="menu-edit" type="button" class="menu-btn">編輯</button>
+          <button id="menu-human" type="button" class="menu-btn active" aria-current="page">人體</button>
+          <button id="menu-pose" type="button" class="menu-btn">姿勢</button>
+          <button type="button" class="menu-btn menu-disabled" disabled title="Phase 4 開發中（請見 EXPRESSION_EDITOR.md）">
+            表情 <span class="dev-badge">開發中</span>
           </button>
-          <button id="btn-import" type="button" class="btn btn-secondary">
-            <span class="icon" aria-hidden="true">⇪</span> 讀取專案 JSON
+          <button type="button" class="menu-btn menu-disabled" disabled title="Phase 5 開發中">
+            材質 <span class="dev-badge">開發中</span>
           </button>
-          <input id="file-import" type="file" accept=".json,application/json" hidden />
-          <button id="btn-export" type="button" class="btn btn-primary">
-            <span class="icon" aria-hidden="true">⇩</span> 另存專案 JSON
+          <button type="button" class="menu-btn menu-disabled" disabled title="Phase 7 開發中">
+            動畫 <span class="dev-badge">開發中</span>
           </button>
-          <button id="btn-reset-all" type="button" class="btn btn-warn">
-            <span class="icon" aria-hidden="true">↺</span> 全部重置
+          <button type="button" class="menu-btn menu-disabled" disabled title="Phase 6 開發中">
+            輸出 <span class="dev-badge">開發中</span>
           </button>
+        </nav>
+
+        <div class="topbar-right">
+          <button id="btn-undo" type="button" class="tool-btn" disabled title="復原（Ctrl+Z / Cmd+Z）"></button>
+          <button id="btn-redo" type="button" class="tool-btn" disabled title="重做（Ctrl+Y / Cmd+Shift+Z）"></button>
+          <button id="btn-save" type="button" class="tool-btn btn-accent" title="儲存至本機專案庫（Ctrl+S）"></button>
+          <button id="btn-settings" type="button" class="tool-btn" title="工作室設定與字級"></button>
+          <button id="btn-presentation" type="button" class="tool-btn" aria-pressed="false" title="純展示模式（3D 視區按 Tab 快速切換）"></button>
+          <button id="btn-fullscreen" type="button" class="tool-btn" aria-pressed="false" title="切換全螢幕工作模式（保留完整編輯面板）"></button>
+          <button id="btn-toggle-right" type="button" class="icon-btn" title="切換屬性面板" aria-label="切換屬性面板"></button>
         </div>
       </header>
 
+      <!-- Global Status / Error / Autosave Recovery Banner -->
       <div id="status-banner" class="status-banner hidden" role="alert" aria-live="assertive">
-        <span class="status-icon" aria-hidden="true">⚠</span>
-        <span id="status-message"></span>
-        <button id="btn-dismiss-banner" type="button" class="banner-close" aria-label="關閉訊息">✕</button>
+        <span id="status-icon" class="status-icon"></span>
+        <span id="status-message" class="status-message"></span>
+        <div id="status-actions" class="status-actions"></div>
+        <button id="btn-dismiss-banner" type="button" class="banner-close" aria-label="關閉訊息"></button>
       </div>
 
-      <main class="workspace">
-        <section class="viewport-pane" aria-label="3D 檢視視窗">
-          <div id="canvas-host" class="canvas-host"></div>
+      <!-- Main Workspace Grid -->
+      <main id="workspace" class="workspace">
+        <!-- Mobile / Tablet-Portrait Backdrop for Slide-over Hierarchy Drawer -->
+        <div id="drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
 
-          <div class="viewport-toolbar top-left" role="toolbar" aria-label="取景預設">
-            <button data-camera="front" type="button" class="cam-btn active">正面全身</button>
-            <button data-camera="side" type="button" class="cam-btn">側面全身</button>
-            <button data-camera="back" type="button" class="cam-btn">背面全身</button>
-            <button data-camera="shoulderTopDown" type="button" class="cam-btn">肩部俯視</button>
-            <button data-camera="upperBody" type="button" class="cam-btn">上半身</button>
-            <button data-camera="faceFront" type="button" class="cam-btn">臉部正面</button>
-            <button data-camera="faceSide" type="button" class="cam-btn">臉部側面</button>
-            <button data-camera="hairCloseup" type="button" class="cam-btn">頭髮特寫</button>
-            <button data-camera="rightHand" type="button" class="cam-btn">右手近景</button>
-            <button data-camera="feet" type="button" class="cam-btn">雙足近景</button>
-            <button id="btn-reset-view" type="button" class="cam-btn cam-reset">重置視角</button>
+        <!-- Left Collapsible & Resizable Model Management Panel -->
+        <aside id="left-panel" class="side-panel left-panel" aria-label="模型管理階層面板">
+          <div class="panel-header">
+            <h2 class="panel-title">模型階層</h2>
+            <div class="panel-header-actions">
+              <button id="btn-collapse-left" type="button" class="mini-icon-btn" title="收合模型階層" aria-label="收合模型階層"></button>
+            </div>
           </div>
 
-          <div class="viewport-toolbar bottom-left" role="group" aria-label="渲染樣式與描邊">
-            <span class="toolbar-label">渲染</span>
-            <button data-style="toon3" type="button" class="style-btn active">三階賽璐璐</button>
-            <button data-style="clay" type="button" class="style-btn">素模</button>
-            <span class="toolbar-sep" aria-hidden="true">|</span>
-            <label class="outline-toggle">
-              <input id="chk-outline" type="checkbox" checked />
-              <span>描邊</span>
-            </label>
-            <label class="outline-width-wrap" for="slider-outline-width">
-              <span class="toolbar-label">粗細</span>
-              <input
-                id="slider-outline-width"
-                type="range"
-                min="0.5"
-                max="3.0"
-                step="0.1"
-                value="1.4"
-                class="mini-slider"
-              />
-              <span id="val-outline-width" class="mini-val">1.4</span>
-            </label>
+          <div class="panel-subbar">
+            <label class="sr-only" for="template-select">人體原型模板</label>
+            <select id="template-select" class="studio-select" title="切換人體原型模板"></select>
           </div>
 
-          <div id="hud-overlay" class="hud-overlay" aria-live="polite">
-            <span id="hud-binding-status">綁定檢查：待載入</span>
-            <span class="hud-sep">|</span>
-            <span id="hud-fps">FPS: --</span>
+          <div id="anatomy-tree" class="anatomy-tree" role="tree" aria-label="人體結構階層"></div>
+        </aside>
+
+        <div id="resizer-left" class="panel-resizer" role="separator" aria-orientation="vertical" aria-label="調整左側面板寬度"></div>
+
+        <!-- Center 3D Viewport (Highest Priority Area) -->
+        <section id="viewport-pane" class="viewport-pane" aria-label="中央 3D 建模工作區">
+          <div id="canvas-host" class="canvas-host" tabindex="0" aria-label="3D 模型互動畫布（按 Tab 切換純展示模式）"></div>
+
+          <!-- Floating Restore Bar shown ONLY in Presentation Mode (touch & desktop accessible) -->
+          <div id="presentation-bar" class="presentation-bar hidden" role="region" aria-label="純展示模式控制">
+            <span class="presentation-badge">純展示模式</span>
+            <button id="btn-exit-presentation" type="button" class="presentation-restore-btn"></button>
+          </div>
+
+          <!-- Top-Left Viewport Overlay: Active Part Selection Pill -->
+          <div class="viewport-top-left">
+            <div id="selection-pill" class="selection-pill hidden" role="status" aria-live="polite">
+              <span class="selection-dot" aria-hidden="true"></span>
+              <span id="selection-label">未選取部位</span>
+              <button id="btn-focus-selected" type="button" class="pill-action">聚焦</button>
+              <button id="btn-clear-selected" type="button" class="pill-action">取消</button>
+            </div>
+          </div>
+
+          <!-- Top-Right Interactive 3D ViewCube Navigation Widget -->
+          <div class="viewcube-widget" aria-label="立體視角導航方塊">
+            <div class="viewcube-stage">
+              <div id="viewcube-cube" class="viewcube-cube">
+                <button data-vc="front" type="button" class="vc-face vc-front" title="正面">前</button>
+                <button data-vc="back" type="button" class="vc-face vc-back" title="背面">後</button>
+                <button data-vc="leftSide" type="button" class="vc-face vc-left" title="左側">左</button>
+                <button data-vc="rightSide" type="button" class="vc-face vc-right" title="右側">右</button>
+                <button data-vc="topDown" type="button" class="vc-face vc-top" title="俯視">頂</button>
+                <button data-vc="bottomUp" type="button" class="vc-face vc-bottom" title="仰視">底</button>
+              </div>
+            </div>
+            <div class="viewcube-quick">
+              <button data-vc="front" type="button" class="vc-chip">正</button>
+              <button data-vc="back" type="button" class="vc-chip">背</button>
+              <button data-vc="leftSide" type="button" class="vc-chip">左</button>
+              <button data-vc="rightSide" type="button" class="vc-chip">右</button>
+              <button data-vc="topDown" type="button" class="vc-chip">俯</button>
+              <button data-vc="bottomUp" type="button" class="vc-chip">仰</button>
+              <button data-vc="isometric" type="button" class="vc-chip vc-iso">等角</button>
+            </div>
+          </div>
+
+          <!-- Toggleable Technical Information HUD (Hidden by default per Section IV) -->
+          <div id="tech-hud" class="tech-hud hidden" aria-label="技術效能與模型資訊">
+            <div class="tech-hud-header">
+              <strong>模型與效能資訊</strong>
+              <button id="btn-close-tech-hud" type="button" class="mini-icon-btn" aria-label="關閉技術資訊"></button>
+            </div>
+            <dl class="tech-hud-grid">
+              <div><dt>模板</dt><dd id="hud-template">--</dd></div>
+              <div><dt>FPS</dt><dd id="hud-fps">--</dd></div>
+              <div><dt>三角面</dt><dd id="hud-tris">--</dd></div>
+              <div><dt>骨骼／形態鍵</dt><dd id="hud-rig">--</dd></div>
+              <div><dt>身高／頭身比</dt><dd id="hud-height">--</dd></div>
+              <div><dt>畫質／投影</dt><dd id="hud-quality">--</dd></div>
+            </dl>
+            <div id="hud-binding" class="tech-hud-binding">綁定檢查中…</div>
           </div>
         </section>
 
-        <aside class="control-pane" aria-label="原型參數控制面板">
-          <section class="panel-section">
-            <div class="section-header">
-              <h2>局部形態變形</h2>
-              <span class="section-hint">0～100（中立 50）</span>
-            </div>
-            <div id="shape-controls" class="controls-list"></div>
-          </section>
+        <div id="resizer-right" class="panel-resizer" role="separator" aria-orientation="vertical" aria-label="調整右側面板寬度"></div>
 
-          <section class="panel-section">
-            <div class="section-header">
-              <h2>骨架局部控制</h2>
-              <span class="section-hint">相對伸直屈曲角度</span>
+        <!-- Right Collapsible & Resizable Property Panel (Becomes Draggable 3-Snap Sheet on Mobile Portrait) -->
+        <aside id="right-panel" class="side-panel right-panel" aria-label="參數屬性面板">
+          <!-- Mobile Portrait Drag Handle & 3-State Snap Controls -->
+          <div id="mobile-sheet-bar" class="mobile-sheet-bar">
+            <div id="mobile-sheet-handle" class="mobile-sheet-handle" aria-hidden="true"><span></span></div>
+            <div class="mobile-snap-btns" role="group" aria-label="面板高度狀態">
+              <button data-snap="min" type="button" class="snap-btn">最小</button>
+              <button data-snap="mid" type="button" class="snap-btn">中等</button>
+              <button data-snap="full" type="button" class="snap-btn">展開</button>
             </div>
-            <div id="pose-controls" class="controls-list"></div>
-          </section>
+          </div>
 
-          <section class="panel-section">
-            <div class="section-header">
-              <h2>模型座標實測（mm）</h2>
-              <span class="section-hint">即時由變形頂點計算</span>
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <h2 id="inspector-title" class="panel-title">屬性：人體</h2>
+              <span id="inspector-count" class="count-pill">6 項</span>
             </div>
-            <dl id="measurement-list" class="measurement-grid">
-              <div class="measure-item">
-                <dt>肩峰寬度</dt>
-                <dd id="m-shoulder">-- mm</dd>
-              </div>
-              <div class="measure-item">
-                <dt>右上臂中段寬</dt>
-                <dd id="m-upperarm">-- mm</dd>
-              </div>
-              <div class="measure-item">
-                <dt>雙眼中心距</dt>
-                <dd id="m-eyes">-- mm</dd>
-              </div>
-              <div class="measure-item">
-                <dt>鼻尖相對基準面</dt>
-                <dd id="m-nose">-- mm</dd>
-              </div>
-            </dl>
-          </section>
+            <div class="panel-header-actions">
+              <button id="btn-collapse-right" type="button" class="mini-icon-btn" title="收合屬性面板" aria-label="收合屬性面板"></button>
+            </div>
+          </div>
 
-          <section class="panel-section panel-details">
-            <div class="section-header">
-              <h2>原型綁定摘要</h2>
+          <!-- Filter Tabs & Search -->
+          <div class="inspector-tools">
+            <div class="tab-group" role="tablist" aria-label="參數檢視模式">
+              <button data-tab="part" type="button" role="tab" class="tab-btn active" aria-selected="true">目前部位</button>
+              <button data-tab="all" type="button" role="tab" class="tab-btn" aria-selected="false">全部參數</button>
+              <button data-tab="modified" type="button" role="tab" class="tab-btn" aria-selected="false">
+                已修改 <span id="modified-count-badge" class="badge-num">0</span>
+              </button>
             </div>
-            <div id="binding-report" class="binding-report">檢查中…</div>
-          </section>
+            <div class="search-row">
+              <span id="search-icon-slot" class="search-icon"></span>
+              <input id="param-search" type="search" class="search-input" placeholder="搜尋參數名稱…" aria-label="搜尋參數" />
+            </div>
+            <div class="reset-row">
+              <button id="btn-reset-category" type="button" class="sub-btn">分類重置</button>
+              <button id="btn-reset-all" type="button" class="sub-btn sub-btn-warn">全部重置</button>
+            </div>
+          </div>
+
+          <!-- Dynamic Parameter Controls -->
+          <div id="inspector-scroll" class="inspector-scroll">
+            <div id="part-notice" class="part-notice hidden"></div>
+            <div id="controls-container" class="controls-list"></div>
+
+            <!-- Live Model-Space Anatomical Measurements -->
+            <section class="measure-section" aria-label="即時人體尺寸量測">
+              <div class="measure-header">
+                <h3>即時尺寸量測（mm）</h3>
+                <span class="measure-hint">模型座標實算</span>
+              </div>
+              <dl class="measurement-grid">
+                <div class="measure-item"><dt>肩峰寬度</dt><dd id="m-shoulder">-- mm</dd></div>
+                <div class="measure-item"><dt>右上臂中段</dt><dd id="m-upperarm">-- mm</dd></div>
+                <div class="measure-item"><dt>雙眼中心距</dt><dd id="m-eyes">-- mm</dd></div>
+                <div class="measure-item"><dt>鼻尖前突</dt><dd id="m-nose">-- mm</dd></div>
+              </dl>
+            </section>
+          </div>
         </aside>
       </main>
+
+      <!-- Bottom Studio Toolbar -->
+      <footer class="bottom-bar" role="toolbar" aria-label="視窗與顯示工具列">
+        <div class="bottom-group">
+          <button data-camera="front" type="button" class="bar-btn" id="bt-full"></button>
+          <button data-camera="faceFront" type="button" class="bar-btn" id="bt-face"></button>
+          <button data-camera="rightHand" type="button" class="bar-btn" id="bt-hand"></button>
+          <button data-camera="feet" type="button" class="bar-btn" id="bt-feet"></button>
+        </div>
+        <span class="bar-sep" aria-hidden="true"></span>
+        <div class="bottom-group">
+          <button id="bt-projection" type="button" class="bar-btn" aria-pressed="false"></button>
+          <button id="bt-toon" type="button" class="bar-btn active" aria-pressed="true"></button>
+          <button id="bt-clay" type="button" class="bar-btn" aria-pressed="false"></button>
+          <button id="bt-wireframe" type="button" class="bar-btn" aria-pressed="false"></button>
+          <button id="bt-outline" type="button" class="bar-btn active" aria-pressed="true"></button>
+          <label class="outline-inline" for="slider-outline-width" title="描邊粗細">
+            <span>粗細</span>
+            <input id="slider-outline-width" type="range" min="0.5" max="3.0" step="0.1" value="1.4" class="mini-slider" />
+            <span id="val-outline-width" class="mini-val">1.4</span>
+          </label>
+          <button id="bt-grid" type="button" class="bar-btn active" aria-pressed="true"></button>
+          <button id="bt-info" type="button" class="bar-btn" aria-pressed="false"></button>
+        </div>
+      </footer>
+
+      <!-- Hidden File Input for JSON Import -->
+      <input id="file-import" type="file" accept=".json,application/json" hidden />
+
+      <!-- Project Management Modal (IndexedDB + JSON Exchange) -->
+      <div id="modal-projects" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-projects-title">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2 id="modal-projects-title">專案管理（本機 IndexedDB ＆ JSON）</h2>
+            <button data-close-modal="modal-projects" type="button" class="mini-icon-btn modal-close-btn" aria-label="關閉"></button>
+          </div>
+          <div class="modal-body">
+            <div class="form-row">
+              <label for="input-project-name">專案名稱</label>
+              <div class="input-with-btn">
+                <input id="input-project-name" type="text" class="text-input" maxlength="80" placeholder="輸入專案名稱" />
+                <button id="btn-rename-project" type="button" class="btn-secondary">套用名稱</button>
+              </div>
+            </div>
+
+            <div class="modal-action-grid">
+              <button id="pm-new" type="button" class="btn-secondary">建立新專案</button>
+              <button id="pm-save" type="button" class="btn-primary">儲存專案</button>
+              <button id="pm-save-as" type="button" class="btn-secondary">另存新檔</button>
+              <button id="pm-load-example" type="button" class="btn-secondary">載入範例專案</button>
+              <button id="pm-export-json" type="button" class="btn-secondary">匯出 JSON 檔</button>
+              <button id="pm-import-json" type="button" class="btn-secondary">匯入 JSON 檔</button>
+            </div>
+
+            <div class="recent-section">
+              <h3>最近專案（本機 IndexedDB）</h3>
+              <div id="recent-projects-list" class="recent-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Studio Settings Modal (Font Scale 100-200%, Quality, Scene Options) -->
+      <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2 id="modal-settings-title">工作室設定與顯示選項</h2>
+            <button data-close-modal="modal-settings" type="button" class="mini-icon-btn modal-close-btn" aria-label="關閉"></button>
+          </div>
+          <div class="modal-body">
+            <div class="form-row">
+              <label>介面字級（不重疊、不截斷）</label>
+              <div id="font-scale-group" class="chip-group" role="group" aria-label="介面字級">
+                <button data-scale="100" type="button" class="chip-btn active">100%</button>
+                <button data-scale="120" type="button" class="chip-btn">120%</button>
+                <button data-scale="140" type="button" class="chip-btn">140%</button>
+                <button data-scale="150" type="button" class="chip-btn">150%</button>
+                <button data-scale="170" type="button" class="chip-btn">170%</button>
+                <button data-scale="200" type="button" class="chip-btn">200%</button>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <label for="select-quality">渲染畫質預設</label>
+              <select id="select-quality" class="studio-select">
+                <option value="auto">自動畫質（推薦｜平衡清晰度與幀率）</option>
+                <option value="low">低畫質（最高幀率與省電）</option>
+                <option value="medium">中畫質（標準 1024 陰影）</option>
+                <option value="high">高畫質（高 DPR ＆ 2048 陰影）</option>
+              </select>
+            </div>
+
+            <div class="form-row">
+              <label>工作區輔助顯示</label>
+              <div class="toggle-grid">
+                <label class="check-card"><input id="set-grid" type="checkbox" checked /> <span>地面網格</span></label>
+                <label class="check-card"><input id="set-shadow" type="checkbox" checked /> <span>地面陰影</span></label>
+                <label class="check-card"><input id="set-axes" type="checkbox" /> <span>世界座標軸</span></label>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <label>視窗背景顏色</label>
+              <div id="bg-color-group" class="chip-group" role="group" aria-label="視窗背景顏色">
+                <button data-bg="#11141b" type="button" class="chip-btn">深石墨黑</button>
+                <button data-bg="#1b1f28" type="button" class="chip-btn active">深藍灰</button>
+                <button data-bg="#2a313e" type="button" class="chip-btn">中藍灰</button>
+                <button data-bg="#525a69" type="button" class="chip-btn">中性灰</button>
+              </div>
+            </div>
+
+            <div class="form-row about-section">
+              <label>關於與版本資訊</label>
+              <dl class="about-grid">
+                <div><dt>系統名稱</dt><dd id="about-app-name">J-Genesis</dd></div>
+                <div><dt>目前版本</dt><dd id="about-version">v0.1.1</dd></div>
+                <div><dt>開發階段</dt><dd id="about-phase">Phase 1.1</dd></div>
+                <div><dt>建置日期</dt><dd id="about-build-date">--</dd></div>
+                <div><dt>Git Commit</dt><dd id="about-commit">--</dd></div>
+              </dl>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

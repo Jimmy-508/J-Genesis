@@ -1,18 +1,31 @@
 import type { TemplateRegistryEntry } from './types';
 
+/**
+ * Resolves a project-relative static asset path against Vite's configured BASE_URL
+ * (e.g. '/J-Genesis/' on GitHub Pages and local preview). Never depends on localhost
+ * or fragile relative paths when the URL lacks a trailing slash.
+ */
+export function resolveAssetUrl(relPath: string): string {
+  const env = (import.meta as unknown as { env?: { BASE_URL?: string } }).env;
+  const base = env?.BASE_URL || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  const clean = relPath.replace(/^\.?\//, '');
+  return `${normalizedBase}${clean}`;
+}
+
 export const TEMPLATE_REGISTRY: readonly TemplateRegistryEntry[] = [
   {
     templateId: 'jg-adult-male',
     templateVersion: '0.1.0',
     label: '成年男性原型 174cm（預設）',
-    manifestUrl: './assets/jg-adult-male.template.json',
+    manifestUrl: resolveAssetUrl('assets/jg-adult-male.template.json'),
     isDefault: true,
   },
   {
     templateId: 'jg-adult-demo',
     templateVersion: '0.2.0',
     label: '中性原型 Phase 0（保留版）',
-    manifestUrl: './assets/jg-adult-demo.template.json',
+    manifestUrl: resolveAssetUrl('assets/jg-adult-demo.template.json'),
   },
 ];
 

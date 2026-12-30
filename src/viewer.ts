@@ -1,38 +1,83 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { CameraPreset } from './types';
+import type { CameraPreset, ProjectionMode, QualityPreset } from './types';
 
 export interface CameraTargetProviders {
   getHeadTarget: () => THREE.Vector3;
   getRightHandTarget: () => THREE.Vector3;
+  getLeftHandTarget: () => THREE.Vector3;
   getRightElbowTarget: () => THREE.Vector3;
   getShoulderCenterTarget: () => THREE.Vector3;
   getHeightMeters: () => number;
 }
 
+interface CameraTransition {
+  startTime: number;
+  durationMs: number;
+  fromPos: THREE.Vector3;
+  toPos: THREE.Vector3;
+  fromTarget: THREE.Vector3;
+  toTarget: THREE.Vector3;
+}
+
 export class ViewportScene {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
-  readonly camera: THREE.PerspectiveCamera;
+  readonly perspCamera: THREE.PerspectiveCamera;
+  readonly orthoCamera: THREE.OrthographicCamera;
+  camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
   readonly controls: OrbitControls;
 
   private readonly host: HTMLElement;
   private readonly resizeObserver: ResizeObserver;
+  private readonly keyLight: THREE.DirectionalLight;
+  private readonly floorMesh: THREE.Mesh;
+  private readonly gridHelper: THREE.GridHelper;
+  private readonly axesHelper: THREE.AxesHelper;
+
   private providers: CameraTargetProviders | null = null;
   private currentPreset: CameraPreset = 'front';
+  private projectionMode: ProjectionMode = 'perspective';
+  private qualityPreset: QualityPreset = 'auto';
   private rafId = 0;
+
+  // Smooth transition & idle throttling state
+  private transition: CameraTransition | null = null;
+  private dirtyFrames = 12;
+  private continuousBenchmark = false;
+  private isHidden = false;
+  private isContextLost = false;
+  private lastShadowUpdateMs = 0;
+  private shadowSettleTimer: number | null = null;
 
   // FPS tracking
   private fpsFrames = 0;
   private fpsLastTime = performance.now();
   private lastFps = 0;
+
+  // Callbacks
   private onFpsUpdate: ((fps: number) => void) | null = null;
   private onBeforeRender: (() => void) | null = null;
+  private onCameraOrientation: ((cam: THREE.Camera) => void) | null = null;
+  private onSingleTap: ((ndcX: number, ndcY: number) => void) | null = null;
+  private onDoubleTap: ((ndcX: number, ndcY: number) => void) | null = null;
+  private onContextStatus: ((lost: boolean) => void) | null = null;
+
+  // Pointer gesture disambiguation (mouse + touch + stylus)
+  private activePointers = new Map<number, { x: number; y: number }>();
+  private gestureStartPos: { x: number; y: number } | null = null;
+  private gestureStartTime = 0;
+  private gestureMaxPointers = 0;
+  private gestureMoved = false;
+  private lastTapTime = 0;
+  private lastTapPos: { x: number; y: number } | null = null;
+  private pendingSingleTapTimer: number | null = null;
 
   constructor(host: HTMLElement) {
     this.host = host;
     const width = Math.max(host.clientWidth, 320);
     const height = Math.max(host.clientHeight, 240);
+    const aspect = width / height;
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -40,14 +85,11 @@ export class ViewportScene {
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
-    // Optimal pixel ratio for crisp rendering and sustained >=45 FPS on Intel UHD Graphics 630
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     this.renderer.setSize(width, height, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    // Update shadow map on demand when geometry/pose changes (saves full shadow pass on pure orbit frames!)
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
     host.appendChild(this.renderer.domElement);
@@ -55,29 +97,50 @@ export class ViewportScene {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x1b1f28);
 
-    this.camera = new THREE.PerspectiveCamera(34, width / height, 0.04, 30);
+    this.perspCamera = new THREE.PerspectiveCamera(34, aspect, 0.04, 30);
+    this.orthoCamera = new THREE.OrthographicCamera(-aspect, aspect, 1, -1, 0.04, 30);
+    this.camera = this.perspCamera;
+
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.08;
+    this.controls.dampingFactor = 0.09;
     this.controls.minDistance = 0.18;
-    this.controls.maxDistance = 6.5;
+    this.controls.maxDistance = 7.5;
     this.controls.screenSpacePanning = true;
+    this.controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
 
-    this.setupWorldLighting();
-    this.setupStageFloor();
-    this.setCameraPreset('front');
+    this.controls.addEventListener('start', () => {
+      // Manual user drag/zoom cancels any programmatic camera transition smoothly
+      this.transition = null;
+      this.requestFrames(18);
+    });
+    this.controls.addEventListener('change', () => {
+      this.requestFrames(10);
+    });
+
+    this.keyLight = this.setupWorldLighting();
+    const stage = this.setupStageFloor();
+    this.floorMesh = stage.floor;
+    this.gridHelper = stage.grid;
+    this.axesHelper = new THREE.AxesHelper(0.65);
+    this.axesHelper.visible = false;
+    this.scene.add(this.axesHelper);
+
+    this.setQualityPreset('auto');
+    this.setCameraPreset('front', false);
+
+    this.bindPointerGestures();
+    this.bindLifecycleEvents();
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(host);
     this.startLoop();
   }
 
-  /**
-   * Fixed world-space studio 3-point cel lighting (RENDERING.md):
-   * Key light casts clean shadows without acne; cool opposite fill + rim accent
-   * highlight facial planes, clavicles, pecs, deltoids, abs, and hair layers.
-   */
-  private setupWorldLighting(): void {
+  private setupWorldLighting(): THREE.DirectionalLight {
     const keyLight = new THREE.DirectionalLight(0xfff7ee, 2.35);
     keyLight.position.set(2.2, 3.1, 2.7);
     keyLight.castShadow = true;
@@ -92,18 +155,18 @@ export class ViewportScene {
     keyLight.shadow.normalBias = 0.022;
     this.scene.add(keyLight);
 
-    // Cool fill light from back-left to separate shadow planes & muscle definition
     const fillLight = new THREE.DirectionalLight(0x9ab5df, 0.72);
     fillLight.position.set(-2.5, 1.5, -1.7);
     this.scene.add(fillLight);
 
-    // Low hemisphere base for natural shadow legibility
     const hemi = new THREE.HemisphereLight(0xdce6f5, 0x353b48, 0.40);
     this.scene.add(hemi);
+
+    return keyLight;
   }
 
-  private setupStageFloor(): void {
-    const floorGeo = new THREE.CircleGeometry(1.45, 64);
+  private setupStageFloor(): { floor: THREE.Mesh; grid: THREE.GridHelper } {
+    const floorGeo = new THREE.CircleGeometry(1.5, 64);
     const floorMat = new THREE.MeshStandardMaterial({
       color: 0x222733,
       roughness: 0.95,
@@ -118,6 +181,107 @@ export class ViewportScene {
     const grid = new THREE.GridHelper(2.4, 24, 0x3d4759, 0x2b3240);
     grid.position.y = 0.0;
     this.scene.add(grid);
+    return { floor, grid };
+  }
+
+  private bindPointerGestures(): void {
+    const el = this.renderer.domElement;
+
+    el.addEventListener('pointerdown', (ev) => {
+      this.requestFrames(16);
+      // Only track primary button for mouse; all touches/stylus for touch/pen
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+
+      this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (this.activePointers.size === 1) {
+        this.gestureStartPos = { x: ev.clientX, y: ev.clientY };
+        this.gestureStartTime = performance.now();
+        this.gestureMaxPointers = 1;
+        this.gestureMoved = false;
+      } else {
+        this.gestureMaxPointers = Math.max(this.gestureMaxPointers, this.activePointers.size);
+        this.gestureMoved = true; // multi-touch pinch/pan never counts as click selection
+      }
+    });
+
+    el.addEventListener('pointermove', (ev) => {
+      if (!this.activePointers.has(ev.pointerId)) return;
+      this.requestFrames(12);
+      this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (this.gestureStartPos && !this.gestureMoved) {
+        const dist = Math.hypot(
+          ev.clientX - this.gestureStartPos.x,
+          ev.clientY - this.gestureStartPos.y
+        );
+        if (dist >= 6) {
+          this.gestureMoved = true;
+        }
+      }
+    });
+
+    const handleEnd = (ev: PointerEvent, cancelled: boolean) => {
+      const wasTracked = this.activePointers.delete(ev.pointerId);
+      if (!wasTracked || cancelled) return;
+
+      const elapsed = performance.now() - this.gestureStartTime;
+      const isCleanTap =
+        this.activePointers.size === 0 &&
+        this.gestureMaxPointers === 1 &&
+        !this.gestureMoved &&
+        elapsed < 340 &&
+        this.gestureStartPos !== null;
+
+      if (!isCleanTap) return;
+
+      const rect = el.getBoundingClientRect();
+      const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+
+      const now = performance.now();
+      const isDouble =
+        this.lastTapPos !== null &&
+        now - this.lastTapTime < 320 &&
+        Math.hypot(ev.clientX - this.lastTapPos.x, ev.clientY - this.lastTapPos.y) < 18;
+
+      if (isDouble) {
+        if (this.pendingSingleTapTimer !== null) {
+          window.clearTimeout(this.pendingSingleTapTimer);
+          this.pendingSingleTapTimer = null;
+        }
+        this.lastTapTime = 0;
+        this.lastTapPos = null;
+        this.onDoubleTap?.(ndcX, ndcY);
+      } else {
+        this.lastTapTime = now;
+        this.lastTapPos = { x: ev.clientX, y: ev.clientY };
+        // Fire single-tap selection immediately for responsive feedback
+        this.onSingleTap?.(ndcX, ndcY);
+      }
+    };
+
+    el.addEventListener('pointerup', (ev) => handleEnd(ev, false));
+    el.addEventListener('pointercancel', (ev) => handleEnd(ev, true));
+    el.addEventListener('wheel', () => this.requestFrames(16), { passive: true });
+  }
+
+  private bindLifecycleEvents(): void {
+    document.addEventListener('visibilitychange', () => {
+      this.isHidden = document.hidden;
+      if (!this.isHidden) this.requestFrames(10);
+    });
+
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('webglcontextlost', (ev) => {
+      ev.preventDefault();
+      this.isContextLost = true;
+      this.onContextStatus?.(true);
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.isContextLost = false;
+      this.renderer.shadowMap.needsUpdate = true;
+      this.requestFrames(20);
+      this.onContextStatus?.(false);
+    });
   }
 
   setTargetProviders(providers: CameraTargetProviders): void {
@@ -132,6 +296,31 @@ export class ViewportScene {
     this.onBeforeRender = cb;
   }
 
+  setCameraOrientationCallback(cb: (cam: THREE.Camera) => void): void {
+    this.onCameraOrientation = cb;
+  }
+
+  setTapCallbacks(
+    onSingleTap: (ndcX: number, ndcY: number) => void,
+    onDoubleTap: (ndcX: number, ndcY: number) => void
+  ): void {
+    this.onSingleTap = onSingleTap;
+    this.onDoubleTap = onDoubleTap;
+  }
+
+  setContextStatusCallback(cb: (lost: boolean) => void): void {
+    this.onContextStatus = cb;
+  }
+
+  setContinuousBenchmarkMode(enabled: boolean): void {
+    this.continuousBenchmark = enabled;
+    if (enabled) this.requestFrames(60);
+  }
+
+  requestFrames(count = 12): void {
+    this.dirtyFrames = Math.max(this.dirtyFrames, count);
+  }
+
   getLastFps(): number {
     return this.lastFps;
   }
@@ -140,23 +329,197 @@ export class ViewportScene {
     return this.currentPreset;
   }
 
-  markShadowDirty(): void {
-    this.renderer.shadowMap.needsUpdate = true;
+  getProjectionMode(): ProjectionMode {
+    return this.projectionMode;
   }
 
-  /**
-   * Moves camera and OrbitControls rotation target to the requested framing preset.
-   * Never alters character parameters or pose.
-   */
-  setCameraPreset(preset: CameraPreset): void {
+  getQualityPreset(): QualityPreset {
+    return this.qualityPreset;
+  }
+
+  getCameraState(): { position: [number, number, number]; target: [number, number, number] } {
+    return {
+      position: [
+        +this.camera.position.x.toFixed(4),
+        +this.camera.position.y.toFixed(4),
+        +this.camera.position.z.toFixed(4),
+      ],
+      target: [
+        +this.controls.target.x.toFixed(4),
+        +this.controls.target.y.toFixed(4),
+        +this.controls.target.z.toFixed(4),
+      ],
+    };
+  }
+
+  markShadowDirty(forceNow = false): void {
+    const now = performance.now();
+    if (forceNow || now - this.lastShadowUpdateMs >= 160) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.lastShadowUpdateMs = now;
+      this.requestFrames(6);
+    } else {
+      if (this.shadowSettleTimer !== null) window.clearTimeout(this.shadowSettleTimer);
+      this.shadowSettleTimer = window.setTimeout(() => {
+        this.shadowSettleTimer = null;
+        this.renderer.shadowMap.needsUpdate = true;
+        this.lastShadowUpdateMs = performance.now();
+        this.requestFrames(4);
+      }, 160);
+    }
+  }
+
+  setGridVisible(visible: boolean): void {
+    this.gridHelper.visible = visible;
+    this.requestFrames(4);
+  }
+
+  setShadowVisible(visible: boolean): void {
+    this.keyLight.castShadow = visible;
+    this.floorMesh.receiveShadow = visible;
+    this.renderer.shadowMap.enabled = visible;
+    this.markShadowDirty(true);
+  }
+
+  setAxesVisible(visible: boolean): void {
+    this.axesHelper.visible = visible;
+    this.requestFrames(4);
+  }
+
+  setBackgroundColor(hex: string): void {
+    this.scene.background = new THREE.Color(hex);
+    this.requestFrames(4);
+  }
+
+  setQualityPreset(preset: QualityPreset): void {
+    this.qualityPreset = preset;
+    const rawDpr = window.devicePixelRatio || 1;
+    let dpr = Math.min(rawDpr, 1.25);
+    let shadowSize = 1024;
+    if (preset === 'low') {
+      dpr = 1.0;
+      shadowSize = 512;
+    } else if (preset === 'medium') {
+      dpr = Math.min(rawDpr, 1.25);
+      shadowSize = 1024;
+    } else if (preset === 'high') {
+      dpr = Math.min(rawDpr, 2.0);
+      shadowSize = 2048;
+    } else {
+      // Auto: crisp & sustained >=45-60 FPS on Intel UHD 630 & mobile devices
+      dpr = Math.min(rawDpr, 1.25);
+      shadowSize = 1024;
+    }
+    this.renderer.setPixelRatio(dpr);
+    if (this.keyLight.shadow.mapSize.width !== shadowSize) {
+      this.keyLight.shadow.mapSize.set(shadowSize, shadowSize);
+      if (this.keyLight.shadow.map) {
+        this.keyLight.shadow.map.dispose();
+        this.keyLight.shadow.map = null;
+      }
+      this.markShadowDirty(true);
+    }
+    this.handleResize();
+  }
+
+  private syncOrthoFrustum(): void {
+    const width = Math.max(this.host.clientWidth, 160);
+    const height = Math.max(this.host.clientHeight, 160);
+    const aspect = width / height;
+    const dist = Math.max(0.25, this.camera.position.distanceTo(this.controls.target));
+    const halfH = dist * Math.tan(THREE.MathUtils.degToRad(this.perspCamera.fov * 0.5));
+    this.orthoCamera.left = -halfH * aspect;
+    this.orthoCamera.right = halfH * aspect;
+    this.orthoCamera.top = halfH;
+    this.orthoCamera.bottom = -halfH;
+    this.orthoCamera.zoom = 1;
+    this.orthoCamera.updateProjectionMatrix();
+  }
+
+  setProjectionMode(mode: ProjectionMode): void {
+    if (this.projectionMode === mode) return;
+    const prevPos = this.camera.position.clone();
+    const prevTarget = this.controls.target.clone();
+    this.projectionMode = mode;
+
+    if (mode === 'orthographic') {
+      this.orthoCamera.position.copy(prevPos);
+      this.orthoCamera.lookAt(prevTarget);
+      this.camera = this.orthoCamera;
+      this.syncOrthoFrustum();
+    } else {
+      // Adjust perspective distance if user zoomed in ortho
+      const orthoZoom = Math.max(0.2, this.orthoCamera.zoom);
+      const offset = prevPos.clone().sub(prevTarget).divideScalar(orthoZoom);
+      this.perspCamera.position.copy(prevTarget).add(offset);
+      this.perspCamera.lookAt(prevTarget);
+      this.camera = this.perspCamera;
+    }
+    this.controls.object = this.camera;
+    this.controls.target.copy(prevTarget);
+    this.controls.update();
+    this.requestFrames(10);
+  }
+
+  animateCameraTo(toPos: THREE.Vector3, toTarget: THREE.Vector3, durationMs = 340): void {
+    if (durationMs <= 0) {
+      this.transition = null;
+      this.camera.position.copy(toPos);
+      this.controls.target.copy(toTarget);
+      this.camera.lookAt(toTarget);
+      if (this.projectionMode === 'orthographic') this.syncOrthoFrustum();
+      this.controls.update();
+      this.renderOnce();
+      return;
+    }
+    this.transition = {
+      startTime: performance.now(),
+      durationMs,
+      fromPos: this.camera.position.clone(),
+      toPos: toPos.clone(),
+      fromTarget: this.controls.target.clone(),
+      toTarget: toTarget.clone(),
+    };
+    this.requestFrames(30);
+  }
+
+  focusOnPoint(
+    target: THREE.Vector3,
+    distance: number,
+    viewAngles?: { azDeg: number; elDeg: number },
+    animate = true
+  ): void {
+    let dir: THREE.Vector3;
+    if (viewAngles) {
+      const az = THREE.MathUtils.degToRad(viewAngles.azDeg);
+      const el = THREE.MathUtils.degToRad(viewAngles.elDeg);
+      const ce = Math.cos(el);
+      dir = new THREE.Vector3(Math.sin(az) * ce, Math.sin(el), Math.cos(az) * ce).normalize();
+    } else {
+      dir = this.camera.position.clone().sub(this.controls.target);
+      if (dir.lengthSq() < 1e-5) dir.set(0, 0.1, 1);
+      dir.normalize();
+    }
+    const nextPos = target.clone().addScaledVector(dir, distance);
+    this.animateCameraTo(nextPos, target, animate ? 340 : 0);
+  }
+
+  setCameraPreset(preset: CameraPreset, animate = false): void {
     this.currentPreset = preset;
     const h = this.providers ? this.providers.getHeightMeters() : 1.74;
     const midY = h * 0.505;
-    const fullDist = h * 1.98;
+    // Slightly adapt full-body distance for narrow portrait screens so full body stays framed with breathing room
+    const aspect = Math.max(this.host.clientWidth, 160) / Math.max(this.host.clientHeight, 160);
+    const portraitBoost = aspect < 0.85 ? Math.min(1.55, 0.95 / aspect) : 1.0;
+    const fullDist = h * 1.98 * portraitBoost;
+
     const head = this.providers ? this.providers.getHeadTarget() : new THREE.Vector3(0, 1.60, 0.08);
     const rHand = this.providers
       ? this.providers.getRightHandTarget()
       : new THREE.Vector3(-0.48, 1.04, 0.28);
+    const lHand = this.providers
+      ? this.providers.getLeftHandTarget()
+      : new THREE.Vector3(0.48, 1.04, 0.28);
     const rElbow = this.providers
       ? this.providers.getRightElbowTarget()
       : new THREE.Vector3(-0.37, 1.20, 0.02);
@@ -164,136 +527,188 @@ export class ViewportScene {
       ? this.providers.getShoulderCenterTarget()
       : new THREE.Vector3(0, 1.39, 0.02);
 
-    const setOrbitFull = (azDeg: number) => {
-      const rad = (azDeg * Math.PI) / 180;
-      this.controls.target.set(0, midY, 0.04);
-      this.camera.position.set(
+    const nextTarget = new THREE.Vector3(0, midY, 0.04);
+    const nextPos = new THREE.Vector3(0, midY + 0.05, 0.04 + fullDist);
+
+    const orbitFull = (azDeg: number, elOffset = 0.05) => {
+      const rad = THREE.MathUtils.degToRad(azDeg);
+      nextTarget.set(0, midY, 0.04);
+      nextPos.set(
         Math.sin(rad) * fullDist,
-        midY + 0.05,
+        midY + elOffset,
         0.04 + Math.cos(rad) * fullDist
       );
     };
 
     switch (preset) {
       case 'front':
-        setOrbitFull(0);
+        orbitFull(0);
         break;
       case 'frontLeft45':
-        // Subject's front-left 45° (camera on +X/+Z)
-        setOrbitFull(45);
+        orbitFull(45);
         break;
       case 'leftSide':
-        setOrbitFull(90);
+        orbitFull(90);
         break;
       case 'backLeft45':
-        setOrbitFull(135);
+        orbitFull(135);
         break;
       case 'back':
-        setOrbitFull(180);
+        orbitFull(180);
         break;
       case 'backRight45':
-        setOrbitFull(-135);
+        orbitFull(-135);
         break;
       case 'rightSide':
       case 'side':
-        setOrbitFull(-90);
+        orbitFull(-90);
         break;
       case 'frontRight45':
-        setOrbitFull(-45);
+        orbitFull(-45);
         break;
+      case 'isometric': {
+        const az = THREE.MathUtils.degToRad(-38);
+        const el = THREE.MathUtils.degToRad(24);
+        const d = fullDist * 1.05;
+        nextTarget.set(0, midY, 0.04);
+        nextPos.set(
+          Math.sin(az) * Math.cos(el) * d,
+          midY + Math.sin(el) * d,
+          0.04 + Math.cos(az) * Math.cos(el) * d
+        );
+        break;
+      }
       case 'topDown':
-        // Full-body overhead inspection view
-        this.controls.target.set(0, midY, 0.04);
-        this.camera.position.set(0, h + 1.55, 0.36);
+        nextTarget.set(0, midY, 0.04);
+        nextPos.set(0, h + 1.55, 0.36);
         break;
       case 'shoulderTopDown':
-        // Tight overhead view right over left & right shoulders + collar + armpits (for Test IV clipping check!)
-        this.controls.target.set(0, shCenter.y + 0.02, shCenter.z + 0.02);
-        this.camera.position.set(0, shCenter.y + 0.88, shCenter.z + 0.16);
+        nextTarget.set(0, shCenter.y + 0.02, shCenter.z + 0.02);
+        nextPos.set(0, shCenter.y + 0.88, shCenter.z + 0.16);
         break;
       case 'bottomUp':
-        // Low-angle upward perspective (checks hems, cuffs, chin underside, soles)
-        this.controls.target.set(0, midY + 0.05, 0.04);
-        this.camera.position.set(0.35, 0.14, 2.35);
+        nextTarget.set(0, midY + 0.05, 0.04);
+        nextPos.set(0.35, 0.14, 2.35 * portraitBoost);
         break;
       case 'faceFront':
-        this.controls.target.set(head.x, head.y, head.z);
-        this.camera.position.set(head.x, head.y + 0.01, head.z + 0.66);
+        nextTarget.set(head.x, head.y, head.z);
+        nextPos.set(head.x, head.y + 0.01, head.z + 0.66);
         break;
       case 'faceSide':
-        this.controls.target.set(head.x, head.y - 0.015, head.z + 0.04);
-        this.camera.position.set(head.x - 0.64, head.y - 0.01, head.z + 0.04);
+        nextTarget.set(head.x, head.y - 0.015, head.z + 0.04);
+        nextPos.set(head.x - 0.64, head.y - 0.01, head.z + 0.04);
         break;
       case 'hairCloseup':
-        // 3/4 upper-front closeup highlighting layered 3D male short hair, bangs, crown & sideburns
-        this.controls.target.set(head.x, head.y + 0.045, head.z - 0.01);
-        this.camera.position.set(head.x + 0.40, head.y + 0.24, head.z + 0.48);
+        nextTarget.set(head.x, head.y + 0.045, head.z - 0.01);
+        nextPos.set(head.x + 0.40, head.y + 0.24, head.z + 0.48);
         break;
       case 'upperBody':
-        // Athletic torso, shoulders, chest, abs & arms framing
-        this.controls.target.set(0, h * 0.72, 0.04);
-        this.camera.position.set(0.28, h * 0.74, 1.48);
+        nextTarget.set(0, h * 0.72, 0.04);
+        nextPos.set(0.28, h * 0.74, 1.48 * portraitBoost);
         break;
       case 'rightHand':
-        this.controls.target.set(rHand.x, rHand.y - 0.01, rHand.z);
-        this.camera.position.set(rHand.x - 0.24, rHand.y + 0.05, rHand.z + 0.34);
+        nextTarget.set(rHand.x, rHand.y - 0.01, rHand.z);
+        nextPos.set(rHand.x - 0.24, rHand.y + 0.05, rHand.z + 0.34);
+        break;
+      case 'leftHand':
+        nextTarget.set(lHand.x, lHand.y - 0.01, lHand.z);
+        nextPos.set(lHand.x + 0.24, lHand.y + 0.05, lHand.z + 0.34);
         break;
       case 'rightArmBend':
-        // Focused framing of right shoulder, bicep/tricep, elbow bend & right hand
-        this.controls.target.set(rElbow.x + 0.02, rElbow.y + 0.05, rElbow.z + 0.08);
-        this.camera.position.set(rElbow.x - 0.48, rElbow.y + 0.22, rElbow.z + 0.72);
+        nextTarget.set(rElbow.x + 0.02, rElbow.y + 0.05, rElbow.z + 0.08);
+        nextPos.set(rElbow.x - 0.48, rElbow.y + 0.22, rElbow.z + 0.72);
         break;
       case 'feet':
-        this.controls.target.set(0, 0.08, 0.08);
-        this.camera.position.set(0, 0.24, 0.92);
+        nextTarget.set(0, 0.08, 0.08);
+        nextPos.set(0, 0.24, 0.92 * portraitBoost);
         break;
     }
 
-    this.camera.lookAt(this.controls.target);
-    this.controls.update();
-    this.renderOnce();
+    this.animateCameraTo(nextPos, nextTarget, animate ? 340 : 0);
   }
 
-  resetView(): void {
-    this.setCameraPreset('front');
+  resetView(animate = true): void {
+    this.setCameraPreset('front', animate);
   }
 
   orbitBy(deltaAzimuthRad: number): void {
+    this.transition = null;
     const offset = this.camera.position.clone().sub(this.controls.target);
     offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), deltaAzimuthRad);
     this.camera.position.copy(this.controls.target).add(offset);
     this.camera.lookAt(this.controls.target);
-    this.controls.update();
+    this.requestFrames(4);
+  }
+
+  makeRaycaster(ndcX: number, ndcY: number): THREE.Raycaster {
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    return raycaster;
   }
 
   renderOnce(): void {
+    if (this.isContextLost) return;
     this.controls.update();
+    this.onCameraOrientation?.(this.camera);
     this.renderer.render(this.scene, this.camera);
   }
 
-  private handleResize(): void {
+  /**
+   * Resizes renderer & camera cleanly without ever recreating the scene or model!
+   */
+  handleResize(): void {
     const width = Math.max(this.host.clientWidth, 160);
     const height = Math.max(this.host.clientHeight, 160);
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
+    const aspect = width / height;
+    this.perspCamera.aspect = aspect;
+    this.perspCamera.updateProjectionMatrix();
+    if (this.projectionMode === 'orthographic') {
+      this.syncOrthoFrustum();
+    }
     this.renderer.setSize(width, height, false);
+    this.requestFrames(6);
     this.renderOnce();
   }
 
   private startLoop(): void {
     const tick = (now: number) => {
       this.rafId = requestAnimationFrame(tick);
-      this.onBeforeRender?.();
-      this.controls.update();
-      this.renderer.render(this.scene, this.camera);
+      if (this.isHidden || this.isContextLost) return;
 
-      this.fpsFrames++;
-      const elapsed = now - this.fpsLastTime;
-      if (elapsed >= 500) {
-        this.lastFps = Math.round((this.fpsFrames * 1000) / elapsed);
-        this.fpsFrames = 0;
-        this.fpsLastTime = now;
-        this.onFpsUpdate?.(this.lastFps);
+      this.onBeforeRender?.();
+
+      if (this.transition) {
+        const rawT = Math.min(1, (now - this.transition.startTime) / this.transition.durationMs);
+        // Smooth cubic ease-out (zero jumps or overshoot)
+        const ease = 1 - Math.pow(1 - rawT, 3);
+        this.camera.position.lerpVectors(this.transition.fromPos, this.transition.toPos, ease);
+        this.controls.target.lerpVectors(
+          this.transition.fromTarget,
+          this.transition.toTarget,
+          ease
+        );
+        if (this.projectionMode === 'orthographic') this.syncOrthoFrustum();
+        if (rawT >= 1) {
+          this.transition = null;
+        }
+        this.dirtyFrames = Math.max(this.dirtyFrames, 4);
+      }
+
+      const shouldDraw = this.continuousBenchmark || this.dirtyFrames > 0;
+      if (shouldDraw) {
+        if (this.dirtyFrames > 0) this.dirtyFrames--;
+        this.controls.update();
+        this.onCameraOrientation?.(this.camera);
+        this.renderer.render(this.scene, this.camera);
+
+        this.fpsFrames++;
+        const elapsed = now - this.fpsLastTime;
+        if (elapsed >= 500) {
+          this.lastFps = Math.round((this.fpsFrames * 1000) / elapsed);
+          this.fpsFrames = 0;
+          this.fpsLastTime = now;
+          this.onFpsUpdate?.(this.lastFps);
+        }
       }
     };
     this.rafId = requestAnimationFrame(tick);

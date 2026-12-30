@@ -1,58 +1,109 @@
-# J-Genesis — Phase 0.1 成年男性人體原型驗證頁
+# J-Genesis｜創世・3D 建模工作室（v0.1.1 / Phase 1.1）
 
-本專案為 **J-Genesis** 的 Phase 0 / 0.1 本機 3D 人體原型技術驗證交付物，採用官方 MakeHuman / MPFB2 的 **CC0-1.0 核心資產**，以純本機 Node.js 管線可重現建置含 53 根骨骼蒙皮與 10 組官方形態鍵的 GLB 2.0 原型，並以 TypeScript + Vite + Three.js 提供可斷外網操作的驗證頁。
+**J-Genesis（創世・3D 建模工作室）** 是一款以本機瀏覽器運算為核心的參數化 3D 人物建模工作室，採用 TypeScript + Vite + Three.js 與官方 MakeHuman／MPFB2 **CC0-1.0** 核心資產建置，結合遊戲創角系統的直覺部位點選與專業 3D 建模軟體的工作區體驗，無須帳號、無須 API Key、無須雲端推論。
 
-## Phase 0.1 核心更新重點
+- **正式網站網址（HTTPS）**：https://jimmy-508.github.io/J-Genesis/
+- **GitHub 儲存庫**：https://github.com/jimmy-508/J-Genesis
+- **目前版本**：`v0.1.1`（Phase 1.1 — 全螢幕工作模式修正、純展示模式、跨裝置響應式改善與 GitHub Pages 部署）
 
-- **預設成年男性原型（`jg-adult-male v0.1.0`）**：結合 33 組官方 MPFB2 CC0 男性宏觀、肌肉與五官 targets，經官方解剖身高目標鍵精準校準赤足身高 **`1.7400 m`**（不含頭髮）、頭身比 **`7.64`**，呈現自然精實成年男性體態（倒三角肩腰比、胸大肌、背闊肌、腹肌、二頭／三頭／前臂與腿部線條、立體下顎與眉骨）。
-- **立體分層黑色男性短髮（獨立 `Hair` 部件）**：採頭顱表面射線投影建構 66 束立體分層髮束＋自然 M 形額角／鬢角／後腦收尖底層，徹底擺脫泳帽感並零頭皮穿模，預留未來髮型／長度／顏色替換介面（`hairSlot`）。
-- **徹底修正肩部俯視菱形破洞**：改以全連續 SDF 裁切並加入建置期與單元測試雙重拓撲斷言（`TShirt` 嚴格 4 條外邊界、`Shorts` 嚴格 3 條外邊界），深科技藍短袖與深灰黑短褲於肩寬 100＋上臂 32/100＋右肘 56°/86°/90° 極值俯視下皆完全密合無穿模。
-- **半寫實賽璐璐渲染升級**：保留三階硬邊陰影與素模切換，新增 **可開關／可調粗細 GPU 外輪廓描邊**、**Rim Light 邊緣光** 與 **分層髮束高光**；切換渲染與描邊不影響幾何量測與姿勢。
-- **多模板保留與相容載入**：完整保留 Phase 0 中性原型（`jg-adult-demo v0.2.0`），頂部可隨時切換模板；匯入舊版中性專案 JSON 時會自動切換至對應舊模板載入，不套用錯誤參數。
-- **Intel UHD Graphics 630 效能優化**：採每幀 RAF 單次批次更新、骨骼反綁定快取、按需陰影更新與輕量單指令描邊著色器，30 秒連續旋轉與 6 項參數掃描壓測達成鎖定 **60.0 FPS**（`p95 = 16.9 ms`）。
+---
 
-## 已驗證本機環境
+## 一、目前核心功能
 
-- **作業系統**：Windows 11（NT 10.0.26300）
-- **Node.js / npm**：Node `v24.21.0` / npm `12.0.2`（附 `package-lock.json` 相依鎖檔）
-- **瀏覽器**：Chrome `159.0.8154.113`（WebGL2）
-- **GPU**：Intel(R) UHD Graphics 630
-- **完全離線運作**：無帳號、無 API Key、無雲端推論、零外部請求。
+1. **雙原型與真實參數化變形**
+   - 預設載入 1.74 m 成年男性原創原型（`jg-adult-male v0.1.0`，7.64 頭身、53 根骨骼、10 組官方形態鍵、66 束分層黑色短髮、零穿模運動短袖短褲），並完整保留 Phase 0 成年中性原型（`jg-adult-demo v0.2.0`）。
+   - 支援 **肩寬、上臂粗細、眼距、鼻尖前突** 四項雙向形態鍵與 **右肘、右食指中間關節** 局部骨架控制，搭配模型座標即時毫米尺寸量測。
+2. **人體部位直接選取與聚焦**
+   - 直接點擊 3D 人物（含穿透運動衣褲點擊肩膀、胸、背、腹、骨盆）即可定位 27 節點部位階層、顯示非破壞性 3D 選取環並同步右側參數面板；雙擊部位平滑聚焦並更新旋轉中心；點擊空白取消選取；雙擊空白恢復全身視角。
+3. **三種獨立工作狀態（Phase 1.1 重點修正）**
+   - **一般工作模式**：完整三欄工作室介面，左右面板自由展開／收合與拖曳調寬。
+   - **全螢幕工作模式**：放大至完整螢幕顯示，**完整保留頂部主選單、底部工具列與左右面板自由展開／收合及全部編輯能力**（不支援原生 Fullscreen API 之行動瀏覽器自動切換為 CSS 最大化工作區）。
+   - **純展示模式**：獨立隱藏工具列與操作面板、最大化 3D 展示區域，並提供明顯的觸控／滑鼠友善「恢復工作介面」按鈕。
+4. **專業 3D 工作區與渲染風格**
+   - 右上角立體 **3D 視角導航方塊（ViewCube）**、透視／正交攝影機切換、地面網格／陰影／座標軸／背景色、四檔畫質預設（`auto / low / medium / high`）。
+   - 三階半寫實賽璐璐（含 Rim Light 與髮束高光）、素模、線框、可開關與可調粗細 GPU 外輪廓描邊，切換渲染樣式絕不改變模型幾何尺寸或姿勢。
+5. **120 步復原／重做與九大獨立角色資料架構（`schemaVersion: 2`）**
+   - 單次滑桿拖曳合併為單筆歷程、排除純攝影機移動；九大領域（`shape / pose / expression / gaze / outfit / material / rendering / motion / camera`）嚴格分離，完整相容舊版 `v1` JSON 無損遷移。
+6. **6 段高可讀介面字級**：支援 `100% / 120% / 140% / 150% / 170% / 200%`，深石墨黑／科技藍／香檳金高對比設計且不單靠顏色呈現狀態。
 
-## 目錄結構
+---
 
-- `assets/source/mpfb2/`：未合併之官方 MPFB2 CC0 原始核心資產（底模、53 骨骨架、蒙皮權重、10 組執行期形態鍵與 32 組男性解剖 targets，附 `LICENSE.md` 與 `LICENSE.ASSETS.md`，不含任何 GPLv3 程式碼）。
-- `scripts/build-male-prototype.mjs`：Phase 0.1 成年男性 1.74 m 原型 GLB 2.0 建置與拓撲／極值間隙驗證腳本。
-- `scripts/build-prototype.mjs`：保留之 Phase 0 中性原型建置腳本。
-- `public/assets/jg-adult-male.glb` / `.template.json`：Phase 0.1 預設成年男性原型與綁定清單。
-- `public/assets/jg-adult-demo.glb` / `.template.json`：保留之 Phase 0 中性原型與綁定清單。
-- `src/`：TypeScript + Three.js 驗證頁（`templates.ts`、`humanRig.ts`、`viewer.ts`、`projectSchema.ts`、`measurements.ts`、`main.ts`、`styles.css`）。
-- `tests/`：Vitest 單元測試（12 項：JSON 白名單、舊版相容、身高 1.74 m、頭身比、T-shirt 4 邊界零破洞、四組形態單調性）。
-- `scripts/run-e2e-verification.mjs`：Chrome 端到端斷網、20 張實拍截圖、極值穿模與 30 秒效能壓測腳本。
-- `evidence/`：20+ 張實拍截圖、結構盤點（`inspect-glb-male.json`）、自動化數據（`e2e-results.json`）與驗收報告（`evidence/REPORT.md`）。
+## 二、桌機操作方式
 
-## 安裝、建置、啟動與測試指令
+- **3D 視埠**：左鍵單擊選取部位、左鍵拖曳旋轉、滾輪縮放、右鍵拖曳平移、雙擊部位聚焦、雙擊空白恢復全身。
+- **快捷鍵**：
+  - `Tab`：於 3D 工作區取得焦點時快速切換「純展示模式／工作介面」（輸入框與表單導覽時不攔截）。
+  - `Esc`：依序關閉開啟中的對話框 → 退出純展示模式 → 退出全螢幕。
+  - `Ctrl+Z` / `Cmd+Z`：復原；`Ctrl+Y` / `Ctrl+Shift+Z` / `Cmd+Shift+Z`：重做；`Ctrl+S` / `Cmd+S`：儲存至本機 IndexedDB。
 
-> Windows PowerShell 若啟用指令碼執行原則限制，請使用 `npm.cmd`。
+---
+
+## 三、手機及平板操作方式
+
+- **觸控手勢**：單指輕點選取部位、單指拖曳旋轉、雙指開合縮放、雙指拖曳平移、雙點部位聚焦、雙點空白恢復全身。操作滑桿與捲動面板不會連帶轉動攝影機。
+- **響應式介面**：
+  - **平板橫式**：中央 3D 工作區，左右面板可獨立收合，支援觸控與相容觸控筆。
+  - **平板直式／手機直式**：上方主要 3D 展示區、下方三段可拖曳參數底欄（`最小 / 中等 / 展開`）、左側滑出式模型階層抽屜，支援 `100dvh` 與 `env(safe-area-inset-*)` 安全區域，不強迫橫向使用。
+  - **手機橫式**：左側主要 3D 工作區、右側可收合屬性面板。
+  - 頂部提供等效觸控按鈕切換「純展示模式」與「全螢幕／最大化工作區」，完全無須實體鍵盤。
+
+---
+
+## 四、專案資料的本機儲存說明
+
+- 所有模型運算、IndexedDB 專案管理（`j-genesis-studio-db`）與自動暫存均**100% 留存於使用者自己的瀏覽器本機**，不上傳任何模型、參數或檔案至外部伺服器。
+- 自動暫存獨立存於 `autosave` Store，**絕不覆蓋**使用者明確按下「儲存」或「另存新檔」的版本；支援隨時匯出／匯入跨裝置通用 UTF-8 JSON 專案檔。
+
+---
+
+## 五、本機開發、建置與測試指令
 
 ```powershell
-# 1. 安裝本機相依套件（僅首次需要網路，之後可完全斷外網）
+# 1. 安裝相依套件（附 package-lock.json）
 npm.cmd install
 
-# 2. 重建成年男性 1.74 m 原型並進行 GLB 結構檢查
-npm.cmd run build:male
-npm.cmd run inspect:glb
-
-# 3. 型別檢查與建置靜態網頁（輸出至 dist/）
+# 2. 檢查 TypeScript 型別與建置（輸出至 dist/，Base Path 為 /J-Genesis/）
 npm.cmd run build
 
-# 4. 啟動本機驗證頁（擇一）
-npm.cmd run dev       # 開發模式：http://127.0.0.1:5173
-npm.cmd run preview   # 建置預覽：http://127.0.0.1:4173
+# 3. 啟動本機開發或預覽伺服器
+npm.cmd run dev       # http://127.0.0.1:5173/J-Genesis/
+npm.cmd run preview   # http://127.0.0.1:4173/J-Genesis/
 
-# 5. 執行單元測試（12 項全數通過）
+# 4. 執行單元測試（22 項）與 GLB 結構檢查
 npm.cmd test
+npm.cmd run inspect:glb
 
-# 6. 執行完整 Chrome 端到端驗證（20 張實拍截圖、極值俯視穿模與 30 秒 FPS 壓測）
-npm.cmd run test:e2e
+# 5. 執行 Phase 1.1 完整本機回歸測試（17 項全螢幕檢查、12 種視窗尺寸、30 秒效能）
+npm.cmd run test:phase1.1
 ```
+
+---
+
+## 六、GitHub Actions 自動部署方式
+
+本儲存庫於 `.github/workflows/deploy.yml` 採用 GitHub Pages 官方 Actions 流程：每次推送至 `main` 分支（或手動觸發 `workflow_dispatch`）時自動執行 `npm ci` → `tsc --noEmit` → `npm test` → GLB 完整性驗證 → `npm run build` → 部署 `dist/` 至 GitHub Pages。測試或建置失敗時絕不覆蓋正式網站。詳見 [DEPLOYMENT.md](./DEPLOYMENT.md)。
+
+---
+
+## 七、模型資產與第三方授權說明
+
+- **3D 人體底模、骨架與形態鍵資產**：取自官方 MakeHuman / MPFB2（`makehumancommunity/mpfb2`，Commit `33c2ef9af463d4e3c245026dfb5e27902584102c`）之 **CC0-1.0** 核心資產（詳見 [ASSETS.csv](./ASSETS.csv) 與 `assets/source/mpfb2/LICENSE.ASSETS.md`）。本專案**零引用**任何 MPFB2 GPLv3 程式碼，亦不取用任何商業遊戲模型或貼圖。
+- **第三方程式相依**：`three`（MIT）、`vite`（MIT）、`typescript`（Apache-2.0）、`vitest`（MIT）、`playwright-core`（Apache-2.0），均明確與 CC0 資產分列於 [ASSETS.csv](./ASSETS.csv)。
+- **J-Genesis 原創程式碼授權**：本專案原創程式碼目前保留所有權利，正式開源授權條款留待產品擁有者決定。
+
+---
+
+## 八、目前版本、已知限制與後續開發規劃
+
+- **目前版本**：`v0.1.1`（Phase 1.1），可於工作室「設定 → 關於與版本資訊」查看目前版本、建置日期與 Git Commit 短碼。
+- **目前已知限制**：
+  - 現階段開放 4 項雙向體型／五官參數與 2 處局部關節（右肘／右食指），其餘部位支援選取與聚焦並明確標示尚未開放編輯。
+  - 行動端實機（iPhone / iPad / Android）由使用者透過 GitHub Pages 正式網址進行實機體驗驗收。
+- **後續開發規劃**（詳見 [ROADMAP.md](./ROADMAP.md)、[POSE_EDITOR.md](./POSE_EDITOR.md)、[EXPRESSION_EDITOR.md](./EXPRESSION_EDITOR.md)）：
+  - **Phase 2**：全身骨架控制（擴充扭轉骨／掌骨／多段脊椎）、FK 及 IK 姿勢編輯器與姿勢資料庫。
+  - **Phase 3**：全身人體比例、肌肉體型與五官精細參數。
+  - **Phase 4**：獨立臉部表情編輯器與眼球視線系統。
+  - **Phase 5**：獨立髮型、服裝、材質與配件替換系統。
+  - **Phase 6**：透明 PNG、八向／十向／多視角批次輸出與 GLB／OBJ／STL／3MF 匯出。
+  - **Phase 7**：關鍵影格動畫、補間與 Sprite Sheet 圖集。
+  - **後續研究**：照片輔助建模、多視角反推參數、手機環繞錄影建模與 3D 列印檢查。

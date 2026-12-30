@@ -1,0 +1,203 @@
+import type { StudioProjectDocument, UiPreferences } from './types';
+
+const DB_NAME = 'j-genesis-studio-db';
+const DB_VERSION = 1;
+const STORE_PROJECTS = 'projects';
+const STORE_AUTOSAVE = 'autosave';
+const AUTOSAVE_KEY = 'current-draft';
+const PREFS_KEY = 'j-genesis-studio-ui-prefs-v1';
+
+export interface StoredProjectMeta {
+  projectId: string;
+  projectName: string;
+  templateId: string;
+  templateVersion: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AutosaveDraft {
+  savedAt: string;
+  document: StudioProjectDocument;
+}
+
+export const DEFAULT_UI_PREFERENCES: UiPreferences = {
+  fontScale: 100,
+  leftCollapsed: false,
+  rightCollapsed: false,
+  leftWidthPx: 248,
+  rightWidthPx: 332,
+  mobileSnap: 'min',
+  showTechHud: false,
+};
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB unavailable in this environment'));
+      return;
+    }
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_PROJECTS)) {
+        db.createObjectStore(STORE_PROJECTS, { keyPath: 'projectId' });
+      }
+      if (!db.objectStoreNames.contains(STORE_AUTOSAVE)) {
+        db.createObjectStore(STORE_AUTOSAVE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'));
+  });
+}
+
+export class LocalProjectStorage {
+  async saveProject(doc: StudioProjectDocument): Promise<StudioProjectDocument> {
+    const db = await openDb();
+    const record: StudioProjectDocument = {
+      ...JSON.parse(JSON.stringify(doc)),
+      updatedAt: new Date().toISOString(),
+    };
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_PROJECTS, 'readwrite');
+      tx.objectStore(STORE_PROJECTS).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    return record;
+  }
+
+  async listProjects(): Promise<StudioProjectDocument[]> {
+    try {
+      const db = await openDb();
+      const rows = await new Promise<StudioProjectDocument[]>((resolve, reject) => {
+        const tx = db.transaction(STORE_PROJECTS, 'readonly');
+        const req = tx.objectStore(STORE_PROJECTS).getAll();
+        req.onsuccess = () => resolve((req.result as StudioProjectDocument[]) ?? []);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    } catch {
+      return [];
+    }
+  }
+
+  async loadProject(projectId: string): Promise<StudioProjectDocument | null> {
+    const db = await openDb();
+    const res = await new Promise<StudioProjectDocument | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_PROJECTS, 'readonly');
+      const req = tx.objectStore(STORE_PROJECTS).get(projectId);
+      req.onsuccess = () => resolve((req.result as StudioProjectDocument) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return res;
+  }
+
+  async deleteProject(projectId: string): Promise<void> {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_PROJECTS, 'readwrite');
+      tx.objectStore(STORE_PROJECTS).delete(projectId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }
+
+  /**
+   * Autosaves working draft in a dedicated store (`autosave`) so it NEVER
+   * overwrites explicitly saved versions in `projects`.
+   */
+  async writeAutosave(doc: StudioProjectDocument): Promise<void> {
+    try {
+      const db = await openDb();
+      const draft: AutosaveDraft = {
+        savedAt: new Date().toISOString(),
+        document: JSON.parse(JSON.stringify(doc)),
+      };
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_AUTOSAVE, 'readwrite');
+        tx.objectStore(STORE_AUTOSAVE).put(draft, AUTOSAVE_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    } catch {
+      // Silently ignore when storage is unavailable
+    }
+  }
+
+  async readAutosave(): Promise<AutosaveDraft | null> {
+    try {
+      const db = await openDb();
+      const draft = await new Promise<AutosaveDraft | null>((resolve, reject) => {
+        const tx = db.transaction(STORE_AUTOSAVE, 'readonly');
+        const req = tx.objectStore(STORE_AUTOSAVE).get(AUTOSAVE_KEY);
+        req.onsuccess = () => resolve((req.result as AutosaveDraft) ?? null);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      return draft;
+    } catch {
+      return null;
+    }
+  }
+
+  async clearAutosave(): Promise<void> {
+    try {
+      const db = await openDb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_AUTOSAVE, 'readwrite');
+        tx.objectStore(STORE_AUTOSAVE).delete(AUTOSAVE_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    } catch {
+      // Ignore
+    }
+  }
+}
+
+export function loadUiPreferences(): UiPreferences {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return { ...DEFAULT_UI_PREFERENCES };
+    const parsed = JSON.parse(raw) as Partial<UiPreferences>;
+    const validScales = [100, 120, 140, 150, 170, 200];
+    return {
+      fontScale: validScales.includes(parsed.fontScale as number)
+        ? (parsed.fontScale as UiPreferences['fontScale'])
+        : DEFAULT_UI_PREFERENCES.fontScale,
+      leftCollapsed: Boolean(parsed.leftCollapsed),
+      rightCollapsed: Boolean(parsed.rightCollapsed),
+      leftWidthPx:
+        typeof parsed.leftWidthPx === 'number'
+          ? Math.max(190, Math.min(380, parsed.leftWidthPx))
+          : DEFAULT_UI_PREFERENCES.leftWidthPx,
+      rightWidthPx:
+        typeof parsed.rightWidthPx === 'number'
+          ? Math.max(250, Math.min(460, parsed.rightWidthPx))
+          : DEFAULT_UI_PREFERENCES.rightWidthPx,
+      mobileSnap:
+        parsed.mobileSnap === 'min' || parsed.mobileSnap === 'mid' || parsed.mobileSnap === 'full'
+          ? parsed.mobileSnap
+          : DEFAULT_UI_PREFERENCES.mobileSnap,
+      showTechHud: Boolean(parsed.showTechHud),
+    };
+  } catch {
+    return { ...DEFAULT_UI_PREFERENCES };
+  }
+}
+
+export function saveUiPreferences(prefs: UiPreferences): void {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota errors
+  }
+}

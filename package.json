@@ -1,9 +1,9 @@
 {
-  "name": "j-genesis-phase0",
-  "version": "0.1.0",
+  "name": "j-genesis",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
-  "description": "J-Genesis Phase 0 local 3D human prototype verification harness",
+  "description": "J-Genesis Studio — Local parametric 3D human modeling studio (Phase 1.1)",
   "scripts": {
     "build:prototype": "node scripts/build-prototype.mjs",
     "build:male": "node scripts/build-male-prototype.mjs",
@@ -13,7 +13,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "test": "vitest run",
-    "test:e2e": "node scripts/run-e2e-verification.mjs"
+    "test:e2e": "node scripts/run-phase1-1-verification.mjs",
+    "test:phase01": "node scripts/run-e2e-verification.mjs",
+    "test:phase1": "node scripts/run-phase1-verification.mjs",
+    "test:phase1.1": "node scripts/run-phase1-1-verification.mjs"
   },
   "dependencies": {
     "three": "^0.174.0"

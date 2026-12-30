@@ -1,31 +1,55 @@
 import './styles.css';
+import * as THREE from 'three';
 import { HumanPrototypeController } from './humanRig';
 import { ViewportScene } from './viewer';
 import {
   DEFAULT_TEMPLATE,
   findTemplateById,
   findTemplateByIdAndVersion,
+  resolveAssetUrl,
   TEMPLATE_REGISTRY,
 } from './templates';
+import { ANATOMY_NODES, getAncestorIds } from './anatomyMap';
+import { EditHistoryManager } from './history';
 import {
+  loadUiPreferences,
+  LocalProjectStorage,
+  saveUiPreferences,
+} from './storage';
+import { svgIcon } from './icons';
+import {
+  applyEditableSnapshot,
   clampControlValue,
-  cloneProject,
-  createNeutralProject,
-  parseAndValidateProjectJson,
+  cloneStudioProject,
+  createStudioProject,
+  extractEditableSnapshot,
+  generateProjectId,
+  parseAndValidateStudioProjectJson,
   POSE_KEYS,
   serializeProjectJson,
   SHAPE_KEYS,
+  toLegacyV1,
 } from './projectSchema';
 import type {
+  AnatomicalPartId,
+  AppBuildInfo,
   CameraPreset,
   ControlKey,
+  FontScalePercent,
+  LegacyProjectV1,
   MeasurementsMm,
+  MobileSheetSnap,
   PoseKey,
-  ProjectData,
+  ProjectionMode,
+  PropertyFilterTab,
+  QualityPreset,
   RenderOptions,
   RenderStyle,
   ShapeKey,
+  StudioProjectDocument,
   TemplateRegistryEntry,
+  UiPreferences,
+  WorkspaceViewState,
 } from './types';
 
 interface ControlDomRefs {
@@ -35,6 +59,7 @@ interface ControlDomRefs {
   modifiedTag: HTMLElement;
   resetBtn: HTMLButtonElement;
   neutral: number;
+  label: string;
 }
 
 declare global {
@@ -42,20 +67,46 @@ declare global {
     __JGENESIS__?: {
       ready: boolean;
       loadTimeMs: number;
-      getProject: () => ProjectData;
+      getProject: () => LegacyProjectV1;
+      getStudioDocument: () => StudioProjectDocument;
       getMeasurements: () => MeasurementsMm;
       getBindings: () => HumanPrototypeController['bindings'];
       getManifest: () => HumanPrototypeController['manifest'];
       getRenderOptions: () => RenderOptions;
-      setControl: (key: ControlKey, value: number) => void;
+      getSelectedPart: () => AnatomicalPartId | null;
+      getHistoryStats: () => ReturnType<EditHistoryManager['getStats']>;
+      setControl: (key: ControlKey, value: number, recordHistory?: boolean) => void;
       resetControl: (key: ControlKey) => void;
+      resetCategory: () => void;
       resetAll: () => void;
+      undo: () => boolean;
+      redo: () => boolean;
+      selectPart: (partId: AnatomicalPartId | null, focus?: boolean) => void;
+      pickAtNdc: (ndcX: number, ndcY: number, isDouble?: boolean) => AnatomicalPartId | null;
       setStyle: (style: RenderStyle) => void;
       setOutline: (enabled: boolean, thickness?: number) => void;
-      setCameraPreset: (preset: CameraPreset) => void;
+      setWireframe: (enabled: boolean) => void;
+      setProjection: (mode: ProjectionMode) => void;
+      setQuality: (preset: QualityPreset) => void;
+      setFontScale: (scale: FontScalePercent) => void;
+      setPanelCollapsed: (side: 'left' | 'right', collapsed: boolean) => void;
+      setMobileSnap: (snap: MobileSheetSnap) => void;
+      setFullscreenMode: (enabled: boolean) => Promise<void> | void;
+      setPresentationMode: (enabled: boolean) => void;
+      getWorkspaceState: () => WorkspaceViewState;
+      getBuildInfo: () => AppBuildInfo;
+      setTechHudVisible: (visible: boolean) => void;
+      openModal: (id: 'modal-projects' | 'modal-settings' | null) => void;
+      setCameraPreset: (preset: CameraPreset, animate?: boolean) => void;
+      getCameraState: () => { position: [number, number, number]; target: [number, number, number] };
       switchTemplate: (templateId: string) => Promise<boolean>;
       orbitBy: (rad: number) => void;
-      importJsonText: (raw: string) => Promise<{ ok: boolean; error?: string; field?: string; switchedTemplate?: boolean }>;
+      setBenchmarkMode: (enabled: boolean) => void;
+      saveToIndexedDb: (name?: string) => Promise<void>;
+      listIndexedDbProjects: () => Promise<StudioProjectDocument[]>;
+      importJsonText: (
+        raw: string
+      ) => Promise<{ ok: boolean; error?: string; field?: string; switchedTemplate?: boolean; migratedFromV1?: boolean }>;
       exportJsonText: () => string;
       getFps: () => number;
       getLastBanner: () => { visible: boolean; text: string; isError: boolean };
@@ -64,44 +115,169 @@ declare global {
 }
 
 const EXAMPLE_URL_BY_TEMPLATE: Record<string, string> = {
-  'jg-adult-male': './assets/example.json',
-  'jg-adult-demo': './assets/example-neutral.json',
+  'jg-adult-male': resolveAssetUrl('assets/example.json'),
+  'jg-adult-demo': resolveAssetUrl('assets/example-neutral.json'),
 };
+
+const BUILD_INFO: AppBuildInfo = {
+  appName: 'J-Genesis',
+  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.1.1',
+  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 1.1',
+  buildDate: typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : '2026-12-30',
+  gitCommit: typeof __GIT_COMMIT__ !== 'undefined' ? __GIT_COMMIT__ : 'local',
+};
+
+function isPortraitCompactViewport(): boolean {
+  return (window.innerWidth <= 900 && window.innerHeight > window.innerWidth) || window.innerWidth <= 639;
+}
+
+function isLandscapeMobileViewport(): boolean {
+  return window.innerHeight <= 500 && window.innerWidth > window.innerHeight;
+}
+
+function formatShortTime(iso: string): string {
+  try {
+    const d = new Date(iso);
+    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  } catch {
+    return iso;
+  }
+}
 
 async function bootstrap(): Promise<void> {
   const startTime = performance.now();
 
+  const appShell = document.getElementById('app')!;
   const canvasHost = document.getElementById('canvas-host')!;
+  const leftPanel = document.getElementById('left-panel')!;
+  const rightPanel = document.getElementById('right-panel')!;
+  const resizerLeft = document.getElementById('resizer-left')!;
+  const resizerRight = document.getElementById('resizer-right')!;
+  const drawerBackdrop = document.getElementById('drawer-backdrop')!;
+
   const templateSelect = document.getElementById('template-select') as HTMLSelectElement;
-  const templateMetaEl = document.getElementById('template-meta')!;
+  const projectNameLabel = document.getElementById('project-name-label')!;
+  const autosaveIndicator = document.getElementById('autosave-indicator')!;
   const statusBannerEl = document.getElementById('status-banner')!;
+  const statusIconEl = document.getElementById('status-icon')!;
   const statusMsgEl = document.getElementById('status-message')!;
-  const hudBindingEl = document.getElementById('hud-binding-status')!;
+  const statusActionsEl = document.getElementById('status-actions')!;
+
+  const selectionPill = document.getElementById('selection-pill')!;
+  const selectionLabel = document.getElementById('selection-label')!;
+  const viewcubeCube = document.getElementById('viewcube-cube')!;
+  const techHudEl = document.getElementById('tech-hud')!;
+  const hudTemplateEl = document.getElementById('hud-template')!;
   const hudFpsEl = document.getElementById('hud-fps')!;
-  const bindingReportEl = document.getElementById('binding-report')!;
+  const hudTrisEl = document.getElementById('hud-tris')!;
+  const hudRigEl = document.getElementById('hud-rig')!;
+  const hudHeightEl = document.getElementById('hud-height')!;
+  const hudQualityEl = document.getElementById('hud-quality')!;
+  const hudBindingEl = document.getElementById('hud-binding')!;
+
+  const anatomyTreeEl = document.getElementById('anatomy-tree')!;
+  const inspectorTitleEl = document.getElementById('inspector-title')!;
+  const inspectorCountEl = document.getElementById('inspector-count')!;
+  const partNoticeEl = document.getElementById('part-notice')!;
+  const controlsContainer = document.getElementById('controls-container')!;
+  const modifiedCountBadge = document.getElementById('modified-count-badge')!;
+  const paramSearchInput = document.getElementById('param-search') as HTMLInputElement;
 
   const mShoulderEl = document.getElementById('m-shoulder')!;
   const mUpperArmEl = document.getElementById('m-upperarm')!;
   const mEyesEl = document.getElementById('m-eyes')!;
   const mNoseEl = document.getElementById('m-nose')!;
 
-  const chkOutline = document.getElementById('chk-outline') as HTMLInputElement;
+  const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
+  const btnRedo = document.getElementById('btn-redo') as HTMLButtonElement;
+  const btnSave = document.getElementById('btn-save') as HTMLButtonElement;
+  const btnSettings = document.getElementById('btn-settings') as HTMLButtonElement;
+  const btnPresentation = document.getElementById('btn-presentation') as HTMLButtonElement;
+  const btnFullscreen = document.getElementById('btn-fullscreen') as HTMLButtonElement;
+  const presentationBar = document.getElementById('presentation-bar')!;
+  const btnExitPresentation = document.getElementById('btn-exit-presentation') as HTMLButtonElement;
+  const topbarEl = document.querySelector<HTMLElement>('.topbar')!;
+  const bottomBarEl = document.querySelector<HTMLElement>('.bottom-bar')!;
+  const btnToggleLeft = document.getElementById('btn-toggle-left') as HTMLButtonElement;
+  const btnToggleRight = document.getElementById('btn-toggle-right') as HTMLButtonElement;
+
+  const btFull = document.getElementById('bt-full') as HTMLButtonElement;
+  const btFace = document.getElementById('bt-face') as HTMLButtonElement;
+  const btHand = document.getElementById('bt-hand') as HTMLButtonElement;
+  const btFeet = document.getElementById('bt-feet') as HTMLButtonElement;
+  const btProjection = document.getElementById('bt-projection') as HTMLButtonElement;
+  const btToon = document.getElementById('bt-toon') as HTMLButtonElement;
+  const btClay = document.getElementById('bt-clay') as HTMLButtonElement;
+  const btWireframe = document.getElementById('bt-wireframe') as HTMLButtonElement;
+  const btOutline = document.getElementById('bt-outline') as HTMLButtonElement;
+  const btGrid = document.getElementById('bt-grid') as HTMLButtonElement;
+  const btInfo = document.getElementById('bt-info') as HTMLButtonElement;
   const sliderOutlineWidth = document.getElementById('slider-outline-width') as HTMLInputElement;
   const valOutlineWidth = document.getElementById('val-outline-width')!;
 
-  // Populate template switcher dropdown
+  // Inject crisp consistent SVG vector icons (zero emojis)
+  btnToggleLeft.innerHTML = svgIcon('panelLeft', 16);
+  btnToggleRight.innerHTML = svgIcon('panelRight', 16);
+  document.getElementById('btn-collapse-left')!.innerHTML = svgIcon('close', 14);
+  document.getElementById('btn-collapse-right')!.innerHTML = svgIcon('close', 14);
+  document.getElementById('btn-dismiss-banner')!.innerHTML = svgIcon('close', 14);
+  document.getElementById('btn-close-tech-hud')!.innerHTML = svgIcon('close', 14);
+  document.getElementById('search-icon-slot')!.innerHTML = svgIcon('search', 14);
+  document.querySelectorAll('.modal-close-btn').forEach((b) => (b.innerHTML = svgIcon('close', 15)));
+
+  btnUndo.innerHTML = `${svgIcon('undo', 15)}<span class="btn-label">復原</span>`;
+  btnRedo.innerHTML = `${svgIcon('redo', 15)}<span class="btn-label">重做</span>`;
+  btnSave.innerHTML = `${svgIcon('save', 15)}<span class="btn-label">儲存</span>`;
+  btnSettings.innerHTML = `${svgIcon('settings', 15)}<span class="btn-label">設定</span>`;
+  btnPresentation.innerHTML = `${svgIcon('eye', 15)}<span class="btn-label">純展示</span>`;
+  btnFullscreen.innerHTML = `${svgIcon('fullscreen', 15)}<span class="btn-label">全螢幕</span>`;
+  btnExitPresentation.innerHTML = `${svgIcon('layout', 16)}<span>恢復工作介面</span>`;
+
+  // Populate About & Version Information inside Settings Modal (Section XII)
+  document.getElementById('about-app-name')!.textContent = BUILD_INFO.appName;
+  document.getElementById('about-version')!.textContent = BUILD_INFO.version;
+  document.getElementById('about-phase')!.textContent = BUILD_INFO.phase;
+  document.getElementById('about-build-date')!.textContent = BUILD_INFO.buildDate;
+  document.getElementById('about-commit')!.textContent = BUILD_INFO.gitCommit;
+
+  btFull.innerHTML = `${svgIcon('body', 15)}<span>全身</span>`;
+  btFace.innerHTML = `${svgIcon('face', 15)}<span>臉部</span>`;
+  btHand.innerHTML = `${svgIcon('hand', 15)}<span>手部</span>`;
+  btFeet.innerHTML = `${svgIcon('foot', 15)}<span>腳部</span>`;
+  btProjection.innerHTML = `${svgIcon('cube', 15)}<span>透視</span>`;
+  btToon.innerHTML = `${svgIcon('toon', 15)}<span>賽璐璐</span>`;
+  btClay.innerHTML = `${svgIcon('clay', 15)}<span>素模</span>`;
+  btWireframe.innerHTML = `${svgIcon('wireframe', 15)}<span>線框</span>`;
+  btOutline.innerHTML = `${svgIcon('outline', 15)}<span>描邊</span>`;
+  btGrid.innerHTML = `${svgIcon('grid', 15)}<span>網格</span>`;
+  btInfo.innerHTML = `${svgIcon('info', 15)}<span>模型資訊</span>`;
+
   for (const entry of TEMPLATE_REGISTRY) {
     const opt = document.createElement('option');
     opt.value = entry.templateId;
     opt.textContent = entry.label;
     templateSelect.append(opt);
   }
-  templateSelect.value = DEFAULT_TEMPLATE.templateId;
 
+  // Banner helper
   let lastBanner = { visible: false, text: '', isError: false };
-  function showBanner(text: string, isError: boolean): void {
+  function showBanner(
+    text: string,
+    isError: boolean,
+    actions: Array<{ label: string; onClick: () => void }> = []
+  ): void {
     lastBanner = { visible: true, text, isError };
+    statusIconEl.innerHTML = svgIcon(isError ? 'alert' : 'check', 16);
     statusMsgEl.textContent = text;
+    statusActionsEl.innerHTML = '';
+    for (const act of actions) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'banner-btn';
+      b.textContent = act.label;
+      b.addEventListener('click', act.onClick);
+      statusActionsEl.append(b);
+    }
     statusBannerEl.classList.remove('hidden', 'info');
     if (!isError) statusBannerEl.classList.add('info');
   }
@@ -111,93 +287,494 @@ async function bootstrap(): Promise<void> {
   }
   document.getElementById('btn-dismiss-banner')!.addEventListener('click', hideBanner);
 
-  const viewport = new ViewportScene(canvasHost);
-  viewport.setFpsCallback((fps) => {
-    hudFpsEl.textContent = `FPS: ${fps}`;
-  });
+  // Core studio state
+  const storage = new LocalProjectStorage();
+  const history = new EditHistoryManager(120);
+  const prefs: UiPreferences = loadUiPreferences();
 
-  // Cache loaded controllers by templateId so switching between Male & Phase 0 Neutral is instant & clean
+  // On initial compact viewports, start with drawer closed so 3D viewport is unobstructed
+  if (isPortraitCompactViewport() || isLandscapeMobileViewport()) {
+    prefs.leftCollapsed = true;
+  }
+
+  let studioDoc: StudioProjectDocument = createStudioProject(
+    DEFAULT_TEMPLATE.templateId,
+    DEFAULT_TEMPLATE.templateVersion,
+    '成年男性示範專案'
+  );
+  let selectedPart: AnatomicalPartId | null = 'human';
+  let activeFilterTab: PropertyFilterTab = 'part';
+  let searchQuery = '';
+  // Strictly independent workspace visibility & fullscreen flags (Phase 1.1 Section III)
+  const viewState: WorkspaceViewState = {
+    isFullscreen: false,
+    isFullscreenFallback: false,
+    isLeftPanelOpen: !prefs.leftCollapsed,
+    isRightPanelOpen: !prefs.rightCollapsed,
+    isTopToolbarVisible: true,
+    isBottomToolbarVisible: true,
+    isPresentationMode: false,
+  };
+  const expandedTreeNodes = new Set<AnatomicalPartId>(['human', 'head', 'torso']);
+
   const rigCache = new Map<string, HumanPrototypeController>();
   let activeRig: HumanPrototypeController;
-  let project: ProjectData = createNeutralProject(
-    DEFAULT_TEMPLATE.templateId,
-    DEFAULT_TEMPLATE.templateVersion
-  );
   let latestMeasurements: MeasurementsMm = {
     shoulderWidthMm: 0,
     upperArmWidthMm: 0,
     eyeSpacingMm: 0,
     noseProjectionMm: 0,
   };
-  let currentRenderOpts: RenderOptions = {
-    outlineEnabled: true,
-    outlineThickness: 1.4,
-  };
-
   const controlRefs = new Map<ControlKey, ControlDomRefs>();
 
-  function renderMeasurements(m: MeasurementsMm): void {
+  // Initialize 3D Viewport
+  const viewport = new ViewportScene(canvasHost);
+  viewport.setFpsCallback((fps) => {
+    hudFpsEl.textContent = `${fps} FPS`;
+  });
+  viewport.setContextStatusCallback((lost) => {
+    if (lost) {
+      showBanner('WebGL 繪圖環境暫時中斷，正在嘗試自動恢復…', true);
+    } else {
+      showBanner('WebGL 繪圖環境已恢復，作品狀態完整保留。', false);
+      applyAndSync(true, true);
+    }
+  });
+
+  // Sync 3D ViewCube rotation & billboard selection halo with live camera (throttled & memoized for 60 FPS)
+  const invCamMat = new THREE.Matrix4();
+  let lastViewCubeMat = '';
+  let lastViewCubeUpdateMs = 0;
+  viewport.setCameraOrientationCallback((cam) => {
+    if (activeRig) activeRig.orientSelectionIndicatorToCamera(cam);
+    const now = performance.now();
+    if (now - lastViewCubeUpdateMs < 48) return;
+    invCamMat.extractRotation(cam.matrixWorldInverse);
+    const e = invCamMat.elements;
+    const cssMat = `matrix3d(${e[0].toFixed(3)},${(-e[1]).toFixed(3)},${e[2].toFixed(3)},0,${(-e[4]).toFixed(3)},${e[5].toFixed(3)},${(-e[6]).toFixed(3)},0,${e[8].toFixed(3)},${(-e[9]).toFixed(3)},${e[10].toFixed(3)},0,0,0,0,1)`;
+    if (cssMat !== lastViewCubeMat) {
+      lastViewCubeMat = cssMat;
+      lastViewCubeUpdateMs = now;
+      viewcubeCube.style.transform = cssMat;
+    }
+  });
+
+  // ==================== UI LAYOUT, INDEPENDENT STATE & PREFERENCES ====================
+  let wasDrawerMode = isPortraitCompactViewport() || isLandscapeMobileViewport();
+  let resizeFollowupTimer: number | null = null;
+
+  function scheduleViewportResize(): void {
+    requestAnimationFrame(() => viewport.handleResize());
+    if (resizeFollowupTimer !== null) window.clearTimeout(resizeFollowupTimer);
+    resizeFollowupTimer = window.setTimeout(() => {
+      resizeFollowupTimer = null;
+      viewport.handleResize();
+    }, 150);
+  }
+
+  function applyUiPreferences(): void {
+    appShell.dataset.fontScale = String(prefs.fontScale);
+    appShell.style.setProperty('--left-w', `${prefs.leftWidthPx}px`);
+    appShell.style.setProperty('--right-w', `${prefs.rightWidthPx}px`);
+
+    const compactPortrait = isPortraitCompactViewport();
+    const compactLandscape = isLandscapeMobileViewport();
+    const drawerMode = compactPortrait || compactLandscape;
+    if (drawerMode && !wasDrawerMode) {
+      // Entering mobile/portrait-tablet drawer mode: auto-collapse left drawer so 3D viewport stays unobstructed
+      viewState.isLeftPanelOpen = false;
+      prefs.leftCollapsed = true;
+    }
+    wasDrawerMode = drawerMode;
+
+    // Keep prefs mirrored cleanly from independent viewState flags
+    prefs.leftCollapsed = !viewState.isLeftPanelOpen;
+    prefs.rightCollapsed = !viewState.isRightPanelOpen;
+
+    // Fullscreen NEVER hides panels or toolbars — only Presentation Mode & explicit panel open flags do!
+    appShell.classList.toggle('studio-fullscreen', viewState.isFullscreen);
+    appShell.classList.toggle('fullscreen-fallback', viewState.isFullscreenFallback);
+    appShell.classList.toggle('presentation-mode', viewState.isPresentationMode);
+
+    topbarEl.classList.toggle('toolbar-hidden', !viewState.isTopToolbarVisible);
+    bottomBarEl.classList.toggle('toolbar-hidden', !viewState.isBottomToolbarVisible);
+    presentationBar.classList.toggle('hidden', !viewState.isPresentationMode);
+
+    const hideLeft = !viewState.isLeftPanelOpen || viewState.isPresentationMode;
+    const hideRight = (!viewState.isRightPanelOpen && !compactPortrait) || viewState.isPresentationMode;
+
+    leftPanel.classList.toggle('collapsed', hideLeft);
+    resizerLeft.classList.toggle('collapsed', hideLeft || drawerMode);
+    drawerBackdrop.classList.toggle('hidden', !(drawerMode && !hideLeft));
+
+    rightPanel.classList.toggle('collapsed', hideRight);
+    resizerRight.classList.toggle('collapsed', hideRight || drawerMode);
+
+    rightPanel.classList.remove('snap-min', 'snap-mid', 'snap-full');
+    if (compactPortrait && !viewState.isPresentationMode) {
+      rightPanel.classList.add(`snap-${prefs.mobileSnap}`);
+    }
+    document.querySelectorAll<HTMLButtonElement>('.snap-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.snap === prefs.mobileSnap);
+    });
+
+    // Clear visual + ARIA state feedback on panel, fullscreen & presentation buttons
+    btnToggleLeft.classList.toggle('panel-open', viewState.isLeftPanelOpen && !viewState.isPresentationMode);
+    btnToggleLeft.setAttribute('aria-pressed', String(viewState.isLeftPanelOpen));
+    btnToggleRight.classList.toggle(
+      'panel-open',
+      (compactPortrait ? prefs.mobileSnap !== 'min' : viewState.isRightPanelOpen) && !viewState.isPresentationMode
+    );
+    btnToggleRight.setAttribute(
+      'aria-pressed',
+      String(compactPortrait ? prefs.mobileSnap !== 'min' : viewState.isRightPanelOpen)
+    );
+
+    btnFullscreen.classList.toggle('active', viewState.isFullscreen);
+    btnFullscreen.setAttribute('aria-pressed', String(viewState.isFullscreen));
+    btnFullscreen.innerHTML = `${svgIcon(viewState.isFullscreen ? 'exitFullscreen' : 'fullscreen', 15)}<span class="btn-label">${viewState.isFullscreen ? '離開全螢幕' : '全螢幕'}</span>`;
+
+    btnPresentation.classList.toggle('active', viewState.isPresentationMode);
+    btnPresentation.setAttribute('aria-pressed', String(viewState.isPresentationMode));
+
+    techHudEl.classList.toggle('hidden', !prefs.showTechHud || viewState.isPresentationMode);
+    btInfo.classList.toggle('active', prefs.showTechHud);
+    btInfo.setAttribute('aria-pressed', String(prefs.showTechHud));
+
+    document.querySelectorAll<HTMLButtonElement>('#font-scale-group .chip-btn').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.scale) === prefs.fontScale);
+    });
+
+    saveUiPreferences(prefs);
+    scheduleViewportResize();
+  }
+
+  window.addEventListener('resize', () => {
+    // Preserve model, camera, selection & panel edits across orientation/resize without recreating Three.js scene
+    applyUiPreferences();
+  });
+  rightPanel.addEventListener('transitionend', () => viewport.handleResize());
+  canvasHost.addEventListener('pointerdown', () => {
+    // Give 3D viewport focus cleanly so Tab toggles presentation mode only when user works in 3D canvas
+    if (document.activeElement !== canvasHost) {
+      canvasHost.focus({ preventScroll: true });
+    }
+  });
+
+  // Panel resizers (desktop drag-to-resize)
+  function attachResizer(handle: HTMLElement, side: 'left' | 'right'): void {
+    let dragging = false;
+    handle.addEventListener('pointerdown', (ev) => {
+      dragging = true;
+      handle.classList.add('dragging');
+      handle.setPointerCapture(ev.pointerId);
+    });
+    handle.addEventListener('pointermove', (ev) => {
+      if (!dragging) return;
+      if (side === 'left') {
+        prefs.leftWidthPx = Math.max(190, Math.min(380, Math.round(ev.clientX)));
+      } else {
+        prefs.rightWidthPx = Math.max(250, Math.min(460, Math.round(window.innerWidth - ev.clientX)));
+      }
+      applyUiPreferences();
+    });
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove('dragging');
+    };
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
+  }
+  attachResizer(resizerLeft, 'left');
+  attachResizer(resizerRight, 'right');
+
+  // Mobile portrait bottom-sheet swipe drag
+  const sheetBar = document.getElementById('mobile-sheet-bar')!;
+  let sheetDragY: number | null = null;
+  sheetBar.addEventListener('pointerdown', (ev) => {
+    if ((ev.target as HTMLElement).closest('button')) return;
+    sheetDragY = ev.clientY;
+    sheetBar.setPointerCapture(ev.pointerId);
+  });
+  sheetBar.addEventListener('pointerup', (ev) => {
+    if (sheetDragY === null) return;
+    const dy = ev.clientY - sheetDragY;
+    sheetDragY = null;
+    const order: MobileSheetSnap[] = ['min', 'mid', 'full'];
+    const idx = order.indexOf(prefs.mobileSnap);
+    if (dy < -30 && idx < 2) {
+      prefs.mobileSnap = order[idx + 1];
+      applyUiPreferences();
+    } else if (dy > 30 && idx > 0) {
+      prefs.mobileSnap = order[idx - 1];
+      applyUiPreferences();
+    }
+  });
+  document.querySelectorAll<HTMLButtonElement>('.snap-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      prefs.mobileSnap = btn.dataset.snap as MobileSheetSnap;
+      applyUiPreferences();
+    });
+  });
+
+  btnToggleLeft.addEventListener('click', () => {
+    if (viewState.isPresentationMode) {
+      setPresentationMode(false);
+    }
+    viewState.isLeftPanelOpen = !viewState.isLeftPanelOpen;
+    applyUiPreferences();
+  });
+  document.getElementById('btn-collapse-left')!.addEventListener('click', () => {
+    viewState.isLeftPanelOpen = false;
+    applyUiPreferences();
+  });
+  drawerBackdrop.addEventListener('click', () => {
+    viewState.isLeftPanelOpen = false;
+    applyUiPreferences();
+  });
+  btnToggleRight.addEventListener('click', () => {
+    if (viewState.isPresentationMode) {
+      setPresentationMode(false);
+    }
+    if (isPortraitCompactViewport()) {
+      prefs.mobileSnap = prefs.mobileSnap === 'min' ? 'mid' : 'min';
+      viewState.isRightPanelOpen = prefs.mobileSnap !== 'min';
+    } else {
+      viewState.isRightPanelOpen = !viewState.isRightPanelOpen;
+    }
+    applyUiPreferences();
+  });
+  document.getElementById('btn-collapse-right')!.addEventListener('click', () => {
+    if (isPortraitCompactViewport()) {
+      prefs.mobileSnap = 'min';
+      viewState.isRightPanelOpen = false;
+    } else {
+      viewState.isRightPanelOpen = false;
+    }
+    applyUiPreferences();
+  });
+
+  // ==================== AUTOSAVE DEBOUNCE ====================
+  let autosaveTimer: number | null = null;
+  function scheduleAutosave(): void {
+    autosaveIndicator.textContent = '儲存中…';
+    if (autosaveTimer !== null) window.clearTimeout(autosaveTimer);
+    autosaveTimer = window.setTimeout(async () => {
+      autosaveTimer = null;
+      await storage.writeAutosave(studioDoc);
+      autosaveIndicator.textContent = '已自動暫存';
+    }, 550);
+  }
+
+  // ==================== APPLY & RENDER BATCHING ====================
+  let pendingApply = false;
+  let pendingShadow = false;
+
+  function updateHistoryButtons(): void {
+    const stats = history.getStats();
+    btnUndo.disabled = !stats.canUndo;
+    btnRedo.disabled = !stats.canRedo;
+    btnUndo.title = stats.canUndo ? `復原：${stats.undoLabel}（Ctrl+Z）` : '無可復原操作';
+    btnRedo.title = stats.canRedo ? `重做：${stats.redoLabel}（Ctrl+Y）` : '無可重做操作';
+  }
+
+  let lastDomMeasureMs = 0;
+  function renderMeasurements(m: MeasurementsMm, force = false): void {
+    const now = performance.now();
+    if (!force && now - lastDomMeasureMs < 64) return;
+    lastDomMeasureMs = now;
     mShoulderEl.textContent = `${m.shoulderWidthMm.toFixed(1)} mm`;
     mUpperArmEl.textContent = `${m.upperArmWidthMm.toFixed(1)} mm`;
     mEyesEl.textContent = `${m.eyeSpacingMm.toFixed(1)} mm`;
     mNoseEl.textContent = `${m.noseProjectionMm.toFixed(1)} mm`;
   }
 
-  function syncUiFromProject(): void {
-    for (const key of SHAPE_KEYS) {
+  function updateControlVisibilityAndValues(): void {
+    let modifiedTotal = 0;
+    const allKeys: ControlKey[] = [...SHAPE_KEYS, ...POSE_KEYS];
+
+    for (const key of allKeys) {
       const ref = controlRefs.get(key);
       if (!ref) continue;
-      const val = project.shape[key];
+      const val =
+        (SHAPE_KEYS as readonly string[]).includes(key)
+          ? studioDoc.shape.params[key as ShapeKey]
+          : studioDoc.pose.joints[key as PoseKey];
       ref.slider.value = String(val);
       ref.num.value = String(val);
       const isMod = Math.abs(val - ref.neutral) > 1e-6;
-      ref.row.classList.toggle('modified', isMod);
-      ref.modifiedTag.classList.toggle('hidden', !isMod);
-      ref.resetBtn.disabled = !isMod;
-    }
-    for (const key of POSE_KEYS) {
-      const ref = controlRefs.get(key);
-      if (!ref) continue;
-      const val = project.pose[key];
-      ref.slider.value = String(val);
-      ref.num.value = String(val);
-      const isMod = Math.abs(val - ref.neutral) > 1e-6;
+      if (isMod) modifiedTotal++;
       ref.row.classList.toggle('modified', isMod);
       ref.modifiedTag.classList.toggle('hidden', !isMod);
       ref.resetBtn.disabled = !isMod;
     }
 
-    document.querySelectorAll<HTMLButtonElement>('.style-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.style === project.style);
+    modifiedCountBadge.textContent = String(modifiedTotal);
+
+    const activeNode = selectedPart ? ANATOMY_NODES[selectedPart] : ANATOMY_NODES.human;
+    const partControlSet = new Set<ControlKey>(activeNode.controls);
+    const q = searchQuery.trim().toLowerCase();
+
+    let visibleCount = 0;
+    for (const key of allKeys) {
+      const ref = controlRefs.get(key);
+      if (!ref) continue;
+      const val =
+        (SHAPE_KEYS as readonly string[]).includes(key)
+          ? studioDoc.shape.params[key as ShapeKey]
+          : studioDoc.pose.joints[key as PoseKey];
+      const isMod = Math.abs(val - ref.neutral) > 1e-6;
+
+      let show = true;
+      if (activeFilterTab === 'part') show = partControlSet.has(key);
+      else if (activeFilterTab === 'modified') show = isMod;
+
+      if (show && q) {
+        show = ref.label.toLowerCase().includes(q) || key.toLowerCase().includes(q);
+      }
+      ref.row.classList.toggle('hidden', !show);
+      if (show) visibleCount++;
+    }
+
+    inspectorTitleEl.textContent =
+      activeFilterTab === 'all'
+        ? '屬性：全部參數'
+        : activeFilterTab === 'modified'
+          ? '屬性：已修改參數'
+          : `屬性：${activeNode.label}`;
+    inspectorCountEl.textContent = `${visibleCount} 項`;
+
+    // Honest notice when selected part has no Phase 1 editable controls (never invent fake sliders!)
+    if (visibleCount === 0) {
+      partNoticeEl.classList.remove('hidden');
+      if (activeFilterTab === 'modified') {
+        partNoticeEl.innerHTML = '<span>目前所有參數均維持原型中立預設值。</span>';
+      } else if (q) {
+        partNoticeEl.innerHTML = `<span>找不到符合「${q}」的參數。</span>`;
+      } else {
+        const note =
+          activeNode.statusNote ??
+          `「${activeNode.label}」目前尚未開放獨立變形參數，您仍可選取及雙擊聚焦檢視。`;
+        partNoticeEl.innerHTML = `<span>${note}</span><button id="btn-show-all-params" type="button" class="sub-btn">檢視全部可用參數</button>`;
+        document.getElementById('btn-show-all-params')?.addEventListener('click', () => {
+          setFilterTab('all');
+        });
+      }
+    } else {
+      partNoticeEl.classList.add('hidden');
+    }
+
+    // Sync bottom toolbar & settings controls
+    const r = studioDoc.rendering;
+    btToon.classList.toggle('active', r.style === 'toon3');
+    btToon.setAttribute('aria-pressed', String(r.style === 'toon3'));
+    btClay.classList.toggle('active', r.style === 'clay');
+    btClay.setAttribute('aria-pressed', String(r.style === 'clay'));
+    btWireframe.classList.toggle('active', r.wireframe);
+    btWireframe.setAttribute('aria-pressed', String(r.wireframe));
+    btOutline.classList.toggle('active', r.outlineEnabled && r.style === 'toon3');
+    btOutline.setAttribute('aria-pressed', String(r.outlineEnabled));
+    btGrid.classList.toggle('active', r.showGrid);
+    btGrid.setAttribute('aria-pressed', String(r.showGrid));
+
+    sliderOutlineWidth.value = r.outlineThickness.toFixed(1);
+    valOutlineWidth.textContent = r.outlineThickness.toFixed(1);
+    sliderOutlineWidth.disabled = r.style !== 'toon3' || !r.outlineEnabled;
+
+    const proj = viewport.getProjectionMode();
+    btProjection.innerHTML = `${svgIcon('cube', 15)}<span>${proj === 'orthographic' ? '正交' : '透視'}</span>`;
+    btProjection.classList.toggle('active', proj === 'orthographic');
+    btProjection.setAttribute('aria-pressed', String(proj === 'orthographic'));
+
+    projectNameLabel.textContent = studioDoc.projectName;
+    (document.getElementById('input-project-name') as HTMLInputElement).value = studioDoc.projectName;
+    (document.getElementById('select-quality') as HTMLSelectElement).value = r.qualityPreset;
+    (document.getElementById('set-grid') as HTMLInputElement).checked = r.showGrid;
+    (document.getElementById('set-shadow') as HTMLInputElement).checked = r.showShadow;
+    (document.getElementById('set-axes') as HTMLInputElement).checked = r.showAxes;
+    document.querySelectorAll<HTMLButtonElement>('#bg-color-group .chip-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.bg === r.backgroundColor);
     });
-
-    chkOutline.checked = currentRenderOpts.outlineEnabled;
-    sliderOutlineWidth.value = currentRenderOpts.outlineThickness.toFixed(1);
-    valOutlineWidth.textContent = currentRenderOpts.outlineThickness.toFixed(1);
-    const outlineDisabled = project.style !== 'toon3';
-    chkOutline.disabled = outlineDisabled;
-    sliderOutlineWidth.disabled = outlineDisabled || !currentRenderOpts.outlineEnabled;
+    hudQualityEl.textContent = `${r.qualityPreset.toUpperCase()} / ${proj === 'orthographic' ? '正交' : '透視'}`;
   }
 
-  let pendingApply = false;
-  let pendingShadow = false;
+  let lastViewportRenderSig = '';
+  let pendingFullUiSync = true;
+  let lastFastUiSyncMs = 0;
 
   function flushApply(): void {
     if (!pendingApply) return;
     pendingApply = false;
-    activeRig.setRenderOptions(currentRenderOpts);
-    latestMeasurements = activeRig.applyProject(project);
+    latestMeasurements = activeRig.applyProject(studioDoc);
+
+    const r = studioDoc.rendering;
+    const renderSig = `${r.showGrid}|${r.showShadow}|${r.showAxes}|${r.backgroundColor}|${r.qualityPreset}`;
+    if (renderSig !== lastViewportRenderSig) {
+      lastViewportRenderSig = renderSig;
+      viewport.setGridVisible(r.showGrid);
+      viewport.setShadowVisible(r.showShadow);
+      viewport.setAxesVisible(r.showAxes);
+      viewport.setBackgroundColor(r.backgroundColor);
+      if (viewport.getQualityPreset() !== r.qualityPreset) {
+        viewport.setQualityPreset(r.qualityPreset);
+      }
+      pendingFullUiSync = true;
+    }
+
     if (pendingShadow) {
       viewport.markShadowDirty();
       pendingShadow = false;
     }
-    renderMeasurements(latestMeasurements);
-    syncUiFromProject();
+    viewport.requestFrames(8);
+    if (pendingFullUiSync) {
+      pendingFullUiSync = false;
+      lastFastUiSyncMs = performance.now();
+      renderMeasurements(latestMeasurements, true);
+      updateControlVisibilityAndValues();
+      updateHistoryButtons();
+    } else {
+      const now = performance.now();
+      if (now - lastFastUiSyncMs >= 80) {
+        lastFastUiSyncMs = now;
+        renderMeasurements(latestMeasurements, true);
+        // Fast path during continuous slider drags / real-time animation: sync slider & numeric values only
+        let modifiedTotal = 0;
+        for (const key of SHAPE_KEYS) {
+          const ref = controlRefs.get(key);
+          if (!ref) continue;
+          const val = studioDoc.shape.params[key];
+          const sv = String(val);
+          if (ref.slider.value !== sv) ref.slider.value = sv;
+          if (ref.num.value !== sv) ref.num.value = sv;
+          const isMod = Math.abs(val - ref.neutral) > 1e-6;
+          if (isMod) modifiedTotal++;
+          ref.row.classList.toggle('modified', isMod);
+          ref.modifiedTag.classList.toggle('hidden', !isMod);
+          ref.resetBtn.disabled = !isMod;
+        }
+        for (const key of POSE_KEYS) {
+          const ref = controlRefs.get(key);
+          if (!ref) continue;
+          const val = studioDoc.pose.joints[key];
+          const sv = String(val);
+          if (ref.slider.value !== sv) ref.slider.value = sv;
+          if (ref.num.value !== sv) ref.num.value = sv;
+          const isMod = Math.abs(val - ref.neutral) > 1e-6;
+          if (isMod) modifiedTotal++;
+          ref.row.classList.toggle('modified', isMod);
+          ref.modifiedTag.classList.toggle('hidden', !isMod);
+          ref.resetBtn.disabled = !isMod;
+        }
+        modifiedCountBadge.textContent = String(modifiedTotal);
+      }
+    }
   }
 
-  function applyAndSync(markShadow = true, immediate = false): void {
+  function applyAndSync(markShadow = true, immediate = false, fullUiSync = true): void {
     pendingApply = true;
     if (markShadow) pendingShadow = true;
+    if (fullUiSync) pendingFullUiSync = true;
     if (immediate) {
       flushApply();
       viewport.renderOnce();
@@ -206,38 +783,172 @@ async function bootstrap(): Promise<void> {
 
   viewport.setBeforeRenderCallback(flushApply);
 
-  function updateBindingDisplay(rig: HumanPrototypeController): void {
-    const manifest = rig.manifest;
-    templateMetaEl.textContent = `${manifest.templateId} v${manifest.templateVersion}`;
-    templateSelect.value = manifest.templateId;
+  // ==================== MODEL HIERARCHY TREE & DIRECT 3D SELECTION ====================
+  function renderAnatomyTree(): void {
+    anatomyTreeEl.innerHTML = '';
 
-    const ratioLine = manifest.headToBodyRatio
-      ? `｜身高：${manifest.heightMeters.toFixed(2)} m（${manifest.headToBodyRatio} 頭身）`
-      : `｜身高：${manifest.heightMeters.toFixed(3)} m`;
-    const hairLine = manifest.hairSlot
-      ? `\n頭髮部件：${manifest.hairSlot.styleId}（${manifest.hairSlot.lockCount} 束，可替換）`
-      : '';
+    function renderNode(partId: AnatomicalPartId, depth: number): void {
+      const node = ANATOMY_NODES[partId];
+      const hasChildren = node.children.length > 0;
+      const isExpanded = expandedTreeNodes.has(partId);
+      const isSelected = selectedPart === partId;
+
+      const row = document.createElement('div');
+      row.className = `tree-row${isSelected ? ' selected' : ''}`;
+      row.dataset.part = partId;
+      row.setAttribute('role', 'treeitem');
+      row.setAttribute('aria-selected', String(isSelected));
+      row.style.paddingLeft = `${6 + depth * 16}px`;
+
+      if (hasChildren) {
+        const expBtn = document.createElement('button');
+        expBtn.type = 'button';
+        expBtn.className = 'tree-expand-btn';
+        expBtn.setAttribute('aria-label', isExpanded ? `收合${node.label}` : `展開${node.label}`);
+        expBtn.innerHTML = svgIcon(isExpanded ? 'chevronDown' : 'chevronRight', 13);
+        expBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (expandedTreeNodes.has(partId)) expandedTreeNodes.delete(partId);
+          else expandedTreeNodes.add(partId);
+          renderAnatomyTree();
+        });
+        row.append(expBtn);
+      } else {
+        const sp = document.createElement('span');
+        sp.className = 'tree-spacer';
+        row.append(sp);
+      }
+
+      const lbl = document.createElement('span');
+      lbl.className = 'tree-label';
+      lbl.textContent = node.label;
+      row.append(lbl);
+
+      if (node.controls.length > 0 && partId !== 'human') {
+        const dot = document.createElement('span');
+        dot.className = 'tree-dot';
+        dot.textContent = `${node.controls.length}`;
+        dot.title = `${node.controls.length} 項可編輯參數`;
+        row.append(dot);
+      }
+
+      row.addEventListener('click', () => {
+        selectPart(partId, false);
+        if (isPortraitCompactViewport() || isLandscapeMobileViewport()) {
+          prefs.leftCollapsed = true;
+          applyUiPreferences();
+        }
+      });
+      row.addEventListener('dblclick', () => {
+        selectPart(partId, true);
+      });
+
+      anatomyTreeEl.append(row);
+
+      if (hasChildren && isExpanded) {
+        for (const childId of node.children) {
+          renderNode(childId, depth + 1);
+        }
+      }
+    }
+
+    renderNode('human', 0);
+  }
+
+  function selectPart(partId: AnatomicalPartId | null, focus = false): void {
+    selectedPart = partId;
+    if (partId) {
+      for (const anc of getAncestorIds(partId)) expandedTreeNodes.add(anc);
+      activeFilterTab = 'part';
+      document.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach((b) => {
+        const isA = b.dataset.tab === 'part';
+        b.classList.toggle('active', isA);
+        b.setAttribute('aria-selected', String(isA));
+      });
+    }
+
+    activeRig.setSelectedPart(partId);
+    renderAnatomyTree();
+    updateControlVisibilityAndValues();
+
+    if (partId && partId !== 'human') {
+      selectionLabel.textContent = `已選取：${ANATOMY_NODES[partId].label}`;
+      selectionPill.classList.remove('hidden');
+      // On mobile portrait, raise bottom sheet to mid if user explicitly picks a part with controls
+      if (isPortraitCompactViewport() && ANATOMY_NODES[partId].controls.length > 0 && prefs.mobileSnap === 'min') {
+        prefs.mobileSnap = 'mid';
+        applyUiPreferences();
+      }
+    } else {
+      selectionPill.classList.add('hidden');
+    }
+
+    if (focus && partId) {
+      if (partId === 'human') {
+        viewport.resetView(true);
+      } else {
+        const info = activeRig.getPartFocusInfo(partId);
+        viewport.focusOnPoint(info.target, info.distance, info.viewAngles, true);
+      }
+    }
+    viewport.requestFrames(8);
+  }
+
+  document.getElementById('btn-focus-selected')!.addEventListener('click', () => {
+    if (selectedPart) selectPart(selectedPart, true);
+  });
+  document.getElementById('btn-clear-selected')!.addEventListener('click', () => {
+    selectPart(null, false);
+  });
+
+  function handleViewportPick(ndcX: number, ndcY: number, isDouble: boolean): AnatomicalPartId | null {
+    flushApply();
+    const raycaster = viewport.makeRaycaster(ndcX, ndcY);
+    const hit = activeRig.pickPart(raycaster);
+    if (!hit) {
+      if (isDouble) {
+        selectPart(null, false);
+        viewport.resetView(true);
+      } else {
+        selectPart(null, false);
+      }
+      return null;
+    }
+    selectPart(hit.partId, isDouble);
+    return hit.partId;
+  }
+
+  viewport.setTapCallbacks(
+    (x, y) => handleViewportPick(x, y, false),
+    (x, y) => handleViewportPick(x, y, true)
+  );
+
+  // ==================== TEMPLATE ACTIVATION ====================
+  function updateTechHudMeta(rig: HumanPrototypeController): void {
+    const manifest = rig.manifest;
+    const stats = rig.getMeshStats();
+    templateSelect.value = manifest.templateId;
+    hudTemplateEl.textContent = `${manifest.templateId} v${manifest.templateVersion}`;
+    hudTrisEl.textContent = `${stats.triangles.toLocaleString()} 面 / ${stats.vertices.toLocaleString()} 點`;
+    hudRigEl.textContent = `${stats.bones} 骨 / ${stats.targets} 鍵`;
+    hudHeightEl.textContent = manifest.headToBodyRatio
+      ? `${manifest.heightMeters.toFixed(2)} m / ${manifest.headToBodyRatio} 頭身`
+      : `${manifest.heightMeters.toFixed(3)} m`;
 
     if (rig.bindings.ok) {
-      hudBindingEl.textContent = `綁定完整（${rig.bindings.meshCount} 網格 / ${rig.bindings.boneCount} 骨 / ${rig.bindings.targetCount} 鍵）`;
-      bindingReportEl.innerHTML = `<span class="binding-ok">✔ 全部綁定驗證通過</span>\n來源：MakeHuman/MPFB2 (${manifest.source.license})${ratioLine}\n單位：${manifest.units}｜座標軸：${manifest.axes.up} 上 / ${manifest.axes.front} 前\n網格：${rig.bindings.meshCount} 件｜骨骼：${rig.bindings.boneCount} 根｜形態鍵：${rig.bindings.targetCount} 組${hairLine}`;
+      hudBindingEl.textContent = `✔ 綁定完整（${rig.bindings.meshCount} 網格 / ${rig.bindings.boneCount} 骨 / ${rig.bindings.targetCount} 鍵｜CC0-1.0）`;
+      hudBindingEl.style.color = '#86efac';
     } else {
-      const issues = [
-        rig.bindings.missingMeshes.length ? `缺網格：${rig.bindings.missingMeshes.join(', ')}` : '',
-        rig.bindings.missingTargets.length ? `缺形態鍵：${rig.bindings.missingTargets.join(', ')}` : '',
-        rig.bindings.missingBones.length ? `缺骨骼：${rig.bindings.missingBones.join(', ')}` : '',
-      ].filter(Boolean);
-      const msg = `原型綁定缺失：${issues.join('；')}`;
-      hudBindingEl.textContent = '綁定檢查：有缺項';
-      bindingReportEl.innerHTML = `<span class="binding-err">⚠ ${msg}</span>`;
-      showBanner(msg, true);
+      hudBindingEl.textContent = '⚠ 綁定有缺項，請檢查原型清單';
+      hudBindingEl.style.color = '#fcd34d';
     }
   }
 
   async function activateTemplate(
     entry: TemplateRegistryEntry,
-    nextProject?: ProjectData,
-    preserveCamera = false
+    nextDoc?: StudioProjectDocument,
+    preserveCamera = false,
+    resetHistory = true
   ): Promise<boolean> {
     try {
       let rig = rigCache.get(entry.templateId);
@@ -257,37 +968,57 @@ async function bootstrap(): Promise<void> {
       viewport.setTargetProviders({
         getHeadTarget: () => activeRig.getHeadWorldPosition(),
         getRightHandTarget: () => activeRig.getRightHandWorldPosition(),
+        getLeftHandTarget: () => activeRig.getLeftHandWorldPosition(),
         getRightElbowTarget: () => activeRig.getRightElbowWorldPosition(),
         getShoulderCenterTarget: () => activeRig.getShoulderCenterWorldPosition(),
         getHeightMeters: () => activeRig.manifest.heightMeters,
       });
 
-      project = nextProject
-        ? cloneProject(nextProject)
-        : createNeutralProject(activeRig.manifest.templateId, activeRig.manifest.templateVersion);
+      studioDoc = nextDoc
+        ? cloneStudioProject(nextDoc)
+        : createStudioProject(
+            activeRig.manifest.templateId,
+            activeRig.manifest.templateVersion,
+            studioDoc.projectName
+          );
 
-      updateBindingDisplay(activeRig);
+      updateTechHudMeta(activeRig);
+      activeRig.setSelectedPart(selectedPart);
+      if (resetHistory) {
+        history.reset(extractEditableSnapshot(studioDoc), `載入模板 ${entry.templateId}`);
+      }
       applyAndSync(true, true);
       if (!preserveCamera) {
-        selectCameraPreset('front');
+        viewport.setCameraPreset('front', false);
       }
       return true;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      showBanner(`原型載入失敗：${msg}`, true);
+      showBanner(`原型載入失敗：${err instanceof Error ? err.message : String(err)}`, true);
       return false;
     }
   }
 
-  // Unified single update function for slider & numeric input
-  function updateControl(key: ControlKey, rawValue: number): void {
+  // ==================== PARAMETER CONTROLS + UNDO/REDO TRANSACTIONS ====================
+  function updateControlValue(key: ControlKey, rawValue: number, recordHistory = true): void {
     const clamped = clampControlValue(key, rawValue, activeRig.manifest);
-    if ((SHAPE_KEYS as readonly string[]).includes(key)) {
-      project.shape[key as ShapeKey] = clamped;
+    const isShape = (SHAPE_KEYS as readonly string[]).includes(key);
+    const prev = isShape
+      ? studioDoc.shape.params[key as ShapeKey]
+      : studioDoc.pose.joints[key as PoseKey];
+    if (Math.abs(prev - clamped) < 1e-6) return;
+
+    if (isShape) studioDoc.shape.params[key as ShapeKey] = clamped;
+    else studioDoc.pose.joints[key as PoseKey] = clamped;
+    studioDoc.updatedAt = new Date().toISOString();
+
+    if (recordHistory) {
+      const label = controlRefs.get(key)?.label ?? key;
+      history.push(extractEditableSnapshot(studioDoc), `調整${label}`);
+      applyAndSync(true, false, true);
+      scheduleAutosave();
     } else {
-      project.pose[key as PoseKey] = clamped;
+      applyAndSync(true, false, false);
     }
-    applyAndSync(true);
   }
 
   function resetControl(key: ControlKey): void {
@@ -295,78 +1026,77 @@ async function bootstrap(): Promise<void> {
       (SHAPE_KEYS as readonly string[]).includes(key)
         ? activeRig.manifest.shapeControls[key as ShapeKey].neutral
         : activeRig.manifest.poseControls[key as PoseKey].neutral;
-    updateControl(key, neutral);
+    updateControlValue(key, neutral, true);
+  }
+
+  function resetCategory(): void {
+    const activeNode = selectedPart ? ANATOMY_NODES[selectedPart] : ANATOMY_NODES.human;
+    const keysToReset = activeFilterTab === 'all' ? ([...SHAPE_KEYS, ...POSE_KEYS] as ControlKey[]) : activeNode.controls;
+    if (keysToReset.length === 0) return;
+    let changed = false;
+    for (const key of keysToReset) {
+      const isShape = (SHAPE_KEYS as readonly string[]).includes(key);
+      const neutral = isShape
+        ? activeRig.manifest.shapeControls[key as ShapeKey].neutral
+        : activeRig.manifest.poseControls[key as PoseKey].neutral;
+      const cur = isShape
+        ? studioDoc.shape.params[key as ShapeKey]
+        : studioDoc.pose.joints[key as PoseKey];
+      if (Math.abs(cur - neutral) > 1e-6) {
+        changed = true;
+        if (isShape) studioDoc.shape.params[key as ShapeKey] = neutral;
+        else studioDoc.pose.joints[key as PoseKey] = neutral;
+      }
+    }
+    if (!changed) return;
+    studioDoc.updatedAt = new Date().toISOString();
+    history.push(extractEditableSnapshot(studioDoc), `重置分類：${activeNode.label}`);
+    applyAndSync(true);
+    scheduleAutosave();
   }
 
   function resetAll(): void {
-    project = createNeutralProject(
-      activeRig.manifest.templateId,
-      activeRig.manifest.templateVersion
-    );
-    hideBanner();
-    applyAndSync(true);
-  }
-
-  function setStyle(style: RenderStyle): void {
-    project.style = style;
-    applyAndSync(false);
-  }
-
-  function setOutline(enabled: boolean, thickness?: number): void {
-    currentRenderOpts = {
-      outlineEnabled: enabled,
-      outlineThickness:
-        typeof thickness === 'number' && Number.isFinite(thickness)
-          ? Math.max(0.5, Math.min(3.0, thickness))
-          : currentRenderOpts.outlineThickness,
-    };
-    activeRig.setRenderOptions(currentRenderOpts);
-    syncUiFromProject();
-    viewport.renderOnce();
-  }
-
-  async function importJsonText(
-    raw: string
-  ): Promise<{ ok: boolean; error?: string; field?: string; switchedTemplate?: boolean }> {
-    const res = parseAndValidateProjectJson(
-      raw,
+    const fresh = createStudioProject(
       activeRig.manifest.templateId,
       activeRig.manifest.templateVersion,
-      activeRig.manifest,
-      TEMPLATE_REGISTRY
+      studioDoc.projectName
     );
-    if (!res.ok) {
-      showBanner(res.error, true);
-      return { ok: false, error: res.error, field: res.field };
-    }
-
-    const loaded = res.data;
-    const targetEntry = findTemplateByIdAndVersion(loaded.templateId, loaded.templateVersion);
-    if (!targetEntry) {
-      const msg = `找不到對應模板 ${loaded.templateId} v${loaded.templateVersion}。已保留原作品。`;
-      showBanner(msg, true);
-      return { ok: false, error: msg, field: 'templateId' };
-    }
-
-    const switched = targetEntry.templateId !== activeRig.manifest.templateId;
-    if (switched) {
-      const ok = await activateTemplate(targetEntry, loaded, true);
-      if (!ok) return { ok: false, error: '切換相容模板失敗。' };
-      showBanner(
-        `已自動切換至相容模板 ${loaded.templateId} v${loaded.templateVersion} 並載入專案。`,
-        false
-      );
-      return { ok: true, switchedTemplate: true };
-    }
-
-    project = cloneProject(loaded);
+    fresh.projectId = studioDoc.projectId;
+    fresh.createdAt = studioDoc.createdAt;
+    studioDoc = fresh;
+    history.push(extractEditableSnapshot(studioDoc), '全部重置');
+    hideBanner();
     applyAndSync(true);
-    showBanner(`已成功讀取專案（${project.templateId} v${project.templateVersion}）。`, false);
-    return { ok: true, switchedTemplate: false };
+    scheduleAutosave();
+  }
+
+  async function applyHistorySnapshot(snap: ReturnType<typeof extractEditableSnapshot>): Promise<void> {
+    const targetEntry = findTemplateByIdAndVersion(snap.templateId, snap.templateVersion);
+    const nextDoc = applyEditableSnapshot(studioDoc, snap);
+    if (targetEntry && targetEntry.templateId !== activeRig.manifest.templateId) {
+      await activateTemplate(targetEntry, nextDoc, true, false);
+    } else {
+      studioDoc = nextDoc;
+      applyAndSync(true, true);
+    }
+    scheduleAutosave();
+  }
+
+  function performUndo(): boolean {
+    const entry = history.undo();
+    if (!entry) return false;
+    void applyHistorySnapshot(entry.snapshot);
+    return true;
+  }
+
+  function performRedo(): boolean {
+    const entry = history.redo();
+    if (!entry) return false;
+    void applyHistorySnapshot(entry.snapshot);
+    return true;
   }
 
   function mountControl(
-    container: HTMLElement,
     key: ControlKey,
     def: { label: string; min: number; neutral: number; max: number; unit: string }
   ): void {
@@ -394,15 +1124,24 @@ async function bootstrap(): Promise<void> {
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'btn-item-reset';
-    resetBtn.textContent = '復原';
+    resetBtn.textContent = '重置';
     resetBtn.disabled = true;
-    resetBtn.setAttribute('aria-label', `復原${def.label}`);
+    resetBtn.setAttribute('aria-label', `重置${def.label}`);
     resetBtn.addEventListener('click', () => resetControl(key));
 
     top.append(labelWrap, resetBtn);
 
     const inputs = document.createElement('div');
     inputs.className = 'control-inputs';
+
+    const trackWrap = document.createElement('div');
+    trackWrap.className = 'slider-track-wrap';
+
+    const tickPct = ((def.neutral - def.min) / Math.max(1e-6, def.max - def.min)) * 100;
+    const tick = document.createElement('span');
+    tick.className = 'default-tick';
+    tick.style.left = `calc(${tickPct}% - 1px)`;
+    tick.title = `預設值 ${def.neutral}${def.unit}`;
 
     const slider = document.createElement('input');
     slider.type = 'range';
@@ -413,7 +1152,25 @@ async function bootstrap(): Promise<void> {
     slider.step = '1';
     slider.value = String(def.neutral);
     slider.setAttribute('aria-label', `${def.label}滑桿`);
-    slider.addEventListener('input', () => updateControl(key, Number(slider.value)));
+
+    // Prevent slider drag from ever rotating the 3D viewport + coalesce continuous drag into ONE Undo entry
+    slider.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      history.beginTransaction(extractEditableSnapshot(studioDoc), `調整${def.label}`);
+    });
+    slider.addEventListener('input', (ev) => {
+      ev.stopPropagation();
+      updateControlValue(key, Number(slider.value), false);
+    });
+    const commitSlider = () => {
+      history.commitTransaction(extractEditableSnapshot(studioDoc));
+      updateHistoryButtons();
+      scheduleAutosave();
+    };
+    slider.addEventListener('pointerup', commitSlider);
+    slider.addEventListener('change', commitSlider);
+
+    trackWrap.append(tick, slider);
 
     const num = document.createElement('input');
     num.type = 'number';
@@ -423,14 +1180,14 @@ async function bootstrap(): Promise<void> {
     num.max = String(def.max);
     num.step = '1';
     num.value = String(def.neutral);
-    num.addEventListener('change', () => updateControl(key, Number(num.value)));
+    num.addEventListener('change', () => updateControlValue(key, Number(num.value), true));
     num.addEventListener('keydown', (ev) => {
       if (ev.key === 'ArrowUp' || ev.key === 'ArrowRight') {
         ev.preventDefault();
-        updateControl(key, Number(num.value) + 1);
+        updateControlValue(key, Number(num.value) + 1, true);
       } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowLeft') {
         ev.preventDefault();
-        updateControl(key, Number(num.value) - 1);
+        updateControlValue(key, Number(num.value) - 1, true);
       }
     });
 
@@ -438,9 +1195,14 @@ async function bootstrap(): Promise<void> {
     unit.className = 'control-unit';
     unit.textContent = def.unit;
 
-    inputs.append(slider, num, unit);
-    row.append(top, inputs);
-    container.append(row);
+    inputs.append(trackWrap, num, unit);
+
+    const meta = document.createElement('div');
+    meta.className = 'control-meta';
+    meta.innerHTML = `<span>範圍 ${def.min}${def.unit} ～ ${def.max}${def.unit}</span><span>預設 ${def.neutral}${def.unit}</span>`;
+
+    row.append(top, inputs, meta);
+    controlsContainer.append(row);
 
     controlRefs.set(key, {
       row,
@@ -449,120 +1211,533 @@ async function bootstrap(): Promise<void> {
       modifiedTag,
       resetBtn,
       neutral: def.neutral,
+      label: def.label,
     });
   }
 
-  // Camera presets
-  const camButtons = document.querySelectorAll<HTMLButtonElement>('.cam-btn[data-camera]');
-  function selectCameraPreset(preset: CameraPreset): void {
-    flushApply();
-    viewport.setCameraPreset(preset);
-    camButtons.forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.camera === preset);
-    });
+  // ==================== RENDERING / VIEW CONTROLS ====================
+  function setStyle(style: RenderStyle): void {
+    if (studioDoc.rendering.style === style) return;
+    studioDoc.rendering.style = style;
+    history.push(extractEditableSnapshot(studioDoc), `切換渲染：${style === 'toon3' ? '賽璐璐' : '素模'}`);
+    applyAndSync(false);
+    scheduleAutosave();
   }
-  camButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      selectCameraPreset(btn.dataset.camera as CameraPreset);
-    });
-  });
-  document.getElementById('btn-reset-view')!.addEventListener('click', () => {
-    selectCameraPreset('front');
-  });
 
-  // Render style & outline controls (strictly decoupled from geometry)
-  document.querySelectorAll<HTMLButtonElement>('.style-btn').forEach((btn) => {
+  function setOutline(enabled: boolean, thickness?: number): void {
+    studioDoc.rendering.outlineEnabled = enabled;
+    if (typeof thickness === 'number' && Number.isFinite(thickness)) {
+      studioDoc.rendering.outlineThickness = Math.max(0.5, Math.min(3.0, thickness));
+    }
+    applyAndSync(false);
+    scheduleAutosave();
+  }
+
+  function setWireframe(enabled: boolean): void {
+    studioDoc.rendering.wireframe = enabled;
+    applyAndSync(false);
+    scheduleAutosave();
+  }
+
+  function setFilterTab(tab: PropertyFilterTab): void {
+    activeFilterTab = tab;
+    document.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach((b) => {
+      const isA = b.dataset.tab === tab;
+      b.classList.toggle('active', isA);
+      b.setAttribute('aria-selected', String(isA));
+    });
+    updateControlVisibilityAndValues();
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setFilterTab(btn.dataset.tab as PropertyFilterTab));
+  });
+  paramSearchInput.addEventListener('input', () => {
+    searchQuery = paramSearchInput.value;
+    updateControlVisibilityAndValues();
+  });
+  document.getElementById('btn-reset-category')!.addEventListener('click', resetCategory);
+  document.getElementById('btn-reset-all')!.addEventListener('click', resetAll);
+
+  // Bottom bar & ViewCube actions
+  document.querySelectorAll<HTMLButtonElement>('.bottom-bar [data-camera]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      setStyle(btn.dataset.style as RenderStyle);
+      viewport.setCameraPreset(btn.dataset.camera as CameraPreset, true);
     });
   });
-  chkOutline.addEventListener('change', () => {
-    setOutline(chkOutline.checked);
+  document.querySelectorAll<HTMLButtonElement>('[data-vc]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      viewport.setCameraPreset(btn.dataset.vc as CameraPreset, true);
+    });
   });
+  btProjection.addEventListener('click', () => {
+    const next: ProjectionMode =
+      viewport.getProjectionMode() === 'perspective' ? 'orthographic' : 'perspective';
+    viewport.setProjectionMode(next);
+    studioDoc.camera.projection = next;
+    updateControlVisibilityAndValues();
+  });
+  btToon.addEventListener('click', () => setStyle('toon3'));
+  btClay.addEventListener('click', () => setStyle('clay'));
+  btWireframe.addEventListener('click', () => setWireframe(!studioDoc.rendering.wireframe));
+  btOutline.addEventListener('click', () => setOutline(!studioDoc.rendering.outlineEnabled));
   sliderOutlineWidth.addEventListener('input', () => {
-    setOutline(currentRenderOpts.outlineEnabled, Number(sliderOutlineWidth.value));
+    setOutline(studioDoc.rendering.outlineEnabled, Number(sliderOutlineWidth.value));
+  });
+  btGrid.addEventListener('click', () => {
+    studioDoc.rendering.showGrid = !studioDoc.rendering.showGrid;
+    applyAndSync(false);
+    scheduleAutosave();
+  });
+  btInfo.addEventListener('click', () => {
+    prefs.showTechHud = !prefs.showTechHud;
+    applyUiPreferences();
+  });
+  document.getElementById('btn-close-tech-hud')!.addEventListener('click', () => {
+    prefs.showTechHud = false;
+    applyUiPreferences();
   });
 
-  // Template switcher
-  templateSelect.addEventListener('change', async () => {
-    const entry = findTemplateById(templateSelect.value);
-    if (!entry) return;
-    hideBanner();
-    const ok = await activateTemplate(entry, undefined, false);
-    if (ok) {
-      showBanner(`已切換至模板：${entry.label}（${entry.templateId} v${entry.templateVersion}）。`, false);
+  // Presentation Mode (decoupled from Fullscreen — hides chrome without losing panel state)
+  function setPresentationMode(enabled: boolean): void {
+    if (viewState.isPresentationMode === enabled) return;
+    viewState.isPresentationMode = enabled;
+    viewState.isTopToolbarVisible = !enabled;
+    viewState.isBottomToolbarVisible = !enabled;
+    applyUiPreferences();
+  }
+  btnPresentation.addEventListener('click', () => setPresentationMode(!viewState.isPresentationMode));
+  btnExitPresentation.addEventListener('click', () => setPresentationMode(false));
+
+  // Fullscreen Work Mode (expands entire studio root, strictly preserves panels/toolbars/camera/edits)
+  function getNativeFullscreenElement(): Element | null {
+    const docAny = document as Document & { webkitFullscreenElement?: Element | null };
+    return document.fullscreenElement ?? docAny.webkitFullscreenElement ?? null;
+  }
+
+  async function setFullscreenMode(enabled: boolean): Promise<void> {
+    const rootEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const docAny = document as Document & {
+      webkitExitFullscreen?: () => Promise<void> | void;
+      webkitFullscreenEnabled?: boolean;
+    };
+    const supportsNative = Boolean(
+      (document.fullscreenEnabled ?? docAny.webkitFullscreenEnabled) &&
+        (rootEl.requestFullscreen || rootEl.webkitRequestFullscreen)
+    );
+
+    if (enabled) {
+      if (supportsNative && !getNativeFullscreenElement()) {
+        try {
+          if (rootEl.requestFullscreen) {
+            await rootEl.requestFullscreen();
+          } else if (rootEl.webkitRequestFullscreen) {
+            await rootEl.webkitRequestFullscreen();
+          }
+          viewState.isFullscreen = true;
+          viewState.isFullscreenFallback = false;
+        } catch {
+          // Graceful CSS maximized workspace fallback when Fullscreen API is unavailable/rejected (e.g. iOS Safari)
+          viewState.isFullscreen = true;
+          viewState.isFullscreenFallback = true;
+        }
+      } else if (!supportsNative) {
+        viewState.isFullscreen = true;
+        viewState.isFullscreenFallback = true;
+      } else {
+        viewState.isFullscreen = true;
+        viewState.isFullscreenFallback = false;
+      }
+      applyUiPreferences();
+    } else {
+      const wasNative = Boolean(getNativeFullscreenElement());
+      viewState.isFullscreen = false;
+      viewState.isFullscreenFallback = false;
+      if (wasNative) {
+        try {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (docAny.webkitExitFullscreen) await docAny.webkitExitFullscreen();
+        } catch {
+          // Ignore exit race
+        }
+      }
+      applyUiPreferences();
+    }
+  }
+
+  btnFullscreen.addEventListener('click', () => void setFullscreenMode(!viewState.isFullscreen));
+
+  const syncNativeFullscreen = () => {
+    const nativeActive = Boolean(getNativeFullscreenElement());
+    if (nativeActive) {
+      viewState.isFullscreen = true;
+      viewState.isFullscreenFallback = false;
+    } else if (!viewState.isFullscreenFallback) {
+      viewState.isFullscreen = false;
+    }
+    // Preserve exact panel open/closed state, camera, selection & edits
+    applyUiPreferences();
+  };
+  document.addEventListener('fullscreenchange', syncNativeFullscreen);
+  document.addEventListener('webkitfullscreenchange', syncNativeFullscreen);
+
+  // ==================== MODALS & PROJECT MANAGEMENT (IndexedDB + JSON) ====================
+  function openModal(id: 'modal-projects' | 'modal-settings' | null): void {
+    document.getElementById('modal-projects')!.classList.toggle('hidden', id !== 'modal-projects');
+    document.getElementById('modal-settings')!.classList.toggle('hidden', id !== 'modal-settings');
+    if (id === 'modal-projects') void refreshRecentProjectsList();
+  }
+  document.querySelectorAll<HTMLButtonElement>('[data-close-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => openModal(null));
+  });
+  document.querySelectorAll<HTMLElement>('.modal-backdrop').forEach((bg) => {
+    bg.addEventListener('click', (ev) => {
+      if (ev.target === bg) openModal(null);
+    });
+  });
+
+  document.getElementById('btn-project-title')!.addEventListener('click', () => openModal('modal-projects'));
+  document.getElementById('menu-file')!.addEventListener('click', () => openModal('modal-projects'));
+  document.getElementById('menu-edit')!.addEventListener('click', () => {
+    if (!performUndo()) showBanner('目前已在最初狀態，可使用 Ctrl+Z／Ctrl+Y 復原與重做。', false);
+  });
+  document.getElementById('menu-human')!.addEventListener('click', () => {
+    selectPart('human', false);
+    setFilterTab('all');
+  });
+  document.getElementById('menu-pose')!.addEventListener('click', () => {
+    selectPart('rightArm', false);
+    showBanner('Phase 1 提供右肘與右食指局部骨架控制；完整全身 FK/IK 姿勢編輯器將於 Phase 2 開發（見 POSE_EDITOR.md）。', false);
+  });
+  btnSettings.addEventListener('click', () => openModal('modal-settings'));
+  btnUndo.addEventListener('click', () => performUndo());
+  btnRedo.addEventListener('click', () => performRedo());
+
+  async function refreshRecentProjectsList(): Promise<void> {
+    const listEl = document.getElementById('recent-projects-list')!;
+    const rows = await storage.listProjects();
+    if (rows.length === 0) {
+      listEl.innerHTML = '<div class="recent-sub">尚無已儲存的本機專案，請點擊上方「儲存專案」。</div>';
+      return;
+    }
+    listEl.innerHTML = '';
+    for (const row of rows) {
+      const item = document.createElement('div');
+      item.className = 'recent-item';
+      item.innerHTML = `
+        <div class="recent-meta">
+          <span class="recent-name">${row.projectName}</span>
+          <span class="recent-sub">${row.templateId} v${row.templateVersion}｜更新：${formatShortTime(row.updatedAt)}</span>
+        </div>
+        <div class="recent-actions">
+          <button type="button" class="sub-btn" data-open="${row.projectId}">開啟</button>
+          <button type="button" class="sub-btn sub-btn-warn" data-del="${row.projectId}">刪除</button>
+        </div>
+      `;
+      item.querySelector('[data-open]')!.addEventListener('click', async () => {
+        const loaded = await storage.loadProject(row.projectId);
+        if (!loaded) return;
+        const tpl = findTemplateByIdAndVersion(loaded.templateId, loaded.templateVersion);
+        if (!tpl) {
+          showBanner(`找不到相容模板 ${loaded.templateId} v${loaded.templateVersion}。`, true);
+          return;
+        }
+        await activateTemplate(tpl, loaded, true, true);
+        openModal(null);
+        showBanner(`已開啟本機專案「${loaded.projectName}」。`, false);
+      });
+      item.querySelector('[data-del]')!.addEventListener('click', async () => {
+        await storage.deleteProject(row.projectId);
+        await refreshRecentProjectsList();
+      });
+      listEl.append(item);
+    }
+  }
+
+  async function saveCurrentProject(asNewCopy = false): Promise<void> {
+    const nameInput = (document.getElementById('input-project-name') as HTMLInputElement).value.trim();
+    if (nameInput) studioDoc.projectName = nameInput.slice(0, 80);
+    if (asNewCopy) {
+      studioDoc.projectId = generateProjectId();
+      studioDoc.createdAt = new Date().toISOString();
+      if (!nameInput || nameInput === projectNameLabel.textContent) {
+        studioDoc.projectName = `${studioDoc.projectName}（副本）`;
+      }
+    }
+    const camState = viewport.getCameraState();
+    studioDoc.camera.position = camState.position;
+    studioDoc.camera.target = camState.target;
+    studioDoc.camera.projection = viewport.getProjectionMode();
+    studioDoc = await storage.saveProject(studioDoc);
+    autosaveIndicator.textContent = '已儲存';
+    updateControlVisibilityAndValues();
+    await refreshRecentProjectsList();
+    showBanner(`已${asNewCopy ? '另存新檔' : '儲存專案'}「${studioDoc.projectName}」至本機 IndexedDB。`, false);
+  }
+
+  btnSave.addEventListener('click', () => void saveCurrentProject(false));
+  document.getElementById('pm-save')!.addEventListener('click', () => void saveCurrentProject(false));
+  document.getElementById('pm-save-as')!.addEventListener('click', () => void saveCurrentProject(true));
+  document.getElementById('btn-rename-project')!.addEventListener('click', () => {
+    const v = (document.getElementById('input-project-name') as HTMLInputElement).value.trim();
+    if (!v) return;
+    studioDoc.projectName = v.slice(0, 80);
+    updateControlVisibilityAndValues();
+    scheduleAutosave();
+    showBanner(`專案已更名為「${studioDoc.projectName}」。`, false);
+  });
+  document.getElementById('pm-new')!.addEventListener('click', async () => {
+    const fresh = createStudioProject(
+      activeRig.manifest.templateId,
+      activeRig.manifest.templateVersion,
+      `新人物專案 ${new Date().getHours()}${String(new Date().getMinutes()).padStart(2, '0')}`
+    );
+    const entry = findTemplateById(activeRig.manifest.templateId) ?? DEFAULT_TEMPLATE;
+    await activateTemplate(entry, fresh, false, true);
+    scheduleAutosave();
+    openModal(null);
+    showBanner(`已建立新專案「${fresh.projectName}」。`, false);
+  });
+
+  async function importJsonText(raw: string): Promise<{
+    ok: boolean;
+    error?: string;
+    field?: string;
+    switchedTemplate?: boolean;
+    migratedFromV1?: boolean;
+  }> {
+    const res = parseAndValidateStudioProjectJson(
+      raw,
+      activeRig.manifest.templateId,
+      activeRig.manifest.templateVersion,
+      activeRig.manifest,
+      TEMPLATE_REGISTRY
+    );
+    if (!res.ok) {
+      showBanner(res.error, true);
+      return { ok: false, error: res.error, field: res.field };
+    }
+    const loadedDoc = res.data;
+    const targetEntry = findTemplateByIdAndVersion(loadedDoc.templateId, loadedDoc.templateVersion);
+    if (!targetEntry) {
+      const msg = `找不到對應模板 ${loadedDoc.templateId} v${loadedDoc.templateVersion}。已保留原作品。`;
+      showBanner(msg, true);
+      return { ok: false, error: msg, field: 'templateId' };
+    }
+
+    const switched = targetEntry.templateId !== activeRig.manifest.templateId;
+    if (switched) {
+      const ok = await activateTemplate(targetEntry, loadedDoc, true, true);
+      if (!ok) return { ok: false, error: '切換相容模板失敗。' };
+      scheduleAutosave();
+      showBanner(
+        `已自動切換至相容模板 ${loadedDoc.templateId} v${loadedDoc.templateVersion} 並載入專案${res.migratedFromV1 ? '（已自 Phase 0/0.1 v1 格式無損遷移）' : ''}。`,
+        false
+      );
+      return { ok: true, switchedTemplate: true, migratedFromV1: res.migratedFromV1 };
+    }
+
+    studioDoc = cloneStudioProject(loadedDoc);
+    history.reset(extractEditableSnapshot(studioDoc), '匯入 JSON 專案');
+    applyAndSync(true, true);
+    scheduleAutosave();
+    showBanner(
+      `已成功匯入專案「${studioDoc.projectName}」${res.migratedFromV1 ? '（v1 格式自動遷移至 v2）' : ''}。`,
+      false
+    );
+    return { ok: true, switchedTemplate: false, migratedFromV1: res.migratedFromV1 };
+  }
+
+  document.getElementById('pm-load-example')!.addEventListener('click', async () => {
+    const url =
+      EXAMPLE_URL_BY_TEMPLATE[activeRig.manifest.templateId] ?? resolveAssetUrl('assets/example.json');
+    const res = await fetch(url);
+    if (res.ok) {
+      await importJsonText(await res.text());
+      openModal(null);
     }
   });
-
-  // Load default Adult Male 174cm prototype first
-  try {
-    activeRig = await HumanPrototypeController.load(DEFAULT_TEMPLATE.manifestUrl);
-    rigCache.set(DEFAULT_TEMPLATE.templateId, activeRig);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    showBanner(`原型載入失敗：${msg}`, true);
-    hudBindingEl.textContent = '綁定檢查：載入失敗';
-    return;
-  }
-
-  // Mount controls from manifest
-  const shapeContainer = document.getElementById('shape-controls')!;
-  for (const key of SHAPE_KEYS) {
-    mountControl(shapeContainer, key, activeRig.manifest.shapeControls[key]);
-  }
-  const poseContainer = document.getElementById('pose-controls')!;
-  for (const key of POSE_KEYS) {
-    mountControl(poseContainer, key, activeRig.manifest.poseControls[key]);
-  }
-
-  // Activate default template cleanly
-  await activateTemplate(DEFAULT_TEMPLATE, undefined, false);
-
-  // File bar actions
-  document.getElementById('btn-load-example')!.addEventListener('click', async () => {
-    const url = EXAMPLE_URL_BY_TEMPLATE[activeRig.manifest.templateId] ?? './assets/example.json';
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
-      await importJsonText(text);
-    } catch (err) {
-      showBanner(`載入範例失敗：${err instanceof Error ? err.message : String(err)}`, true);
-    }
+  document.getElementById('pm-export-json')!.addEventListener('click', () => {
+    const json = serializeProjectJson(studioDoc);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${studioDoc.projectName.replace(/[^\w\u4e00-\u9fff-]+/g, '_')}-${studioDoc.templateId}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showBanner('已下載可跨裝置交換的 UTF-8 JSON 專案檔（schemaVersion 2）。', false);
   });
-
   const fileInput = document.getElementById('file-import') as HTMLInputElement;
-  document.getElementById('btn-import')!.addEventListener('click', () => {
+  document.getElementById('pm-import-json')!.addEventListener('click', () => {
     fileInput.value = '';
     fileInput.click();
   });
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    await importJsonText(text);
+    const res = await importJsonText(await file.text());
+    if (res.ok) openModal(null);
   });
 
-  document.getElementById('btn-export')!.addEventListener('click', () => {
-    const json = serializeProjectJson(project);
-    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `j-genesis-${project.templateId}-v${project.templateVersion}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showBanner('已下載專案 JSON 檔（UTF-8）。', false);
+  // Settings modal handlers
+  document.querySelectorAll<HTMLButtonElement>('#font-scale-group .chip-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      prefs.fontScale = Number(btn.dataset.scale) as FontScalePercent;
+      applyUiPreferences();
+    });
+  });
+  (document.getElementById('select-quality') as HTMLSelectElement).addEventListener('change', (ev) => {
+    studioDoc.rendering.qualityPreset = (ev.target as HTMLSelectElement).value as QualityPreset;
+    applyAndSync(true);
+    scheduleAutosave();
+  });
+  (document.getElementById('set-grid') as HTMLInputElement).addEventListener('change', (ev) => {
+    studioDoc.rendering.showGrid = (ev.target as HTMLInputElement).checked;
+    applyAndSync(false);
+    scheduleAutosave();
+  });
+  (document.getElementById('set-shadow') as HTMLInputElement).addEventListener('change', (ev) => {
+    studioDoc.rendering.showShadow = (ev.target as HTMLInputElement).checked;
+    applyAndSync(true);
+    scheduleAutosave();
+  });
+  (document.getElementById('set-axes') as HTMLInputElement).addEventListener('change', (ev) => {
+    studioDoc.rendering.showAxes = (ev.target as HTMLInputElement).checked;
+    applyAndSync(false);
+    scheduleAutosave();
+  });
+  document.querySelectorAll<HTMLButtonElement>('#bg-color-group .chip-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      studioDoc.rendering.backgroundColor = btn.dataset.bg!;
+      applyAndSync(false);
+      scheduleAutosave();
+    });
   });
 
-  document.getElementById('btn-reset-all')!.addEventListener('click', resetAll);
+  // Template switcher
+  templateSelect.addEventListener('change', async () => {
+    const entry = findTemplateById(templateSelect.value);
+    if (!entry) return;
+    const ok = await activateTemplate(entry, undefined, false, true);
+    if (ok) {
+      scheduleAutosave();
+      showBanner(`已切換至模板：${entry.label}（${entry.templateId} v${entry.templateVersion}）。`, false);
+    }
+  });
+
+  function isAnyModalOpen(): boolean {
+    return (
+      !document.getElementById('modal-projects')!.classList.contains('hidden') ||
+      !document.getElementById('modal-settings')!.classList.contains('hidden')
+    );
+  }
+
+  // Keyboard shortcuts (Tab for presentation in 3D viewport, Esc layered exit, Ctrl/Cmd+Z/Y/S)
+  window.addEventListener('keydown', (ev) => {
+    const target = ev.target as HTMLElement | null;
+    const tag = target?.tagName ?? '';
+    const inEditableField =
+      Boolean(target) &&
+      (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable);
+    const mod = ev.ctrlKey || ev.metaKey;
+
+    if (ev.key === 'Tab' && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+      // Only toggle Presentation Mode when focus is explicitly in 3D viewport (never hijack form/button Tab navigation!)
+      const inViewport =
+        !isAnyModalOpen() &&
+        !inEditableField &&
+        (target === canvasHost || target === document.body || target?.closest?.('#canvas-host') !== null);
+      if (inViewport) {
+        ev.preventDefault();
+        setPresentationMode(!viewState.isPresentationMode);
+      }
+      return;
+    }
+
+    if (ev.key === 'Escape') {
+      if (isAnyModalOpen()) {
+        openModal(null);
+      } else if (viewState.isPresentationMode) {
+        setPresentationMode(false);
+      } else if (viewState.isFullscreenFallback) {
+        void setFullscreenMode(false);
+      }
+      // Native fullscreen Esc is handled directly by browser + fullscreenchange listener
+      return;
+    }
+
+    if (mod && ev.key.toLowerCase() === 's') {
+      ev.preventDefault();
+      void saveCurrentProject(false);
+      return;
+    }
+    if (inEditableField) return;
+    if (mod && ev.key.toLowerCase() === 'z' && !ev.shiftKey) {
+      ev.preventDefault();
+      performUndo();
+    } else if (mod && (ev.key.toLowerCase() === 'y' || (ev.key.toLowerCase() === 'z' && ev.shiftKey))) {
+      ev.preventDefault();
+      performRedo();
+    }
+  });
+
+  // ==================== INITIAL LOAD & AUTOSAVE RECOVERY ====================
+  try {
+    activeRig = await HumanPrototypeController.load(DEFAULT_TEMPLATE.manifestUrl);
+    rigCache.set(DEFAULT_TEMPLATE.templateId, activeRig);
+  } catch (err) {
+    showBanner(`原型載入失敗：${err instanceof Error ? err.message : String(err)}`, true);
+    return;
+  }
+
+  for (const key of SHAPE_KEYS) mountControl(key, activeRig.manifest.shapeControls[key]);
+  for (const key of POSE_KEYS) mountControl(key, activeRig.manifest.poseControls[key]);
+
+  renderAnatomyTree();
+  await activateTemplate(DEFAULT_TEMPLATE, studioDoc, false, true);
+  applyUiPreferences();
+
+  // Check IndexedDB autosave draft and offer non-destructive recovery (or auto-restore unfinished work)
+  const draft = await storage.readAutosave();
+  if (draft?.document) {
+    const validEntry = findTemplateByIdAndVersion(
+      draft.document.templateId,
+      draft.document.templateVersion
+    );
+    if (validEntry) {
+      await activateTemplate(validEntry, draft.document, false, true);
+      showBanner(
+        `已從本機自動暫存復原未完成作品「${draft.document.projectName}」（${formatShortTime(draft.savedAt)}）。`,
+        false,
+        [
+          {
+            label: '捨棄暫存並重置',
+            onClick: async () => {
+              await storage.clearAutosave();
+              const fresh = createStudioProject(
+                DEFAULT_TEMPLATE.templateId,
+                DEFAULT_TEMPLATE.templateVersion,
+                '成年男性示範專案'
+              );
+              await activateTemplate(DEFAULT_TEMPLATE, fresh, false, true);
+              hideBanner();
+            },
+          },
+        ]
+      );
+    }
+  }
 
   const loadTimeMs = Math.round(performance.now() - startTime);
 
   window.__JGENESIS__ = {
     ready: true,
     loadTimeMs,
-    getProject: () => cloneProject(project),
+    getProject: () => toLegacyV1(studioDoc),
+    getStudioDocument: () => cloneStudioProject(studioDoc),
     getMeasurements: () => {
       flushApply();
       return { ...latestMeasurements };
@@ -570,20 +1745,73 @@ async function bootstrap(): Promise<void> {
     getBindings: () => ({ ...activeRig.bindings }),
     getManifest: () => activeRig.manifest,
     getRenderOptions: () => activeRig.getRenderOptions(),
-    setControl: updateControl,
+    getSelectedPart: () => selectedPart,
+    getHistoryStats: () => history.getStats(),
+    setControl: (k, v, recordHistory = true) => updateControlValue(k, v, recordHistory),
     resetControl,
+    resetCategory,
     resetAll,
+    undo: performUndo,
+    redo: performRedo,
+    selectPart,
+    pickAtNdc: (x, y, isDouble = false) => handleViewportPick(x, y, isDouble),
     setStyle,
     setOutline,
-    setCameraPreset: selectCameraPreset,
-    switchTemplate: async (templateId: string) => {
+    setWireframe,
+    setProjection: (mode) => {
+      viewport.setProjectionMode(mode);
+      studioDoc.camera.projection = mode;
+      updateControlVisibilityAndValues();
+    },
+    setQuality: (preset) => {
+      studioDoc.rendering.qualityPreset = preset;
+      applyAndSync(true, true);
+    },
+    setFontScale: (scale) => {
+      prefs.fontScale = scale;
+      applyUiPreferences();
+    },
+    setPanelCollapsed: (side, collapsed) => {
+      if (side === 'left') viewState.isLeftPanelOpen = !collapsed;
+      else viewState.isRightPanelOpen = !collapsed;
+      applyUiPreferences();
+    },
+    setMobileSnap: (snap) => {
+      prefs.mobileSnap = snap;
+      viewState.isRightPanelOpen = snap !== 'min';
+      applyUiPreferences();
+    },
+    setFullscreenMode,
+    setPresentationMode,
+    getWorkspaceState: () => ({ ...viewState }),
+    getBuildInfo: () => ({ ...BUILD_INFO }),
+    setTechHudVisible: (visible) => {
+      prefs.showTechHud = visible;
+      applyUiPreferences();
+    },
+    openModal,
+    setCameraPreset: (preset, animate = false) => {
+      flushApply();
+      viewport.setCameraPreset(preset, animate);
+    },
+    getCameraState: () => viewport.getCameraState(),
+    switchTemplate: async (templateId) => {
       const entry = findTemplateById(templateId);
       if (!entry) return false;
-      return activateTemplate(entry, undefined, false);
+      return activateTemplate(entry, undefined, false, true);
     },
     orbitBy: (rad) => viewport.orbitBy(rad),
+    setBenchmarkMode: (enabled) => viewport.setContinuousBenchmarkMode(enabled),
+    saveToIndexedDb: async (name) => {
+      if (name) {
+        (document.getElementById('input-project-name') as HTMLInputElement).value = name;
+        studioDoc.projectName = name;
+      }
+      await saveCurrentProject(false);
+    },
+    listIndexedDbProjects: () => storage.listProjects(),
     importJsonText,
-    exportJsonText: () => serializeProjectJson(project),
+    exportJsonText: () => serializeProjectJson(studioDoc),
     getFps: () => viewport.getLastFps(),
     getLastBanner: () => ({ ...lastBanner }),
   };

@@ -4,6 +4,11 @@ import type { MeasurementsMm, TemplateManifest } from './types';
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _acc = new THREE.Vector3();
+const _lSh = new THREE.Vector3();
+const _rSh = new THREE.Vector3();
+const _ringCenter = new THREE.Vector3();
+const _lEye = new THREE.Vector3();
+const _rEye = new THREE.Vector3();
 
 /**
  * Evaluates a skinned & morphed vertex position in model space using Three.js's
@@ -49,13 +54,13 @@ export function computeModelMeasurementsMm(
   }
 
   // 1. Shoulder width: distance between left & right acromion landmarks (mm)
-  const lSh = getModelVertex(body, manifest.landmarks.leftShoulderVertex, new THREE.Vector3());
-  const rSh = getModelVertex(body, manifest.landmarks.rightShoulderVertex, new THREE.Vector3());
+  const lSh = getModelVertex(body, manifest.landmarks.leftShoulderVertex, _lSh);
+  const rSh = getModelVertex(body, manifest.landmarks.rightShoulderVertex, _rSh);
   const shoulderWidthMm = lSh.distanceTo(rSh) * 1000;
 
   // 2. Right upper arm mid-section cross-sectional diameter (2 * mean radial distance from ring centroid, mm)
   const ring = manifest.landmarks.rightUpperArmRingVertices;
-  const ringCenter = getCentroid(body, ring, new THREE.Vector3());
+  const ringCenter = getCentroid(body, ring, _ringCenter);
   let sumRad = 0;
   for (const idx of ring) {
     getModelVertex(body, idx, _v);
@@ -64,8 +69,8 @@ export function computeModelMeasurementsMm(
   const upperArmWidthMm = ring.length > 0 ? (2 * (sumRad / ring.length)) * 1000 : 0;
 
   // 3. Eye spacing (inter-pupillary / eyeball center-to-center distance, mm)
-  const lEye = getCentroid(eyes, manifest.landmarks.leftEyeVertices, new THREE.Vector3());
-  const rEye = getCentroid(eyes, manifest.landmarks.rightEyeVertices, new THREE.Vector3());
+  const lEye = getCentroid(eyes, manifest.landmarks.leftEyeVertices, _lEye);
+  const rEye = getCentroid(eyes, manifest.landmarks.rightEyeVertices, _rEye);
   const eyeSpacingMm = lEye.distanceTo(rEye) * 1000;
 
   // 4. Nose tip projection: Z distance from head reference plane to nose tip (mm)

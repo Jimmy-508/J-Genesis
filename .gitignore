@@ -1,4 +1,36 @@
-﻿node_modules/
+﻿# Dependencies & build output
+node_modules/
 dist/
-*.zip
 .vite/
+
+# Local secrets, environment files & credentials (never publish)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*secret*
+*token*
+*credential*
+
+# Local review archives, temporary captures, backups & logs
+*.zip
+*.tar.gz
+*.7z
+*.log
+*.tmp
+*.bak
+J-Genesis_QR.png
+
+# Local verification screenshots (kept locally for review zips, excluded from public repo)
+evidence/phase1/*.png
+evidence/phase1.1/*.png
+
+# Private user data, personal photos, recordings & OS junk
+*.mp4
+*.mov
+*.webm
+.DS_Store
+Thumbs.db
+desktop.ini
