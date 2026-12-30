@@ -179,8 +179,8 @@ const EXAMPLE_URL_BY_TEMPLATE: Record<string, string> = {
 
 const BUILD_INFO: AppBuildInfo = {
   appName: 'J-Genesis',
-  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.3.1',
-  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 3.1',
+  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.3.2',
+  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 3.2',
   buildDate: typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : '2026-12-30',
   gitCommit: typeof __GIT_COMMIT__ !== 'undefined' ? __GIT_COMMIT__ : 'local',
 };
