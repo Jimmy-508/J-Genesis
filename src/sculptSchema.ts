@@ -574,9 +574,11 @@ export const BODY_PRESETS: readonly BodyPresetDef[] = [
     name: '08. 重量級力量型',
     description: '厚實寬大骨架、高肌肉量與充沛核心力量感',
     values: {
-      skeletalFrame: 80, muscleMass: 86, bodyFat: 64, subcutaneousFat: 60, muscleFullness: 80, muscleDefinition: 38,
-      neckThickness: 76, trapezius: 78, deltoids: 74, shoulderWidth: 78, shoulderThickness: 74,
-      ribcageSize: 76, chestWidth: 76, chestDepth: 76, pecThickness: 74, backThickness: 78, latissimus: 72,
+      // 稽核修正（Task I）：原值骨架/肩/胸多項 74–80 疊乘，肩寬/身高比 0.388、
+      // 胸圍 1621mm 超出人類範圍；收斂疊乘項，保留厚實核心與四肢的力量感。
+      skeletalFrame: 62, muscleMass: 86, bodyFat: 64, subcutaneousFat: 60, muscleFullness: 72, muscleDefinition: 38,
+      neckThickness: 76, trapezius: 74, deltoids: 58, shoulderWidth: 60, shoulderThickness: 70,
+      ribcageSize: 58, chestWidth: 54, chestDepth: 54, pecThickness: 68, backThickness: 74, latissimus: 72,
       waistWidth: 72, waistDepth: 72, bellySize: 64, pelvisWidth: 68, hipSize: 70,
       upperArm: 80, forearmThickness: 76, wristThickness: 72,
       thighThickness: 80, thighMuscle: 76, calfThickness: 74, ankleThickness: 68,
@@ -598,12 +600,14 @@ export const BODY_PRESETS: readonly BodyPresetDef[] = [
     name: '10. 圓潤型',
     description: '柔和豐潤高體脂曲線、自然柔化肌群輪廓',
     values: {
-      skeletalFrame: 56, muscleMass: 32, bodyFat: 86, subcutaneousFat: 84, muscleDefinition: 14,
+      // 稽核修正（Task I）：原值腰圍 1186mm（男）/1136mm（女）、腰臀比 0.95/0.90
+      // 已達病態肥胖範圍，超出「圓潤」意圖；收斂腰腹與胸廓，保留高體脂柔潤曲線。
+      skeletalFrame: 56, muscleMass: 32, bodyFat: 80, subcutaneousFat: 78, muscleDefinition: 14,
       neckThickness: 62, cheekFullness: 70, jawWidth: 58,
-      chestWidth: 64, chestDepth: 68, breastSize: 68,
-      waistWidth: 72, waistDepth: 74, bellySize: 74, bellyProtrusion: 64,
-      pelvisWidth: 68, pelvisDepth: 68, hipSize: 74, gluteProjection: 68,
-      upperArm: 66, forearmThickness: 60, thighThickness: 72, calfThickness: 66,
+      chestWidth: 50, chestDepth: 52, breastSize: 68,
+      waistWidth: 54, waistDepth: 56, bellySize: 54, bellyProtrusion: 48,
+      pelvisWidth: 68, pelvisDepth: 68, hipSize: 72, gluteProjection: 68,
+      upperArm: 66, forearmThickness: 60, thighThickness: 68, calfThickness: 66,
     },
   },
 ];
