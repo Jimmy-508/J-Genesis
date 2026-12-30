@@ -197,6 +197,33 @@ describe('Phase 3 Deterministic Seeded Randomizer, Locks & .jmodel v1 Codec', ()
       expect(res.data.material.appearance?.garmentMode).toBe('fittedTank');
     }
   });
+
+  it("accepts garmentMode 'none' （無上衣） in .jmodel and project JSON round-trips", () => {
+    const appearance = { ...createDefaultAppearance('male'), garmentMode: 'none' as const };
+
+    // .jmodel path (sculptSchema sanitize)
+    const doc = createStudioProject('jg-adult-male', '0.1.0', '無上衣測試');
+    const jmodel = exportCharacterToJModel('無上衣測試', doc.shape, appearance, maleManifest);
+    const parsed = parseAndValidateJModel(JSON.stringify(jmodel));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.data.appearance.garmentMode).toBe('none');
+    }
+
+    // StudioProjectDocument JSON path (projectSchema validGarment)
+    doc.material.appearance = appearance;
+    const res = parseAndValidateStudioProjectJson(
+      serializeProjectJson(doc),
+      'jg-adult-male',
+      '0.1.0',
+      maleManifest,
+      TEMPLATE_REGISTRY.map((t) => ({ templateId: t.templateId, templateVersion: t.templateVersion }))
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.material.appearance?.garmentMode).toBe('none');
+    }
+  });
 });
 
 describe('Phase 3.4-3.9 MPFB2 Real Morph Pack, Face Presets, Hairstyles, Cel Lighting & AdultAnatomy', () => {

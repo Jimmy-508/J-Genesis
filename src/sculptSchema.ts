@@ -851,7 +851,9 @@ export function parseAndValidateJModel(rawText: string): JModelValidationResult 
         })(),
         irisColor: safeHex(appRaw.irisColor, defApp.irisColor),
         garmentMode:
-          appRaw.garmentMode === 'fittedTank' || appRaw.garmentMode === 'baseSport'
+          appRaw.garmentMode === 'fittedTank' ||
+          appRaw.garmentMode === 'baseSport' ||
+          appRaw.garmentMode === 'none'
             ? appRaw.garmentMode
             : 'athleticTee',
       },

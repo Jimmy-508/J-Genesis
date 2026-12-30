@@ -744,7 +744,7 @@ export function parseAndValidateStudioProjectJson(
       const cur: AppearanceSettings = base.material.appearance ?? createDefaultAppearance('male');
       const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
       const validGarment = (v: unknown): v is GarmentDisplayMode =>
-        v === 'athleticTee' || v === 'fittedTank' || v === 'baseSport';
+        v === 'athleticTee' || v === 'fittedTank' || v === 'baseSport' || v === 'none';
       const validHair: readonly HairStyleId[] = [
         'short-crisp', 'short-natural', 'side-part', 'textured-fluffy', 'medium-layered', 'long-flowing',
       ];

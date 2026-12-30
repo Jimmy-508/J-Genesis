@@ -380,6 +380,27 @@ export class HumanPrototypeController {
     if (mode === this.currentGarmentMode) return;
     const tshirt = this.meshesByName.get('TShirt');
     if (!tshirt) return;
+    if (mode === 'none') {
+      // 'none' （無上衣）: hide the whole TShirt instead of swapping its index buffer —
+      // an empty index would break computeVertexNormals and strand stale normals.
+      tshirt.visible = false;
+      const outline = this.outlineMeshes.find((o) => o.name === 'TShirt_Outline');
+      if (outline) outline.visible = false;
+      // THREE.Raycaster does not skip invisible objects, so drop the hidden shirt from
+      // the pick list explicitly; torso picks then land on the Body mesh directly.
+      const pickIdx = this.pickableMeshes.indexOf(tshirt);
+      if (pickIdx >= 0) this.pickableMeshes.splice(pickIdx, 1);
+      this.currentGarmentMode = mode;
+      return;
+    }
+    if (this.currentGarmentMode === 'none') {
+      // Restore the shirt before applying the requested cut. Set the mode first so the
+      // outline refresh below sees the restored (non-'none') state.
+      tshirt.visible = true;
+      if (!this.pickableMeshes.includes(tshirt)) this.pickableMeshes.push(tshirt);
+      this.currentGarmentMode = mode;
+      this.updateOutlineVisibility();
+    }
     const attr = this.garmentIndexCache.get(mode) ?? this.garmentIndexCache.get('athleticTee');
     if (!attr) return;
     tshirt.geometry.setIndex(attr);
@@ -1042,7 +1063,8 @@ export class HumanPrototypeController {
       this.renderOptions.outlineEnabled &&
       !this.renderOptions.wireframe;
     for (const o of this.outlineMeshes) {
-      o.visible = show;
+      // While the garment mode is 'none', the TShirt outline must stay hidden with its mesh.
+      o.visible = show && !(this.currentGarmentMode === 'none' && o.name === 'TShirt_Outline');
     }
   }
 

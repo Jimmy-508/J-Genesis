@@ -93,6 +93,7 @@ const GARMENT_OPTIONS: Array<{ mode: GarmentDisplayMode; label: string }> = [
   { mode: 'athleticTee', label: '運動短袖短褲' },
   { mode: 'fittedTank', label: '貼身背心短褲' },
   { mode: 'baseSport', label: '基礎運動裝' },
+  { mode: 'none', label: '無上衣' },
 ];
 
 const EYEBROW_STYLE_OPTIONS: Array<{ id: EyebrowStyleId; label: string }> = [

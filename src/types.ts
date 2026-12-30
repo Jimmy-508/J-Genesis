@@ -4,7 +4,7 @@ export type QualityPreset = 'auto' | 'low' | 'medium' | 'high';
 export type FontScalePercent = 100 | 120 | 140 | 150 | 170 | 200;
 export type MobileSheetSnap = 'min' | 'mid' | 'full';
 export type PropertyFilterTab = 'part' | 'all' | 'modified' | 'locked';
-export type GarmentDisplayMode = 'athleticTee' | 'fittedTank' | 'baseSport';
+export type GarmentDisplayMode = 'athleticTee' | 'fittedTank' | 'baseSport' | 'none';
 export type SculptStage = '3.0' | '3.1' | '3.2';
 
 export type ShapeKey = 'shoulderWidth' | 'upperArm' | 'eyeSpacing' | 'noseProjection';
