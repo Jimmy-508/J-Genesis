@@ -40,13 +40,16 @@ import type {
   AnatomicalPartId,
   AppBuildInfo,
   AppearanceSettings,
+  BackgroundMode,
   CameraPreset,
+  CelStepMode,
   ControlKey,
   FontScalePercent,
   IkChainId,
   JModelDocument,
   JPoseDocument,
   LegacyProjectV1,
+  LightingPresetId,
   MeasurementsMm,
   MobileSheetSnap,
   PoseDomain,
@@ -159,6 +162,11 @@ declare global {
       setAppearance: (patch: Partial<AppearanceSettings>) => void;
       getClothingHexColors: () => { tshirt: string | null; shorts: string | null };
       applyBodyPreset: (presetId: string) => boolean;
+      applyFacePreset: (presetId: string) => boolean;
+      setLightingPreset: (presetId: LightingPresetId) => void;
+      setBackgroundMode: (mode: BackgroundMode) => void;
+      setCelSteps: (steps: CelStepMode) => void;
+      setFaceShadowSoftness: (val: number) => void;
       applyRandomize: (scope: RandomizeScope | 'poseOnly', seed?: number) => number;
       toggleBeforeAfterCompare: () => boolean;
       setHumanSubTab: (tab: HumanSubTab) => void;
@@ -179,8 +187,8 @@ const EXAMPLE_URL_BY_TEMPLATE: Record<string, string> = {
 
 const BUILD_INFO: AppBuildInfo = {
   appName: 'J-Genesis',
-  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.3.3',
-  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 3.3',
+  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.3.9',
+  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 3.9',
   buildDate: typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : '2026-12-30',
   gitCommit: typeof __GIT_COMMIT__ !== 'undefined' ? __GIT_COMMIT__ : 'local',
 };
@@ -970,7 +978,11 @@ async function bootstrap(): Promise<void> {
     (document.getElementById('set-shadow') as HTMLInputElement).checked = r.showShadow;
     (document.getElementById('set-axes') as HTMLInputElement).checked = r.showAxes;
     document.querySelectorAll<HTMLButtonElement>('#bg-color-group .chip-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.bg === r.backgroundColor);
+      const bm = btn.dataset.bgMode as BackgroundMode | undefined;
+      btn.classList.toggle(
+        'active',
+        bm ? (r.backgroundMode ?? 'darkGraphite') === bm : btn.dataset.bg === r.backgroundColor
+      );
     });
     hudQualityEl.textContent = `${r.qualityPreset.toUpperCase()} / ${proj === 'orthographic' ? '正交' : '透視'}`;
   }
@@ -986,13 +998,18 @@ async function bootstrap(): Promise<void> {
     skeletonVis.sync(studioDoc.pose, viewport.camera);
 
     const r = studioDoc.rendering;
-    const renderSig = `${r.showGrid}|${r.showShadow}|${r.showAxes}|${r.backgroundColor}|${r.qualityPreset}`;
+    const renderSig = `${r.showGrid}|${r.showShadow}|${r.showAxes}|${r.backgroundColor}|${r.backgroundMode ?? 'darkGraphite'}|${r.lightingPreset ?? 'studio'}|${r.qualityPreset}`;
     if (renderSig !== lastViewportRenderSig) {
       lastViewportRenderSig = renderSig;
       viewport.setGridVisible(r.showGrid);
       viewport.setShadowVisible(r.showShadow);
       viewport.setAxesVisible(r.showAxes);
-      viewport.setBackgroundColor(r.backgroundColor);
+      viewport.setLightingPreset(r.lightingPreset ?? 'studio');
+      if (r.backgroundMode) {
+        viewport.setBackgroundMode(r.backgroundMode);
+      } else {
+        viewport.setBackgroundColor(r.backgroundColor);
+      }
       if (viewport.getQualityPreset() !== r.qualityPreset) {
         viewport.setQualityPreset(r.qualityPreset);
       }
@@ -1964,7 +1981,9 @@ async function bootstrap(): Promise<void> {
   });
   document.querySelectorAll<HTMLButtonElement>('#bg-color-group .chip-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      studioDoc.rendering.backgroundColor = btn.dataset.bg!;
+      const bm = btn.dataset.bgMode as BackgroundMode | undefined;
+      if (bm) studioDoc.rendering.backgroundMode = bm;
+      if (btn.dataset.bg) studioDoc.rendering.backgroundColor = btn.dataset.bg;
       applyAndSync(false);
       scheduleAutosave();
     });
@@ -2404,6 +2423,27 @@ async function bootstrap(): Promise<void> {
       const ok = sculptEditor.applyBodyPreset(presetId);
       applyAndSync(true, true, true);
       return ok;
+    },
+    applyFacePreset: (presetId) => {
+      const ok = sculptEditor.applyFacePreset(presetId);
+      applyAndSync(true, true, true);
+      return ok;
+    },
+    setLightingPreset: (presetId) => {
+      studioDoc.rendering.lightingPreset = presetId;
+      applyAndSync(true, true, true);
+    },
+    setBackgroundMode: (mode) => {
+      studioDoc.rendering.backgroundMode = mode;
+      applyAndSync(false, true, true);
+    },
+    setCelSteps: (steps) => {
+      studioDoc.rendering.celSteps = steps;
+      applyAndSync(false, true, true);
+    },
+    setFaceShadowSoftness: (val) => {
+      studioDoc.rendering.faceShadowSoftness = Math.max(0, Math.min(100, val));
+      applyAndSync(false, true, true);
     },
     applyRandomize: (scope, seed) => {
       const s = sculptEditor.applyRandomize(scope, seed);

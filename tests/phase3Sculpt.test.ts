@@ -5,8 +5,10 @@ import * as THREE from 'three';
 import {
   BODY_PRESETS,
   clampSculptValue,
+  createDefaultAdultAnatomy,
   createDefaultAppearance,
   exportCharacterToJModel,
+  FACE_PRESETS,
   generateRandomizedCharacter,
   getSculptNeutralValue,
   getSculptParamsUpToStage,
@@ -14,6 +16,8 @@ import {
   SCULPT_PARAM_DEFS,
   SKIN_TONE_PRESETS,
 } from '../src/sculptSchema';
+import { HAIR_STYLE_CATALOG } from '../src/hairLibrary';
+import { BACKGROUND_MODES, LIGHTING_PRESETS } from '../src/celShader';
 import { TEMPLATE_REGISTRY } from '../src/templates';
 import { createStudioProject, parseAndValidateStudioProjectJson, serializeProjectJson } from '../src/projectSchema';
 import { measureHorizontalCircumferenceMm } from '../src/measurements';
@@ -191,6 +195,87 @@ describe('Phase 3 Deterministic Seeded Randomizer, Locks & .jmodel v1 Codec', ()
       expect(res.data.shape.locks?.heightCm).toBe(true);
       expect(res.data.material.appearance?.skinHex).toBe('#c89b79');
       expect(res.data.material.appearance?.garmentMode).toBe('fittedTank');
+    }
+  });
+});
+
+describe('Phase 3.4-3.9 MPFB2 Real Morph Pack, Face Presets, Hairstyles, Cel Lighting & AdultAnatomy', () => {
+  it('verifies 186 official CC0 MPFB2 morph pack and prototype vmap.bin assets exist and are valid', () => {
+    const idxPath = path.resolve('public/assets/jg-mpfb2-morphs.json');
+    const binPath = path.resolve('public/assets/jg-mpfb2-morphs.bin');
+    const maleVmap = path.resolve('public/assets/jg-adult-male.vmap.bin');
+    const femaleVmap = path.resolve('public/assets/jg-adult-female.vmap.bin');
+
+    expect(fs.existsSync(idxPath)).toBe(true);
+    expect(fs.existsSync(binPath)).toBe(true);
+    expect(fs.existsSync(maleVmap)).toBe(true);
+    expect(fs.existsSync(femaleVmap)).toBe(true);
+
+    const idx = JSON.parse(fs.readFileSync(idxPath, 'utf8'));
+    expect(idx.version).toBe(1);
+    expect(idx.license).toBe('CC0-1.0');
+    expect(Object.keys(idx.morphs).length).toBeGreaterThanOrEqual(180);
+    expect(fs.statSync(binPath).size).toBeGreaterThan(2_000_000);
+    expect(fs.statSync(maleVmap).size).toBeGreaterThan(100_000);
+    expect(fs.statSync(femaleVmap).size).toBeGreaterThan(100_000);
+  });
+
+  it('provides 4 distinct adult male + 4 distinct adult female face presets, 6 unisex hairstyles, 4 lighting presets & 4 backgrounds', () => {
+    const maleFaces = FACE_PRESETS.filter((f) => f.gender === 'male');
+    const femaleFaces = FACE_PRESETS.filter((f) => f.gender === 'female');
+    expect(maleFaces.length).toBeGreaterThanOrEqual(4);
+    expect(femaleFaces.length).toBeGreaterThanOrEqual(4);
+    expect(HAIR_STYLE_CATALOG.length).toBeGreaterThanOrEqual(6);
+    expect(Object.keys(LIGHTING_PRESETS)).toEqual(['studio', 'portrait', 'combat', 'modeling']);
+    expect(Object.keys(BACKGROUND_MODES)).toEqual(['darkGraphite', 'neutralGray', 'lightGray', 'transparentPreview']);
+  });
+
+  it('round-trips hair, brows, facial hair, body hair, celSteps, lightingPreset & AdultAnatomyDomain cleanly', () => {
+    const doc = createStudioProject('jg-adult-male', '0.1.0', 'Phase 3.9 完整外觀測試');
+    doc.material.appearance = {
+      ...createDefaultAppearance('male'),
+      hairStyleId: 'side-part',
+      eyebrowStyleId: 'sword',
+      eyebrowDensity: 90,
+      facialHairStyleId: 'fullBeard',
+      facialHairColor: '#221c18',
+      facialHairDensity: 80,
+      facialHairLength: 65,
+      bodyHair: { chest: 40, abdomen: 25, arms: 30, legs: 35 },
+      skinDetail: 55,
+      skinColorVariation: 70,
+    };
+    doc.rendering.celSteps = 4;
+    doc.rendering.lightingPreset = 'combat';
+    doc.rendering.backgroundMode = 'transparentPreview';
+    doc.rendering.faceShadowSoftness = 42;
+
+    const json = serializeProjectJson(doc);
+    const allowedRefs = TEMPLATE_REGISTRY.map((t) => ({ templateId: t.templateId, templateVersion: t.templateVersion }));
+    const res = parseAndValidateStudioProjectJson(json, 'jg-adult-male', '0.1.0', maleManifest, allowedRefs);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.material.appearance?.hairStyleId).toBe('side-part');
+      expect(res.data.material.appearance?.eyebrowStyleId).toBe('sword');
+      expect(res.data.material.appearance?.facialHairStyleId).toBe('fullBeard');
+      expect(res.data.material.appearance?.bodyHair?.chest).toBe(40);
+      expect(res.data.rendering.celSteps).toBe(4);
+      expect(res.data.rendering.lightingPreset).toBe('combat');
+      expect(res.data.rendering.backgroundMode).toBe('transparentPreview');
+      expect(res.data.rendering.faceShadowSoftness).toBe(42);
+    }
+
+    const adult = createDefaultAdultAnatomy();
+    expect(adult.defaultGarmentCovered).toBe(true);
+    const jmodel = exportCharacterToJModel('完整角色', doc.shape, doc.material.appearance!, maleManifest, {
+      adultAnatomy: adult,
+    });
+    const parsedJ = parseAndValidateJModel(JSON.stringify(jmodel));
+    expect(parsedJ.ok).toBe(true);
+    if (parsedJ.ok) {
+      expect(parsedJ.data.adultAnatomy?.defaultGarmentCovered).toBe(true);
+      expect(parsedJ.data.appearance?.hairStyleId).toBe('side-part');
+      expect(parsedJ.data.appearance?.facialHairStyleId).toBe('fullBeard');
     }
   });
 });

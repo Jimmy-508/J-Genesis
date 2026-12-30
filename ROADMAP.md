@@ -16,7 +16,7 @@
 | **Phase 2** | **全身 57 骨骨架及關節姿勢編輯器（`v0.2.0`）**：升級 57 骨標準骨架（新增 4 根手臂漸進扭轉骨＋手指掌側屈曲基底）、單一 `InstancedMesh` 骨架透視、FK 3D 旋轉控制環、雙手／雙腳解析式雙骨 IK 與貼地固定、三段角度限制、對稱／鏡像與關節鎖定 | **已完成**（Git Tag `v0.2.0`，詳見 [POSE_EDITOR.md](./POSE_EDITOR.md)、[PHASE_2_REPORT.md](./PHASE_2_REPORT.md)） |
 | **Phase 2.1** | **姿勢資料庫與 `.jpose` 可攜式交換格式（`v0.2.1`）**：20 組全身預設、10 組左右手獨立手勢（含安培右手定則）、IndexedDB 自訂姿勢自動縮圖管理與純四元數跨角色 `.jpose` 匯入匯出 | **已完成**（Git Tag `v0.2.1`，詳見 [PHASE_2_1_REPORT.md](./PHASE_2_1_REPORT.md)） |
 | **Phase 2.2** | **手部幾何碰撞求解與 20 姿勢／10 手勢全面校正（`v0.2.2`）**：五指掌側屈曲基底、獨立拇指運動學、3-Pass 掌面／相鄰膠囊／拇指外側碰撞求解（`0.00 mm` 掌面穿模）、FK/IK 共用關節限制與真實腳底貼地 | **已完成**（Git Tag `v0.2.2`，詳見 [PHASE_2_2_REPORT.md](./PHASE_2_2_REPORT.md)） |
-| **Phase 3 (3.0–3.3)** | **人體參數化塑形、截面量測、基礎外觀與 `.jmodel` 永久角色庫（`v0.3.0`–`v0.3.3`）**：4 原型（含新增 163 cm 57 骨成年女性）、**113 項真實幾何參數**（22 整體比例含公分身高、6 獨立肌肉／體脂、42 局部身體、43 靜態五官）、封閉水平截面圍度實測、3 種服裝模式、10 項獨立膚色外觀、10 組體型預設、參數鎖定與確定性種子隨機生成、完整參數表、`.jmodel` IndexedDB 永久角色庫 | **已完成並已上線**（Git Tag `v0.3.0`–`v0.3.3`，詳見 [PHASE_3_REPORT.md](./PHASE_3_REPORT.md)、[MORPH_TARGETS.md](./MORPH_TARGETS.md)、[BODY_MEASUREMENTS.md](./BODY_MEASUREMENTS.md)、[CHARACTER_LIBRARY.md](./CHARACTER_LIBRARY.md)） |
+| **Phase 3 (3.0–3.9)** | **人體參數化塑形、MPFB2 真實形態重塑、五官毛髮與半寫實賽璐璐收尾（`v0.3.0`–`v0.3.9`）**：4 原型（男 174cm／女 163cm 57骨／中性／自訂）、**186 組官方 CC0 MPFB2 解剖形態鍵**驅動 113 項塑形參數、無接縫 512px 臉部與 8 組男女精緻臉型、雙線性肌肉×體脂柔化與 10 組重校體型預設、6 組原創跨性別 3D 髮型、4 眉型／5 鬍鬚／4 區體毛、三階／四階賽璐璐＋4 攝影棚照明＋4 背景（含透明預覽）、封閉水平截面圍度實測、`.jmodel` 永久角色庫與 `AdultAnatomyDomain` 資料相容 | **已完成並已上線**（Git Tag `v0.3.0`–`v0.3.9`，詳見 [PHASE_3_REPORT.md](./PHASE_3_REPORT.md)、[MORPH_TARGETS.md](./MORPH_TARGETS.md)、[BODY_MEASUREMENTS.md](./BODY_MEASUREMENTS.md)、[CHARACTER_LIBRARY.md](./CHARACTER_LIBRARY.md)） |
 | **Phase 3.1 補充規格** | **成人人體解剖獨立模組（Adult Anatomy Module）**：非色情、解剖學與服裝打版用途；成年原型專用獨立外生殖器解剖部件、尺寸比例參數化、局部材質／膚色／體毛資料架構、骨盆與骨架連動、服裝覆蓋壓縮與穿模檢查、獨立管理介面、預設基礎衣物覆蓋與 `.jmodel` 選用相容擴充 | **架構規格已確立**（詳見 [ADULT_ANATOMY.md](./ADULT_ANATOMY.md)，維持現行 `v0.3.3` 進度，待資產備妥與授權後實作） |
 | **Phase 4** | **臉部表情與眼球視線系統**：匯入並擴充 FACS 表情形態鍵與眼／下顎／舌頭骨架、16 組快速表情混合與衝突權重解算、24 項左右獨立精細表情、視線追蹤與 `.jface` 獨立表情格式 | **架構規格已確立**（詳見 [EXPRESSION_EDITOR.md](./EXPRESSION_EDITOR.md)） |
 | **Phase 5** | **皮膚、14 區毛髮、多圖層 UV 彩繪與服裝虛擬試衣系統**：皮膚細部材質、獨立毛髮區域、隨骨架變形之多圖層彩繪／刺青／傷疤、14 類服裝配件、穿模遮罩與 `.joutfit` | **架構規格已確立**（詳見 [APPEARANCE_SYSTEM.md](./APPEARANCE_SYSTEM.md)、[OUTFIT_SYSTEM.md](./OUTFIT_SYSTEM.md)） |
@@ -36,4 +36,4 @@
 7. **通用模型原型資料庫**：擴充至動物、機械、教具與通用參數化 3D 物件原型，支援外部模型與參數設定檔匯入。
 8. **3D 列印前模型檢查**：自動檢驗水密封閉網格、最小壁厚、懸空角度與實體毫米高度。
 
-> **執行紀律**：嚴格按階段推進，目前完成並交付至 **Phase 3.3（`v0.3.3`）** 後暫停等待 Jimmy 實機操作與視覺驗收；Phase 4–7 維持既有架構與相容性規格文件，不提前實作 Phase 4 之後功能。
+> **執行紀律**：嚴格按階段推進，目前完成並交付至 **Phase 3.9（`v0.3.9`）** 後暫停等待 Jimmy 實機操作與視覺驗收；Phase 4–7 維持既有架構與相容性規格文件，禁止提前實作 Phase 4 動態表情與動畫。

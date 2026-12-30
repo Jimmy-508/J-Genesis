@@ -1,6 +1,6 @@
 {
   "liveUrl": "https://jimmy-508.github.io/J-Genesis/",
-  "verifiedAt": "2026-12-30T06:35:16.670Z",
+  "verifiedAt": "2026-12-30T09:18:54.531Z",
   "httpsEnforced": true,
   "reloadVerified": true,
   "maleTemplateVerified": {
@@ -22,15 +22,15 @@
   "buildInfo": {
     "api": {
       "appName": "J-Genesis",
-      "version": "v0.2.1",
-      "phase": "Phase 2.1",
+      "version": "v0.2.2",
+      "phase": "Phase 2.2",
       "buildDate": "2026-12-30",
-      "gitCommit": "f8a0bea"
+      "gitCommit": "a464dfe"
     },
-    "domVersion": "v0.2.1",
-    "domPhase": "Phase 2.1",
+    "domVersion": "v0.2.2",
+    "domPhase": "Phase 2.2",
     "domBuildDate": "2026-12-30",
-    "domCommit": "f8a0bea"
+    "domCommit": "a464dfe"
   },
   "loadedAssetCount": 15,
   "failed404Count": 0,

@@ -169,6 +169,27 @@ export interface OutfitDomain {
   };
 }
 
+export type HairStyleId =
+  | 'short-crisp'
+  | 'short-natural'
+  | 'side-part'
+  | 'textured-fluffy'
+  | 'medium-layered'
+  | 'long-flowing';
+
+export type EyebrowStyleId = 'natural' | 'thick' | 'thin' | 'sword';
+export type FacialHairStyleId = 'none' | 'stubble' | 'mustache' | 'goatee' | 'fullBeard';
+export type LightingPresetId = 'studio' | 'portrait' | 'combat' | 'modeling';
+export type BackgroundMode = 'darkGraphite' | 'neutralGray' | 'lightGray' | 'transparentPreview';
+export type CelStepMode = 3 | 4;
+
+export interface BodyHairSettings {
+  chest: number;    // 0..100
+  abdomen: number;  // 0..100
+  arms: number;     // 0..100
+  legs: number;     // 0..100
+}
+
 export interface AppearanceSettings {
   skinPresetId: string;
   skinHex: string;
@@ -177,10 +198,59 @@ export interface AppearanceSettings {
   skinLightness: number;    // -30..+30 %
   skinRoughness: number;    // 0..100
   skinGloss: number;        // 0..100
+  skinDetail?: number;      // 0..100 micro-pore & anatomical texture detail
+  skinColorVariation?: number; // 0..100 subtle blush / tonal zone variation
+  hairStyleId?: HairStyleId;
   hairColor: string;
+  eyebrowStyleId?: EyebrowStyleId;
   eyebrowColor: string;
+  eyebrowDensity?: number;  // 0..100
+  facialHairStyleId?: FacialHairStyleId;
+  facialHairColor?: string;
+  facialHairDensity?: number; // 0..100
+  facialHairLength?: number;  // 0..100
+  bodyHair?: BodyHairSettings;
   irisColor: string;
   garmentMode: GarmentDisplayMode;
+}
+
+/** Optional Phase 3.1 Adult Anatomy Module compatibility domain (ADULT_ANATOMY.md — strictly decoupled & covered by default) */
+export type AdultAnatomyVariant = 'none' | 'male-anatomy' | 'female-anatomy' | 'custom-proxy';
+export interface AdultAnatomyDomain {
+  version: 1;
+  adultPrototypeOnly: true;
+  enabled: boolean;
+  variant: AdultAnatomyVariant;
+  defaultGarmentCovered: boolean;
+  params: {
+    overallScale: number;
+    lengthScale: number;
+    widthScale: number;
+    projectionDepth: number;
+    verticalOffset: number;
+    pitchAngle: number;
+    pelvicContour: number;
+    symmetryBias: number;
+    garmentCompression: number;
+  };
+  material: {
+    inheritBodySkin: boolean;
+    toneHueShift: number;
+    toneSaturation: number;
+    toneLightness: number;
+    roughness: number;
+    gloss: number;
+  };
+  pelvicHair: {
+    enabled: boolean;
+    styleId: string;
+    density: number;
+    length: number;
+    thickness: number;
+    coverage: number;
+    inheritHairColor: boolean;
+    customColor: string;
+  };
 }
 
 export interface MaterialDomain {
@@ -189,7 +259,7 @@ export interface MaterialDomain {
   appearance?: AppearanceSettings;
 }
 
-/** Portable .jmodel permanent character identity & appearance asset format (Phase 3.3) */
+/** Portable .jmodel permanent character identity & appearance asset format (Phase 3.3+) */
 export interface JModelDocument {
   formatVersion: 1;
   characterId: string;
@@ -201,6 +271,8 @@ export interface JModelDocument {
   locked: boolean;
   shape: ShapeDomain;
   appearance: AppearanceSettings;
+  /** Optional backward-compatible Adult Anatomy compatibility field (omitted when disabled) */
+  adultAnatomy?: AdultAnatomyDomain;
   assetDependencies: {
     baseAssetPath: string;
     license: string;
@@ -216,6 +288,10 @@ export interface RenderingDomain {
   wireframe: boolean;
   outlineEnabled: boolean;
   outlineThickness: number;
+  celSteps?: CelStepMode;
+  lightingPreset?: LightingPresetId;
+  backgroundMode?: BackgroundMode;
+  faceShadowSoftness?: number; // 0..100
   showGrid: boolean;
   showShadow: boolean;
   showAxes: boolean;
@@ -370,6 +446,15 @@ export interface TemplateManifest {
     rightUpperArmRingVertices: number[];
     leftEyeVertices: number[];
     rightEyeVertices: number[];
+  };
+  morphTransfer?: {
+    vmapPath: string;
+    morphPackBinPath: string;
+    morphPackIndexPath: string;
+    meshes: Record<string, { byteOffset: number; count: number }>;
+    bodyOutlineScale: { byteOffset: number; count: number };
+    bodyFaceMask: { byteOffset: number; count: number };
+    jointVertexGroups: Record<string, number[]>;
   };
 }
 

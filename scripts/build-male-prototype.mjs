@@ -21,6 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { writePrototypeVmap } from './vmap-helper.mjs';
 
 const WORKSPACE = path.resolve(import.meta.dirname, '..');
 const SRC_ROOT = path.join(WORKSPACE, 'assets', 'source', 'mpfb2');
@@ -34,46 +35,61 @@ const SOURCE_COMMIT = '33c2ef9af463d4e3c245026dfb5e27902584102c';
 const TARGET_HEIGHT_M = 1.74;
 const DM_TO_M = 0.1;
 
-// Baked official CC0 MPFB2 adult male anatomical base recipe (applied before height calibration)
+// Baked official CC0 MPFB2 adult male anatomical hero base recipe (Phase 3.4 refined beauty & proportions)
 const MALE_BASE_RECIPE = [
-  // Neutral-ethnicity young adult male macro (balanced 1/3 each)
-  ['targets/macrodetails/african-male-young.target.gz', 1 / 3],
-  ['targets/macrodetails/asian-male-young.target.gz', 1 / 3],
-  ['targets/macrodetails/caucasian-male-young.target.gz', 1 / 3],
-  // Lean athletic physique (~68 kg / ~12% BF aesthetic)
-  ['targets/macrodetails/universal-male-young-maxmuscle-minweight.target.gz', 0.62],
-  ['targets/macrodetails/universal-male-young-averagemuscle-averageweight.target.gz', 0.38],
-  // Natural 7.64 head-to-body athletic proportions
-  ['targets/macrodetails/proportions/male-young-maxmuscle-minweight-idealproportions.target.gz', 0.45],
-  // Masculine facial structure: crisp jaw, brow ridge, cheekbones, lean face, bridge
-  ['targets/head/head-fat-decr.target.gz', 0.35],
-  ['targets/chin/chin-bones-incr.target.gz', 0.35],
-  ['targets/chin/chin-width-incr.target.gz', 0.25],
-  ['targets/chin/chin-prominent-incr.target.gz', 0.20],
-  ['targets/cheek/l-cheek-bones-incr.target.gz', 0.22],
-  ['targets/cheek/r-cheek-bones-incr.target.gz', 0.22],
-  ['targets/eyebrows/eyebrows-trans-forward.target.gz', 0.35],
-  ['targets/eyebrows/eyebrows-trans-down.target.gz', 0.25],
-  ['targets/nose/nose-scale-depth-incr.target.gz', 0.12],
+  // Balanced young adult male macro
+  ['targets/macrodetails/african-male-young.target.gz', 0.25],
+  ['targets/macrodetails/asian-male-young.target.gz', 0.42],
+  ['targets/macrodetails/caucasian-male-young.target.gz', 0.33],
+  // Lean heroic athletic physique (~68 kg / ~12% BF aesthetic, smooth natural transitions)
+  ['targets/macrodetails/universal-male-young-maxmuscle-minweight.target.gz', 0.54],
+  ['targets/macrodetails/universal-male-young-averagemuscle-averageweight.target.gz', 0.46],
+  // Natural 7.75 head-to-body heroic proportions
+  ['targets/macrodetails/proportions/male-young-maxmuscle-minweight-idealproportions.target.gz', 0.48],
+  // Refined semi-realistic handsome male face (harmonious oval-athletic jaw, crisp nose, expressive eyes, sculpted lips)
+  ['targets/head/head-oval.target.gz', 0.32],
+  ['targets/head/head-fat-decr.target.gz', 0.34],
+  ['targets/chin/chin-bones-incr.target.gz', 0.22],
+  ['targets/chin/chin-width-incr.target.gz', 0.10],
+  ['targets/chin/chin-prominent-incr.target.gz', 0.15],
+  ['targets/cheek/l-cheek-bones-incr.target.gz', 0.24],
+  ['targets/cheek/r-cheek-bones-incr.target.gz', 0.24],
+  ['targets/cheek/l-cheek-trans-up.target.gz', 0.16],
+  ['targets/cheek/r-cheek-trans-up.target.gz', 0.16],
+  ['targets/eyebrows/eyebrows-trans-forward.target.gz', 0.20],
+  ['targets/eyebrows/eyebrows-trans-down.target.gz', 0.14],
+  ['targets/eyes/l-eye-scale-incr.target.gz', 0.12],
+  ['targets/eyes/r-eye-scale-incr.target.gz', 0.12],
+  ['targets/eyes/l-eye-corner2-up.target.gz', 0.12],
+  ['targets/eyes/r-eye-corner2-up.target.gz', 0.12],
+  ['targets/eyes/l-eye-eyefold-concave.target.gz', 0.24],
+  ['targets/eyes/r-eye-eyefold-concave.target.gz', 0.24],
+  ['targets/nose/nose-greek-incr.target.gz', 0.26],
+  ['targets/nose/nose-width1-decr.target.gz', 0.24],
+  ['targets/nose/nose-nostrils-width-decr.target.gz', 0.22],
+  ['targets/nose/nose-scale-depth-incr.target.gz', 0.10],
+  ['targets/mouth/mouth-cupidsbow-incr.target.gz', 0.24],
+  ['targets/mouth/mouth-philtrum-volume-incr.target.gz', 0.20],
+  ['targets/mouth/mouth-lowerlip-volume-incr.target.gz', 0.12],
   // Neck, traps, shoulders, chest, lats, flat toned abs, male pelvis/hips
-  ['targets/neck/measure-neck-circ-incr.target.gz', 0.32],
-  ['targets/torso/torso-muscle-pectoral-incr.target.gz', 0.45],
-  ['targets/torso/torso-muscle-dorsi-incr.target.gz', 0.42],
-  ['targets/torso/torso-vshape-incr.target.gz', 0.40],
-  ['targets/stomach/stomach-tone-incr.target.gz', 0.55],
-  ['targets/pelvis/pelvis-tone-incr.target.gz', 0.30],
-  ['targets/hip/hip-scale-horiz-decr.target.gz', 0.18],
-  // Athletic arms (deltoids, biceps/triceps, forearms) and legs (quads, calves)
-  ['targets/arms/l-upperarm-shoulder-muscle-incr.target.gz', 0.40],
-  ['targets/arms/r-upperarm-shoulder-muscle-incr.target.gz', 0.40],
-  ['targets/arms/l-upperarm-muscle-incr.target.gz', 0.38],
-  ['targets/arms/r-upperarm-muscle-incr.target.gz', 0.38],
-  ['targets/arms/l-lowerarm-muscle-incr.target.gz', 0.32],
-  ['targets/arms/r-lowerarm-muscle-incr.target.gz', 0.32],
-  ['targets/legs/l-upperleg-muscle-incr.target.gz', 0.38],
-  ['targets/legs/r-upperleg-muscle-incr.target.gz', 0.38],
-  ['targets/legs/l-lowerleg-muscle-incr.target.gz', 0.36],
-  ['targets/legs/r-lowerleg-muscle-incr.target.gz', 0.36],
+  ['targets/neck/measure-neck-circ-incr.target.gz', 0.28],
+  ['targets/torso/torso-muscle-pectoral-incr.target.gz', 0.40],
+  ['targets/torso/torso-muscle-dorsi-incr.target.gz', 0.36],
+  ['targets/torso/torso-vshape-incr.target.gz', 0.34],
+  ['targets/stomach/stomach-tone-incr.target.gz', 0.48],
+  ['targets/pelvis/pelvis-tone-incr.target.gz', 0.26],
+  ['targets/hip/hip-scale-horiz-decr.target.gz', 0.16],
+  // Natural athletic arms (deltoids, biceps/triceps, forearms) and legs (quads, calves)
+  ['targets/arms/l-upperarm-shoulder-muscle-incr.target.gz', 0.34],
+  ['targets/arms/r-upperarm-shoulder-muscle-incr.target.gz', 0.34],
+  ['targets/arms/l-upperarm-muscle-incr.target.gz', 0.32],
+  ['targets/arms/r-upperarm-muscle-incr.target.gz', 0.32],
+  ['targets/arms/l-lowerarm-muscle-incr.target.gz', 0.28],
+  ['targets/arms/r-lowerarm-muscle-incr.target.gz', 0.28],
+  ['targets/legs/l-upperleg-muscle-incr.target.gz', 0.32],
+  ['targets/legs/r-upperleg-muscle-incr.target.gz', 0.32],
+  ['targets/legs/l-lowerleg-muscle-incr.target.gz', 0.30],
+  ['targets/legs/r-lowerleg-muscle-incr.target.gz', 0.30],
 ];
 
 const HEIGHT_CALIBRATION_TARGET = 'targets/macrodetails/height/male-young-maxmuscle-minweight-maxheight.target.gz';
@@ -1841,6 +1857,18 @@ function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   fs.writeFileSync(OUT_GLB, Buffer.concat([header, jsonHeader, jsonBuf, binHeader, binBuf]));
 
+  const morphTransfer = writePrototypeVmap({
+    outDir: OUT_DIR,
+    templateId: TEMPLATE_ID,
+    submeshes,
+    lEyeCenterDm,
+    rEyeCenterDm,
+    noseTipDm: verts[noseTipBase],
+    boneOrder,
+    rigDef,
+    getGroupVertexIndices,
+  });
+
   const manifest = {
     templateId: TEMPLATE_ID,
     templateVersion: TEMPLATE_VERSION,
@@ -1971,6 +1999,7 @@ function main() {
       leftEyeVertices: lEyeMeshIndices,
       rightEyeVertices: rEyeMeshIndices,
     },
+    morphTransfer,
   };
 
   fs.writeFileSync(OUT_MANIFEST, JSON.stringify(manifest, null, 2) + '\n', 'utf8');

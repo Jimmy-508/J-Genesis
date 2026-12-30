@@ -1,10 +1,10 @@
-# J-Genesis｜創世・3D 建模工作室（v0.3.3 / Phase 3.3）
+# J-Genesis｜創世・3D 建模工作室（v0.3.9 / Phase 3.9）
 
-**J-Genesis（創世・3D 建模工作室）** 是一款以本機瀏覽器運算為核心的通用參數化 3D 人物建模與可動姿勢工作室，核心理念為 **「一次建模、永久保存、自由演繹、跨作品應用」**。採用 TypeScript + Vite + Three.js 與官方 MakeHuman／MPFB2 **CC0-1.0** 核心資產建置，結合遊戲創角系統的直覺部位點選、113 項真實參數化塑形、可動人偶級全身 FK/IK 骨架編輯與 `.jmodel`／`.jpose` 永久角色資產管理，無須帳號、無須 API Key、無須雲端推論。
+**J-Genesis（創世・3D 建模工作室）** 是一款以本機瀏覽器運算為核心的通用參數化 3D 人物建模與可動姿勢工作室，核心理念為 **「一次建模、永久保存、自由演繹、跨作品應用」**。採用 TypeScript + Vite + Three.js 與官方 MakeHuman／MPFB2 **CC0-1.0** 核心資產（含 **186 組真實解剖形態鍵包**）建置，結合遊戲創角系統的直覺部位點選、113 項真實參數化塑形、8 組精緻男女臉型預設、6 組跨性別原創 3D 髮型、三點式攝影棚半寫實賽璐璐渲染、可動人偶級全身 FK/IK 骨架編輯與 `.jmodel`／`.jpose` 永久角色資產管理，無須帳號、無須 API Key、無須雲端推論。
 
 - **正式網站網址（HTTPS）**：https://jimmy-508.github.io/J-Genesis/
 - **GitHub 儲存庫**：https://github.com/Jimmy-508/J-Genesis
-- **目前版本**：`v0.3.3`（Phase 2.2 碰撞防穿模手部與姿勢校正 ＋ Phase 3.0–3.3 四原型、113 項參數化塑形、截面實測、膚色外觀、10 組體型預設與 `.jmodel` 永久角色庫）
+- **目前版本**：`v0.3.9`（Phase 3.4–3.9 美術與解剖品質全面重整收尾：186 組官方 CC0 MPFB2 真實形態鍵、無接縫 512px 臉部與眉／鬍／體毛系統、8 組男女臉型、6 組原創 3D 髮型、三階／四階半寫實賽璐璐與 4 組攝影棚照明、Intel UHD 630 實測 `60 FPS`）
 
 ---
 
@@ -73,7 +73,7 @@ npm.cmd run build
 npm.cmd run dev       # http://127.0.0.1:5173/J-Genesis/
 npm.cmd run preview   # http://127.0.0.1:4173/J-Genesis/
 
-# 4. 執行單元測試（49 項）與 GLB 結構檢查（男／女／中性）
+# 4. 執行單元測試（52 項）與 GLB 結構檢查（男／女／中性）
 npm.cmd test
 npm.cmd run inspect:glb
 npm.cmd run inspect:glb:female
@@ -81,7 +81,7 @@ npm.cmd run inspect:glb:neutral
 
 # 5. 執行各階段自動化端對端驗收
 npm.cmd run test:phase2.2
-npm.cmd run test:phase3
+npm.cmd run test:phase3.9
 ```
 
 ---
