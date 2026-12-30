@@ -146,7 +146,7 @@ async function main() {
       api.applyBuiltinPose('combat-ready');
       api.setAppearance({ hairStyleId: 'side-part', garmentMode: 'fittedTank' });
       api.setLightingPreset('combat');
-      api.setCameraPreset('leftFront45', false);
+      api.setCameraPreset('frontLeft45', false);
       api.setStyle('clay');
       api.setStyle('toon3');
 
