@@ -33,6 +33,7 @@ import {
   buildMuscleLineGeometry,
   buildMuscleLinePaths,
   computeMuscleStrengths,
+  MUSCLE_INK_COLOR,
   type MuscleLineGroupId,
   type MuscleLinePath,
 } from './muscleLines';
@@ -167,6 +168,9 @@ export class HumanPrototypeController {
   private muscleLinePaths: MuscleLinePath[] = [];
   private readonly muscleLineMeshes = new Map<MuscleLineGroupId, THREE.SkinnedMesh>();
   private readonly muscleLineMats = new Map<MuscleLineGroupId, THREE.MeshBasicMaterial>();
+  // v2 cel shadow bands under the groove / pec lines (vertex-alpha ribbons).
+  private readonly muscleShadowMeshes = new Map<MuscleLineGroupId, THREE.SkinnedMesh>();
+  private readonly muscleShadowMats = new Map<MuscleLineGroupId, THREE.MeshBasicMaterial>();
   private muscleLineStrengths: Record<MuscleLineGroupId, number> = { abs: 0, groove3: 0, obliques: 0, pecs: 0 };
   private lastJointMorphKey = '';
   private readonly morphedBoneRestPos = new Map<string, THREE.Vector3>();
@@ -933,8 +937,26 @@ export class HumanPrototypeController {
     if (this.muscleLinePaths.length === 0) return;
     const groups: MuscleLineGroupId[] = ['abs', 'groove3', 'obliques', 'pecs'];
     for (const group of groups) {
+      const shadowMat = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+        depthWrite: false,
+      });
+      const shadowMesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), shadowMat);
+      shadowMesh.name = `MuscleShadows_${group}`;
+      shadowMesh.frustumCulled = false;
+      shadowMesh.castShadow = false;
+      shadowMesh.receiveShadow = false;
+      shadowMesh.renderOrder = 2;
+      shadowMesh.bind(bodyMesh.skeleton, bodyMesh.bindMatrix);
+      bodyMesh.parent.add(shadowMesh);
+      this.muscleShadowMeshes.set(group, shadowMesh);
+      this.muscleShadowMats.set(group, shadowMat);
       const mat = new THREE.MeshBasicMaterial({
-        color: 0x201914,
+        color: MUSCLE_INK_COLOR,
         transparent: true,
         opacity: 0,
         side: THREE.DoubleSide,
@@ -981,17 +1003,31 @@ export class HumanPrototypeController {
       pecs: strengths.pecs,
     };
     for (const [group, mesh] of this.muscleLineMeshes) {
-      const data = buildMuscleLineGeometry(body, this.muscleLinePaths.filter((p) => p.group === group));
+      const { lines, shadows } = buildMuscleLineGeometry(body, this.muscleLinePaths.filter((p) => p.group === group));
       const next = new THREE.BufferGeometry();
-      next.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
-      next.setAttribute('skinIndex', new THREE.BufferAttribute(data.skinIndex, 4));
-      next.setAttribute('skinWeight', new THREE.BufferAttribute(data.skinWeight, 4));
-      next.setIndex(new THREE.BufferAttribute(data.indices, 1));
+      next.setAttribute('position', new THREE.BufferAttribute(lines.positions, 3));
+      next.setAttribute('skinIndex', new THREE.BufferAttribute(lines.skinIndex, 4));
+      next.setAttribute('skinWeight', new THREE.BufferAttribute(lines.skinWeight, 4));
+      next.setIndex(new THREE.BufferAttribute(lines.indices, 1));
       next.computeVertexNormals();
       mesh.geometry.dispose();
       mesh.geometry = next;
       const mat = this.muscleLineMats.get(group);
       if (mat) mat.opacity = this.muscleLineStrengths[group] * 0.88;
+      const shadowMesh = this.muscleShadowMeshes.get(group);
+      if (shadowMesh) {
+        const nextShadow = new THREE.BufferGeometry();
+        nextShadow.setAttribute('position', new THREE.BufferAttribute(shadows.positions, 3));
+        nextShadow.setAttribute('skinIndex', new THREE.BufferAttribute(shadows.skinIndex, 4));
+        nextShadow.setAttribute('skinWeight', new THREE.BufferAttribute(shadows.skinWeight, 4));
+        nextShadow.setAttribute('color', new THREE.BufferAttribute(shadows.colors, 4));
+        nextShadow.setIndex(new THREE.BufferAttribute(shadows.indices, 1));
+        nextShadow.computeVertexNormals();
+        shadowMesh.geometry.dispose();
+        shadowMesh.geometry = nextShadow;
+        const shadowMat = this.muscleShadowMats.get(group);
+        if (shadowMat) shadowMat.opacity = this.muscleLineStrengths[group] * 0.95;
+      }
     }
     this.updateMuscleLineVisibility();
   }
@@ -999,6 +1035,9 @@ export class HumanPrototypeController {
   private updateMuscleLineVisibility(): void {
     const toon = this.currentStyle === 'toon3';
     for (const [group, mesh] of this.muscleLineMeshes) {
+      mesh.visible = toon && this.muscleLineStrengths[group] > 0.02;
+    }
+    for (const [group, mesh] of this.muscleShadowMeshes) {
       mesh.visible = toon && this.muscleLineStrengths[group] > 0.02;
     }
   }
