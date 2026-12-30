@@ -121,8 +121,8 @@ const EXAMPLE_URL_BY_TEMPLATE: Record<string, string> = {
 
 const BUILD_INFO: AppBuildInfo = {
   appName: 'J-Genesis',
-  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.1.1',
-  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 1.1',
+  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.1.2',
+  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 1.2',
   buildDate: typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : '2026-12-30',
   gitCommit: typeof __GIT_COMMIT__ !== 'undefined' ? __GIT_COMMIT__ : 'local',
 };
@@ -196,7 +196,8 @@ async function bootstrap(): Promise<void> {
   const btnFullscreen = document.getElementById('btn-fullscreen') as HTMLButtonElement;
   const presentationBar = document.getElementById('presentation-bar')!;
   const btnExitPresentation = document.getElementById('btn-exit-presentation') as HTMLButtonElement;
-  const topbarEl = document.querySelector<HTMLElement>('.topbar')!;
+  const topbarWrapEl = document.getElementById('topbar-wrap')!;
+  const topbarEl = document.getElementById('topbar')!;
   const bottomBarEl = document.querySelector<HTMLElement>('.bottom-bar')!;
   const btnToggleLeft = document.getElementById('btn-toggle-left') as HTMLButtonElement;
   const btnToggleRight = document.getElementById('btn-toggle-right') as HTMLButtonElement;
@@ -396,6 +397,7 @@ async function bootstrap(): Promise<void> {
     appShell.classList.toggle('fullscreen-fallback', viewState.isFullscreenFallback);
     appShell.classList.toggle('presentation-mode', viewState.isPresentationMode);
 
+    topbarWrapEl.classList.toggle('toolbar-hidden', !viewState.isTopToolbarVisible);
     topbarEl.classList.toggle('toolbar-hidden', !viewState.isTopToolbarVisible);
     bottomBarEl.classList.toggle('toolbar-hidden', !viewState.isBottomToolbarVisible);
     presentationBar.classList.toggle('hidden', !viewState.isPresentationMode);
@@ -446,8 +448,73 @@ async function bootstrap(): Promise<void> {
     });
 
     saveUiPreferences(prefs);
+    updateTopbarScrollFades();
     scheduleViewportResize();
   }
+
+  // ==================== PHASE 1.2 SINGLE-ROW RIBBON SCROLL FADES & SWIPE-CLICK GUARD ====================
+  function updateTopbarScrollFades(): void {
+    const maxScroll = Math.max(0, topbarEl.scrollWidth - topbarEl.clientWidth);
+    const left = topbarEl.scrollLeft;
+    topbarWrapEl.classList.toggle('can-scroll-left', left > 4);
+    topbarWrapEl.classList.toggle('can-scroll-right', maxScroll > 4 && left < maxScroll - 4);
+  }
+  topbarEl.addEventListener('scroll', updateTopbarScrollFades, { passive: true });
+
+  // Prevent accidental button clicks after horizontal finger/mouse swipe on the ribbon
+  let ribbonStartX = 0;
+  let ribbonStartScroll = 0;
+  let ribbonPointerActive = false;
+  let ribbonSuppressClick = false;
+  topbarEl.addEventListener('pointerdown', (ev) => {
+    ribbonStartX = ev.clientX;
+    ribbonStartScroll = topbarEl.scrollLeft;
+    ribbonPointerActive = true;
+    ribbonSuppressClick = false;
+  });
+  topbarEl.addEventListener('pointermove', (ev) => {
+    if (!ribbonPointerActive) return;
+    const dx = ev.clientX - ribbonStartX;
+    if (Math.abs(dx) >= 8) {
+      ribbonSuppressClick = true;
+      // Enable smooth mouse-drag horizontal scrolling on desktop too (touch uses native inertial scroll)
+      if (ev.pointerType === 'mouse') {
+        topbarEl.scrollLeft = ribbonStartScroll - dx;
+      }
+    }
+  });
+  const endRibbonPointer = () => {
+    ribbonPointerActive = false;
+    if (ribbonSuppressClick) {
+      window.setTimeout(() => {
+        ribbonSuppressClick = false;
+      }, 60);
+    }
+  };
+  topbarEl.addEventListener('pointerup', endRibbonPointer);
+  topbarEl.addEventListener('pointercancel', endRibbonPointer);
+  topbarEl.addEventListener(
+    'click',
+    (ev) => {
+      if (ribbonSuppressClick) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ribbonSuppressClick = false;
+      }
+    },
+    true
+  );
+  // Desktop vertical wheel scrolls ribbon horizontally when overflowing
+  topbarEl.addEventListener(
+    'wheel',
+    (ev) => {
+      if (topbarEl.scrollWidth > topbarEl.clientWidth + 2 && Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) {
+        topbarEl.scrollLeft += ev.deltaY;
+        ev.preventDefault();
+      }
+    },
+    { passive: false }
+  );
 
   window.addEventListener('resize', () => {
     // Preserve model, camera, selection & panel edits across orientation/resize without recreating Three.js scene

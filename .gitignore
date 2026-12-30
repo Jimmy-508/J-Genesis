@@ -26,6 +26,8 @@ J-Genesis_QR.png
 # Local verification screenshots (kept locally for review zips, excluded from public repo)
 evidence/phase1/*.png
 evidence/phase1.1/*.png
+evidence/phase1.2/*.png
+evidence/phase2/*.png
 
 # Private user data, personal photos, recordings & OS junk
 *.mp4

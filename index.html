@@ -8,52 +8,54 @@
   </head>
   <body>
     <div id="app" class="studio-shell" data-font-scale="100">
-      <!-- Top Main Studio Bar -->
-      <header class="topbar" role="banner">
-        <div class="topbar-left">
-          <button id="btn-toggle-left" type="button" class="icon-btn" title="切換模型階層面板" aria-label="切換模型階層面板"></button>
-          <div class="brand">
-            <span class="brand-logo" aria-hidden="true">JG</span>
-            <div class="brand-text">
-              <span class="brand-name">J-Genesis</span>
-              <span class="brand-sub">創世・3D 建模工作室</span>
+      <!-- Top Single-Row Horizontal Ribbon Bar (Phase 1.2) -->
+      <div id="topbar-wrap" class="topbar-wrap">
+        <header id="topbar" class="topbar" role="banner">
+          <div class="topbar-left">
+            <button id="btn-toggle-left" type="button" class="icon-btn" title="切換模型階層面板" aria-label="切換模型階層面板"></button>
+            <div class="brand">
+              <span class="brand-logo" aria-hidden="true">JG</span>
+              <div class="brand-text">
+                <span class="brand-name">J-Genesis</span>
+                <span class="brand-sub">創世・3D 建模工作室</span>
+              </div>
             </div>
+            <button id="btn-project-title" type="button" class="project-pill" title="開啟專案管理與重新命名">
+              <span id="project-name-label">未命名人物專案</span>
+              <span id="autosave-indicator" class="autosave-dot" title="本機自動儲存狀態">已同步</span>
+            </button>
           </div>
-          <button id="btn-project-title" type="button" class="project-pill" title="開啟專案管理與重新命名">
-            <span id="project-name-label">未命名人物專案</span>
-            <span id="autosave-indicator" class="autosave-dot" title="本機自動儲存狀態">已同步</span>
-          </button>
-        </div>
 
-        <nav class="main-menu" aria-label="主選單">
-          <button id="menu-file" type="button" class="menu-btn">檔案</button>
-          <button id="menu-edit" type="button" class="menu-btn">編輯</button>
-          <button id="menu-human" type="button" class="menu-btn active" aria-current="page">人體</button>
-          <button id="menu-pose" type="button" class="menu-btn">姿勢</button>
-          <button type="button" class="menu-btn menu-disabled" disabled title="Phase 4 開發中（請見 EXPRESSION_EDITOR.md）">
-            表情 <span class="dev-badge">開發中</span>
-          </button>
-          <button type="button" class="menu-btn menu-disabled" disabled title="Phase 5 開發中">
-            材質 <span class="dev-badge">開發中</span>
-          </button>
-          <button type="button" class="menu-btn menu-disabled" disabled title="Phase 7 開發中">
-            動畫 <span class="dev-badge">開發中</span>
-          </button>
-          <button type="button" class="menu-btn menu-disabled" disabled title="Phase 6 開發中">
-            輸出 <span class="dev-badge">開發中</span>
-          </button>
-        </nav>
+          <nav class="main-menu" aria-label="主選單">
+            <button id="menu-file" type="button" class="menu-btn">檔案</button>
+            <button id="menu-edit" type="button" class="menu-btn">編輯</button>
+            <button id="menu-human" type="button" class="menu-btn active" aria-current="page">人體</button>
+            <button id="menu-pose" type="button" class="menu-btn">姿勢</button>
+            <button type="button" class="menu-btn menu-disabled" disabled title="Phase 4 開發中（請見 EXPRESSION_EDITOR.md）">
+              表情 <span class="dev-badge">開發中</span>
+            </button>
+            <button type="button" class="menu-btn menu-disabled" disabled title="Phase 5 開發中">
+              材質 <span class="dev-badge">開發中</span>
+            </button>
+            <button type="button" class="menu-btn menu-disabled" disabled title="Phase 7 開發中">
+              動畫 <span class="dev-badge">開發中</span>
+            </button>
+            <button type="button" class="menu-btn menu-disabled" disabled title="Phase 6 開發中">
+              輸出 <span class="dev-badge">開發中</span>
+            </button>
+          </nav>
 
-        <div class="topbar-right">
-          <button id="btn-undo" type="button" class="tool-btn" disabled title="復原（Ctrl+Z / Cmd+Z）"></button>
-          <button id="btn-redo" type="button" class="tool-btn" disabled title="重做（Ctrl+Y / Cmd+Shift+Z）"></button>
-          <button id="btn-save" type="button" class="tool-btn btn-accent" title="儲存至本機專案庫（Ctrl+S）"></button>
-          <button id="btn-settings" type="button" class="tool-btn" title="工作室設定與字級"></button>
-          <button id="btn-presentation" type="button" class="tool-btn" aria-pressed="false" title="純展示模式（3D 視區按 Tab 快速切換）"></button>
-          <button id="btn-fullscreen" type="button" class="tool-btn" aria-pressed="false" title="切換全螢幕工作模式（保留完整編輯面板）"></button>
-          <button id="btn-toggle-right" type="button" class="icon-btn" title="切換屬性面板" aria-label="切換屬性面板"></button>
-        </div>
-      </header>
+          <div class="topbar-right">
+            <button id="btn-undo" type="button" class="tool-btn" disabled title="復原（Ctrl+Z / Cmd+Z）"></button>
+            <button id="btn-redo" type="button" class="tool-btn" disabled title="重做（Ctrl+Y / Cmd+Shift+Z）"></button>
+            <button id="btn-save" type="button" class="tool-btn btn-accent" title="儲存至本機專案庫（Ctrl+S）"></button>
+            <button id="btn-settings" type="button" class="tool-btn" title="工作室設定與字級"></button>
+            <button id="btn-presentation" type="button" class="tool-btn" aria-pressed="false" title="純展示模式（3D 視區按 Tab 快速切換）"></button>
+            <button id="btn-fullscreen" type="button" class="tool-btn" aria-pressed="false" title="切換全螢幕工作模式（保留完整編輯面板）"></button>
+            <button id="btn-toggle-right" type="button" class="icon-btn" title="切換屬性面板" aria-label="切換屬性面板"></button>
+          </div>
+        </header>
+      </div>
 
       <!-- Global Status / Error / Autosave Recovery Banner -->
       <div id="status-banner" class="status-banner hidden" role="alert" aria-live="assertive">
@@ -327,8 +329,8 @@
               <label>關於與版本資訊</label>
               <dl class="about-grid">
                 <div><dt>系統名稱</dt><dd id="about-app-name">J-Genesis</dd></div>
-                <div><dt>目前版本</dt><dd id="about-version">v0.1.1</dd></div>
-                <div><dt>開發階段</dt><dd id="about-phase">Phase 1.1</dd></div>
+                <div><dt>目前版本</dt><dd id="about-version">v0.1.2</dd></div>
+                <div><dt>開發階段</dt><dd id="about-phase">Phase 1.2</dd></div>
                 <div><dt>建置日期</dt><dd id="about-build-date">--</dd></div>
                 <div><dt>Git Commit</dt><dd id="about-commit">--</dd></div>
               </dl>

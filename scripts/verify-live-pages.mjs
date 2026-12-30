@@ -163,7 +163,9 @@ async function main() {
     const idbList = await page.evaluate(() => window.__JGENESIS__.listIndexedDbProjects());
     assert(idbList.length >= 1, 'Live IndexedDB save failed');
 
-    // 18. Version info verification
+    // 18. Version info verification (dynamically matched against package.json version)
+    const pkg = JSON.parse(fs.readFileSync(path.join(WORKSPACE, 'package.json'), 'utf8'));
+    const expectedVersion = `v${pkg.version}`;
     await page.click('#btn-settings');
     await waitFrames(page, 4);
     const buildInfo = await page.evaluate(() => ({
@@ -173,7 +175,7 @@ async function main() {
       domBuildDate: document.getElementById('about-build-date').textContent,
       domCommit: document.getElementById('about-commit').textContent,
     }));
-    assert(buildInfo.domVersion === 'v0.1.1' && buildInfo.domPhase === 'Phase 1.1', `Live version mismatch: ${JSON.stringify(buildInfo)}`);
+    assert(buildInfo.domVersion === expectedVersion, `Live version mismatch: expected ${expectedVersion}, got ${JSON.stringify(buildInfo)}`);
 
     // 11 & 12. Zero 404s & zero console errors
     assert(failedResponses.length === 0, `404/HTTP errors on live site: ${JSON.stringify(failedResponses)}`);

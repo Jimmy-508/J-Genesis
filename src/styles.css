@@ -103,24 +103,80 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
-/* ==================== TOP MAIN MENU BAR ==================== */
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 5px 10px;
+/* ==================== TOP SINGLE-ROW RIBBON TOOLBAR (PHASE 1.2) ==================== */
+.topbar-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  flex-shrink: 0;
+  overflow: hidden;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border-subtle);
-  flex-shrink: 0;
+}
+
+/* Subtle horizontal edge scroll fade hints (non-blocking pointer-events: none) */
+.topbar-wrap::before,
+.topbar-wrap::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.topbar-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, rgba(24, 29, 40, 0.96), rgba(24, 29, 40, 0));
+}
+
+.topbar-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, rgba(24, 29, 40, 0.96), rgba(24, 29, 40, 0));
+}
+
+.topbar-wrap.can-scroll-left::before {
+  opacity: 1;
+}
+
+.topbar-wrap.can-scroll-right::after {
+  opacity: 1;
+}
+
+.topbar-wrap.toolbar-hidden {
+  display: none !important;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  background: transparent;
   min-height: 46px;
+  width: 100%;
   overflow-x: auto;
-  scrollbar-width: thin;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  scroll-padding-inline: 12px;
+  scrollbar-width: none;
+}
+
+.topbar::-webkit-scrollbar {
+  display: none;
 }
 
 .topbar-left,
 .topbar-right {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
@@ -198,18 +254,18 @@ select:focus-visible {
 
 .main-menu {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 4px;
-  flex: 0 1 auto;
-  min-width: 0;
-  flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .menu-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 7px;
+  padding: 5px 8px;
+  min-height: 34px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: transparent;
@@ -217,6 +273,7 @@ select:focus-visible {
   font-size: 0.85em;
   font-weight: 500;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .menu-btn:hover:not(:disabled) {
@@ -1378,6 +1435,7 @@ html:-webkit-full-screen,
 }
 
 /* ==================== PRESENTATION MODE (MAXIMIZED 3D DISPLAY, DECOUPLED FROM FULLSCREEN) ==================== */
+.studio-shell.presentation-mode .topbar-wrap,
 .studio-shell.presentation-mode .topbar,
 .studio-shell.presentation-mode .bottom-bar,
 .studio-shell.presentation-mode .left-panel,
@@ -1389,40 +1447,14 @@ html:-webkit-full-screen,
 }
 
 /* ==================== HIGH FONT SCALE ADAPTATION (150% - 200%) ==================== */
-.studio-shell[data-font-scale='150'] .topbar,
-.studio-shell[data-font-scale='170'] .topbar,
-.studio-shell[data-font-scale='200'] .topbar {
-  flex-wrap: wrap;
-  row-gap: 6px;
-  overflow-x: visible;
-}
-
-.studio-shell[data-font-scale='150'] .main-menu,
-.studio-shell[data-font-scale='170'] .main-menu,
-.studio-shell[data-font-scale='200'] .main-menu {
-  order: 3;
-  width: 100%;
-  flex-wrap: wrap;
-  padding-top: 5px;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.studio-shell[data-font-scale='170'] .topbar-right,
-.studio-shell[data-font-scale='200'] .topbar-right,
-.studio-shell[data-font-scale='170'] .topbar-left,
-.studio-shell[data-font-scale='200'] .topbar-left {
-  flex-wrap: wrap;
-}
-
+/* Single-row horizontal ribbon stays strictly nowrap at 100%-200% without hiding or shrinking buttons */
 .studio-shell[data-font-scale='170'] .brand-sub,
-.studio-shell[data-font-scale='200'] .brand-sub,
-.studio-shell[data-font-scale='170'] .dev-badge,
-.studio-shell[data-font-scale='200'] .dev-badge {
+.studio-shell[data-font-scale='200'] .brand-sub {
   display: none;
 }
 
 .studio-shell[data-font-scale='200'] .project-pill {
-  max-width: 170px;
+  max-width: 200px;
 }
 
 .studio-shell[data-font-scale='170'] .left-panel {
@@ -1452,38 +1484,21 @@ html:-webkit-full-screen,
   display: none;
 }
 
-/* Compact subtitle & dev badges cleanly on 1280px desktop so all 8 menu buttons stay on ONE crisp row */
+/* Compact subtitle cleanly on standard desktop while preserving ALL buttons in single horizontal ribbon */
 @media (max-width: 1460px) {
   .brand-sub {
     display: none;
   }
   .project-pill {
-    max-width: 160px;
+    max-width: 175px;
   }
   .dev-badge {
     display: none;
-  }
-  .topbar-right .tool-btn {
-    padding: 4px 7px;
-  }
-  .menu-btn {
-    padding: 4px 6px;
   }
 }
 
 /* ==================== TABLET LANDSCAPE (<= 1240px) ==================== */
 @media (max-width: 1240px) {
-  .topbar {
-    flex-wrap: wrap;
-    row-gap: 4px;
-    overflow-x: visible;
-  }
-  .main-menu {
-    order: 3;
-    width: 100%;
-    padding-top: 4px;
-    border-top: 1px solid var(--border-subtle);
-  }
   .brand-sub {
     display: none;
   }
@@ -1497,8 +1512,11 @@ html:-webkit-full-screen,
 
 /* ==================== PORTRAIT TABLET & PORTRAIT MOBILE ==================== */
 @media (max-width: 900px) and (orientation: portrait), (max-width: 639px) {
-  .main-menu {
-    display: none;
+  /* Phase 1.2: Keep ALL main-menu & topbar actions visible in single-row horizontal swipeable ribbon */
+  .topbar {
+    justify-content: flex-start;
+    padding: 5px 10px;
+    min-height: 54px;
   }
 
   .panel-resizer {
@@ -1537,7 +1555,7 @@ html:-webkit-full-screen,
     width: 100% !important;
     border-left: none;
     border-top: 1px solid var(--border-strong);
-    transition: height 0.2s ease;
+    transition: height 0.16s ease;
     z-index: 8;
   }
 
@@ -1589,7 +1607,7 @@ html:-webkit-full-screen,
 
   .snap-btn {
     padding: 4px 10px;
-    min-height: 32px;
+    min-height: 34px;
     border-radius: 4px;
     border: 1px solid var(--border-subtle);
     background: var(--bg-elevated);
@@ -1602,20 +1620,22 @@ html:-webkit-full-screen,
     color: #fff;
   }
 
-  /* 44x44 minimum touch targets on mobile/tablet */
+  /* 44x44 minimum touch targets across single-row ribbon & bottom bar on mobile/tablet */
   .icon-btn,
   .tool-btn,
+  .menu-btn,
   .bar-btn,
   .tree-row {
     min-height: 44px;
   }
 
-  .tool-btn .btn-label {
-    display: none;
+  .icon-btn {
+    min-width: 44px;
   }
 
   .project-pill {
-    max-width: 150px;
+    min-height: 40px;
+    max-width: 170px;
   }
 
   .viewcube-widget {
@@ -1629,7 +1649,7 @@ html:-webkit-full-screen,
 
 /* ==================== MOBILE LANDSCAPE (e.g. 956x440, 844x390) ==================== */
 @media (max-height: 500px) and (orientation: landscape) {
-  .main-menu,
+  /* Phase 1.2: Keep ALL main-menu items accessible in single-row horizontal ribbon */
   .brand-sub,
   .autosave-dot,
   .viewcube-quick {
@@ -1637,7 +1657,8 @@ html:-webkit-full-screen,
   }
 
   .topbar {
-    min-height: 44px;
+    justify-content: flex-start;
+    min-height: 48px;
     padding: 3px 8px;
   }
 
@@ -1668,12 +1689,9 @@ html:-webkit-full-screen,
 
   .icon-btn,
   .tool-btn,
+  .menu-btn,
   .bar-btn {
-    min-height: 40px;
-  }
-
-  .tool-btn .btn-label {
-    display: none;
+    min-height: 44px;
   }
 
   .viewcube-stage {
