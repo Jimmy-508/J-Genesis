@@ -44,8 +44,8 @@ export interface Phase3FeatureFlags {
  * - v0.3.3: library=true (10 presets, randomizer, before/after compare, full param data table, .jmodel library)
  */
 export const PHASE3_FEATURES: Phase3FeatureFlags = {
-  maxSculptStage: '3.0',
-  enableGarmentModes: false,
+  maxSculptStage: '3.1',
+  enableGarmentModes: true,
   enableAppearance: false,
   enablePresetsAndLibrary: false,
 };
