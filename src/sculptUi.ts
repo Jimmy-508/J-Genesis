@@ -31,6 +31,7 @@ import type {
   HairStyleId,
   JModelDocument,
   LightingPresetId,
+  MeasurementsMm,
   PropertyFilterTab,
   SculptStage,
   ShapeKey,
@@ -67,6 +68,7 @@ export interface SculptUiHost {
   getSelectedPart: () => AnatomicalPartId | null;
   getFilterTab: () => PropertyFilterTab;
   getSearchQuery: () => string;
+  getMeasurements: () => MeasurementsMm;
   beginEditTransaction: (label: string) => void;
   commitEditTransaction: () => void;
   mutateDoc: (mutator: (doc: StudioProjectDocument) => void, recordHistory: boolean, label?: string) => void;
@@ -1133,6 +1135,29 @@ export class SculptEditorController {
         return true;
       });
 
+      // Live measurements live ONLY here in the param table (single source of truth;
+      // the duplicate right-panel measurement block was removed by UI subtraction).
+      const m = this.host.getMeasurements();
+      const fmtCm = (v?: number) => (typeof v === 'number' ? `${(v / 10).toFixed(1)} cm` : '--');
+      const fmtRatio = (v?: number) => (typeof v === 'number' ? `${v.toFixed(2)} 頭身` : '--');
+      const fmtMm0 = (v?: number) => (typeof v === 'number' ? `${v.toFixed(0)} mm` : '--');
+      const fmtMm1 = (v?: number) => (typeof v === 'number' ? `${v.toFixed(1)} mm` : '--');
+      const measureRows: Array<[string, string]> = [
+        ['實際身高', fmtCm(m.heightMm)],
+        ['頭身比例', fmtRatio(m.headBodyRatio)],
+        ['肩峰寬度', fmtMm1(m.shoulderWidthMm)],
+        ['胸圍截面', fmtMm0(m.chestCircumferenceMm)],
+        ['腰圍截面', fmtMm0(m.waistCircumferenceMm)],
+        ['臀圍截面', fmtMm0(m.hipCircumferenceMm)],
+        ['手臂長度', fmtMm0(m.armLengthMm)],
+        ['下肢腿長', fmtMm0(m.legLengthMm)],
+        ['手掌長度', fmtMm0(m.handLengthMm)],
+        ['腳掌長度', fmtMm0(m.footLengthMm)],
+        ['右上臂中段', fmtMm1(m.upperArmWidthMm)],
+        ['雙眼中心距', fmtMm1(m.eyeSpacingMm)],
+        ['鼻尖前突', fmtMm1(m.noseProjectionMm)],
+      ];
+
       this.extraPanel.innerHTML = `
         <div class="sculpt-extra-stack">
           <div class="btn-row-2">
@@ -1140,6 +1165,14 @@ export class SculptEditorController {
             <button id="btn-import-shape-json" type="button" class="sub-btn">匯入角色參數 JSON</button>
           </div>
           <input id="file-import-jmodel-table" type="file" accept=".jmodel,.json,application/json" hidden />
+          <div class="param-table-wrap">
+            <table class="param-data-table" aria-label="即時尺寸量測（實測截面）">
+              <thead><tr><th>即時尺寸量測（實測截面）</th><th>實測值</th><th></th><th></th></tr></thead>
+              <tbody>
+                ${measureRows.map(([label, val]) => `<tr><td>${label}</td><td>${val}</td><td></td><td></td></tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
           <div class="param-table-wrap">
             <table class="param-data-table" aria-label="人物完整參數資料表">
               <thead><tr><th>參數</th><th>數值</th><th>中立</th><th>鎖</th></tr></thead>

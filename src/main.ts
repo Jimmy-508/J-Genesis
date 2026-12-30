@@ -257,20 +257,6 @@ async function bootstrap(): Promise<void> {
   const menuHumanBtn = document.getElementById('menu-human') as HTMLButtonElement;
   const menuPoseBtn = document.getElementById('menu-pose') as HTMLButtonElement;
 
-  const mHeightEl = document.getElementById('m-height')!;
-  const mHeadRatioEl = document.getElementById('m-headratio')!;
-  const mShoulderEl = document.getElementById('m-shoulder')!;
-  const mChestCircEl = document.getElementById('m-chest-circ')!;
-  const mWaistCircEl = document.getElementById('m-waist-circ')!;
-  const mHipCircEl = document.getElementById('m-hip-circ')!;
-  const mArmLenEl = document.getElementById('m-arm-len')!;
-  const mLegLenEl = document.getElementById('m-leg-len')!;
-  const mHandLenEl = document.getElementById('m-hand-len')!;
-  const mFootLenEl = document.getElementById('m-foot-len')!;
-  const mUpperArmEl = document.getElementById('m-upperarm')!;
-  const mEyesEl = document.getElementById('m-eyes')!;
-  const mNoseEl = document.getElementById('m-nose')!;
-
   const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
   const btnRedo = document.getElementById('btn-redo') as HTMLButtonElement;
   const btnSave = document.getElementById('btn-save') as HTMLButtonElement;
@@ -825,26 +811,6 @@ async function bootstrap(): Promise<void> {
     btnRedo.title = stats.canRedo ? `重做：${stats.redoLabel}（Ctrl+Y）` : '無可重做操作';
   }
 
-  let lastDomMeasureMs = 0;
-  function renderMeasurements(m: MeasurementsMm, force = false): void {
-    const now = performance.now();
-    if (!force && now - lastDomMeasureMs < 64) return;
-    lastDomMeasureMs = now;
-    if (typeof m.heightMm === 'number') mHeightEl.textContent = `${(m.heightMm / 10).toFixed(1)} cm`;
-    if (typeof m.headBodyRatio === 'number') mHeadRatioEl.textContent = `${m.headBodyRatio.toFixed(2)} 頭身`;
-    mShoulderEl.textContent = `${m.shoulderWidthMm.toFixed(1)} mm`;
-    if (typeof m.chestCircumferenceMm === 'number') mChestCircEl.textContent = `${m.chestCircumferenceMm.toFixed(0)} mm`;
-    if (typeof m.waistCircumferenceMm === 'number') mWaistCircEl.textContent = `${m.waistCircumferenceMm.toFixed(0)} mm`;
-    if (typeof m.hipCircumferenceMm === 'number') mHipCircEl.textContent = `${m.hipCircumferenceMm.toFixed(0)} mm`;
-    if (typeof m.armLengthMm === 'number') mArmLenEl.textContent = `${m.armLengthMm.toFixed(0)} mm`;
-    if (typeof m.legLengthMm === 'number') mLegLenEl.textContent = `${m.legLengthMm.toFixed(0)} mm`;
-    if (typeof m.handLengthMm === 'number') mHandLenEl.textContent = `${m.handLengthMm.toFixed(0)} mm`;
-    if (typeof m.footLengthMm === 'number') mFootLenEl.textContent = `${m.footLengthMm.toFixed(0)} mm`;
-    mUpperArmEl.textContent = `${m.upperArmWidthMm.toFixed(1)} mm`;
-    mEyesEl.textContent = `${m.eyeSpacingMm.toFixed(1)} mm`;
-    mNoseEl.textContent = `${m.noseProjectionMm.toFixed(1)} mm`;
-  }
-
   function updateControlVisibilityAndValues(): void {
     const sculptStats = sculptEditor ? sculptEditor.sync() : { visibleCount: 0, modifiedCount: 0, lockedCount: 0 };
     // Avoid double-showing legacy SHAPE_KEYS that are already mounted in SculptEditorController
@@ -1024,14 +990,12 @@ async function bootstrap(): Promise<void> {
     if (pendingFullUiSync) {
       pendingFullUiSync = false;
       lastFastUiSyncMs = performance.now();
-      renderMeasurements(latestMeasurements, true);
       updateControlVisibilityAndValues();
       updateHistoryButtons();
     } else {
       const now = performance.now();
       if (now - lastFastUiSyncMs >= 80) {
         lastFastUiSyncMs = now;
-        renderMeasurements(latestMeasurements, true);
         // Fast path during continuous slider drags / real-time animation: sync slider & numeric values only
         let modifiedTotal = 0;
         for (const key of SHAPE_KEYS) {
@@ -2072,6 +2036,7 @@ async function bootstrap(): Promise<void> {
     getSelectedPart: () => selectedPart,
     getFilterTab: () => activeFilterTab,
     getSearchQuery: () => searchQuery,
+    getMeasurements: () => latestMeasurements,
     beginEditTransaction: (label) => history.beginTransaction(extractEditableSnapshot(studioDoc), label),
     commitEditTransaction: () => {
       history.commitTransaction(extractEditableSnapshot(studioDoc));
