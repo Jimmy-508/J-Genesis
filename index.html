@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>J-Genesis Phase 0.1 — 成年男性人體原型驗證頁</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar" role="banner">
+        <div class="brand">
+          <span class="brand-badge">PHASE 0.1</span>
+          <h1>J-Genesis 人體原型驗證頁</h1>
+          <label class="template-select-wrap" for="template-select">
+            <span class="sr-only">選擇人體原型模板</span>
+            <select id="template-select" class="template-select" title="切換人體原型模板"></select>
+          </label>
+          <span id="template-meta" class="meta-pill">載入原型中…</span>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-load-example" type="button" class="btn btn-secondary">
+            <span class="icon" aria-hidden="true">◈</span> 載入範例
+          </button>
+          <button id="btn-import" type="button" class="btn btn-secondary">
+            <span class="icon" aria-hidden="true">⇪</span> 讀取專案 JSON
+          </button>
+          <input id="file-import" type="file" accept=".json,application/json" hidden />
+          <button id="btn-export" type="button" class="btn btn-primary">
+            <span class="icon" aria-hidden="true">⇩</span> 另存專案 JSON
+          </button>
+          <button id="btn-reset-all" type="button" class="btn btn-warn">
+            <span class="icon" aria-hidden="true">↺</span> 全部重置
+          </button>
+        </div>
+      </header>
+
+      <div id="status-banner" class="status-banner hidden" role="alert" aria-live="assertive">
+        <span class="status-icon" aria-hidden="true">⚠</span>
+        <span id="status-message"></span>
+        <button id="btn-dismiss-banner" type="button" class="banner-close" aria-label="關閉訊息">✕</button>
+      </div>
+
+      <main class="workspace">
+        <section class="viewport-pane" aria-label="3D 檢視視窗">
+          <div id="canvas-host" class="canvas-host"></div>
+
+          <div class="viewport-toolbar top-left" role="toolbar" aria-label="取景預設">
+            <button data-camera="front" type="button" class="cam-btn active">正面全身</button>
+            <button data-camera="side" type="button" class="cam-btn">側面全身</button>
+            <button data-camera="back" type="button" class="cam-btn">背面全身</button>
+            <button data-camera="shoulderTopDown" type="button" class="cam-btn">肩部俯視</button>
+            <button data-camera="upperBody" type="button" class="cam-btn">上半身</button>
+            <button data-camera="faceFront" type="button" class="cam-btn">臉部正面</button>
+            <button data-camera="faceSide" type="button" class="cam-btn">臉部側面</button>
+            <button data-camera="hairCloseup" type="button" class="cam-btn">頭髮特寫</button>
+            <button data-camera="rightHand" type="button" class="cam-btn">右手近景</button>
+            <button data-camera="feet" type="button" class="cam-btn">雙足近景</button>
+            <button id="btn-reset-view" type="button" class="cam-btn cam-reset">重置視角</button>
+          </div>
+
+          <div class="viewport-toolbar bottom-left" role="group" aria-label="渲染樣式與描邊">
+            <span class="toolbar-label">渲染</span>
+            <button data-style="toon3" type="button" class="style-btn active">三階賽璐璐</button>
+            <button data-style="clay" type="button" class="style-btn">素模</button>
+            <span class="toolbar-sep" aria-hidden="true">|</span>
+            <label class="outline-toggle">
+              <input id="chk-outline" type="checkbox" checked />
+              <span>描邊</span>
+            </label>
+            <label class="outline-width-wrap" for="slider-outline-width">
+              <span class="toolbar-label">粗細</span>
+              <input
+                id="slider-outline-width"
+                type="range"
+                min="0.5"
+                max="3.0"
+                step="0.1"
+                value="1.4"
+                class="mini-slider"
+              />
+              <span id="val-outline-width" class="mini-val">1.4</span>
+            </label>
+          </div>
+
+          <div id="hud-overlay" class="hud-overlay" aria-live="polite">
+            <span id="hud-binding-status">綁定檢查：待載入</span>
+            <span class="hud-sep">|</span>
+            <span id="hud-fps">FPS: --</span>
+          </div>
+        </section>
+
+        <aside class="control-pane" aria-label="原型參數控制面板">
+          <section class="panel-section">
+            <div class="section-header">
+              <h2>局部形態變形</h2>
+              <span class="section-hint">0～100（中立 50）</span>
+            </div>
+            <div id="shape-controls" class="controls-list"></div>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-header">
+              <h2>骨架局部控制</h2>
+              <span class="section-hint">相對伸直屈曲角度</span>
+            </div>
+            <div id="pose-controls" class="controls-list"></div>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-header">
+              <h2>模型座標實測（mm）</h2>
+              <span class="section-hint">即時由變形頂點計算</span>
+            </div>
+            <dl id="measurement-list" class="measurement-grid">
+              <div class="measure-item">
+                <dt>肩峰寬度</dt>
+                <dd id="m-shoulder">-- mm</dd>
+              </div>
+              <div class="measure-item">
+                <dt>右上臂中段寬</dt>
+                <dd id="m-upperarm">-- mm</dd>
+              </div>
+              <div class="measure-item">
+                <dt>雙眼中心距</dt>
+                <dd id="m-eyes">-- mm</dd>
+              </div>
+              <div class="measure-item">
+                <dt>鼻尖相對基準面</dt>
+                <dd id="m-nose">-- mm</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="panel-section panel-details">
+            <div class="section-header">
+              <h2>原型綁定摘要</h2>
+            </div>
+            <div id="binding-report" class="binding-report">檢查中…</div>
+          </section>
+        </aside>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,142 @@
+[
+  {
+    "node": 54,
+    "part": 0,
+    "name": "Body",
+    "skin": true,
+    "joints": 53,
+    "targets": 10,
+    "names": [
+      "measure-shoulder-dist-decr",
+      "measure-shoulder-dist-incr",
+      "measure-upperarm-circ-decr",
+      "measure-upperarm-circ-incr",
+      "l-eye-trans-in",
+      "r-eye-trans-in",
+      "l-eye-trans-out",
+      "r-eye-trans-out",
+      "nose-scale-depth-decr",
+      "nose-scale-depth-incr"
+    ]
+  },
+  {
+    "node": 55,
+    "part": 0,
+    "name": "Eyes",
+    "skin": true,
+    "joints": 53,
+    "targets": 10,
+    "names": [
+      "measure-shoulder-dist-decr",
+      "measure-shoulder-dist-incr",
+      "measure-upperarm-circ-decr",
+      "measure-upperarm-circ-incr",
+      "l-eye-trans-in",
+      "r-eye-trans-in",
+      "l-eye-trans-out",
+      "r-eye-trans-out",
+      "nose-scale-depth-decr",
+      "nose-scale-depth-incr"
+    ]
+  },
+  {
+    "node": 56,
+    "part": 0,
+    "name": "Eyelashes",
+    "skin": true,
+    "joints": 53,
+    "targets": 10,
+    "names": [
+      "measure-shoulder-dist-decr",
+      "measure-shoulder-dist-incr",
+      "measure-upperarm-circ-decr",
+      "measure-upperarm-circ-incr",
+      "l-eye-trans-in",
+      "r-eye-trans-in",
+      "l-eye-trans-out",
+      "r-eye-trans-out",
+      "nose-scale-depth-decr",
+      "nose-scale-depth-incr"
+    ]
+  },
+  {
+    "node": 57,
+    "part": 0,
+    "name": "MouthInterior",
+    "skin": true,
+    "joints": 53,
+    "targets": 10,
+    "names": [
+      "measure-shoulder-dist-decr",
+      "measure-shoulder-dist-incr",
+      "measure-upperarm-circ-decr",
+      "measure-upperarm-circ-incr",
+      "l-eye-trans-in",
+      "r-eye-trans-in",
+      "l-eye-trans-out",
+      "r-eye-trans-out",
+      "nose-scale-depth-decr",
+      "nose-scale-depth-incr"
+    ]
+  },
+  {
+    "node": 58,
+    "part": 0,
+    "name": "TShirt",
+    "skin": true,
+    "joints": 53,
+    "targets": 10,
+    "names": [
+      "measure-shoulder-dist-decr",
+      "measure-shoulder-dist-incr",
+      "measure-upperarm-circ-decr",
+      "measure-upperarm-circ-incr",
+      "l-eye-trans-in",
+      "r-eye-trans-in",
+      "l-eye-trans-out",
+      "r-eye-trans-out",
+      "nose-scale-depth-decr",
+      "nose-scale-depth-incr"
+    ]
+  },
+  {
+    "node": 59,
+    "part": 0,
+    "name": "Shorts",
+    "skin": true,
+    "joints": 53,
+    "targets": 10,
+    "names": [
+      "measure-shoulder-dist-decr",
+      "measure-shoulder-dist-incr",
+      "measure-upperarm-circ-decr",
+      "measure-upperarm-circ-incr",
+      "l-eye-trans-in",
+      "r-eye-trans-in",
+      "l-eye-trans-out",
+      "r-eye-trans-out",
+      "nose-scale-depth-decr",
+      "nose-scale-depth-incr"
+    ]
+  },
+  {
+    "node": 60,
+    "part": 0,
+    "name": "Hair",
+    "skin": true,
+    "joints": 53,
+    "targets": 10,
+    "names": [
+      "measure-shoulder-dist-decr",
+      "measure-shoulder-dist-incr",
+      "measure-upperarm-circ-decr",
+      "measure-upperarm-circ-incr",
+      "l-eye-trans-in",
+      "r-eye-trans-in",
+      "l-eye-trans-out",
+      "r-eye-trans-out",
+      "nose-scale-depth-decr",
+      "nose-scale-depth-incr"
+    ]
+  }
+]

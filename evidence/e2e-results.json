@@ -1,0 +1,247 @@
+{
+  "phase": "0.1",
+  "timestamp": "2026-12-30T02:31:19.466Z",
+  "browserExecutable": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "viewport": "1280x800",
+  "maleGlbSizeBytes": 4155092,
+  "neutralGlbSizeBytes": 3736476,
+  "webglRenderer": "ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "webglVendor": "Google Inc. (Intel)",
+  "maleManifestSummary": {
+    "templateId": "jg-adult-male",
+    "templateVersion": "0.1.0",
+    "heightMeters": 1.74,
+    "headToBodyRatio": 7.64,
+    "totalVertices": 19579,
+    "totalTriangles": 38055,
+    "boneCount": 53,
+    "morphTargetCount": 10,
+    "meshes": [
+      {
+        "name": "Body",
+        "vertices": 13380,
+        "triangles": 26756
+      },
+      {
+        "name": "Eyes",
+        "vertices": 144,
+        "triangles": 280
+      },
+      {
+        "name": "Eyelashes",
+        "vertices": 130,
+        "triangles": 192
+      },
+      {
+        "name": "MouthInterior",
+        "vertices": 362,
+        "triangles": 640
+      },
+      {
+        "name": "TShirt",
+        "vertices": 2014,
+        "triangles": 3765
+      },
+      {
+        "name": "Shorts",
+        "vertices": 1018,
+        "triangles": 1860
+      },
+      {
+        "name": "Hair",
+        "vertices": 2531,
+        "triangles": 4562
+      }
+    ]
+  },
+  "tests": {
+    "B": {
+      "status": "pass",
+      "loadTimeMs": 192,
+      "externalRequestsCount": 0,
+      "bindings": {
+        "ok": true,
+        "missingMeshes": [],
+        "missingTargets": [],
+        "missingBones": [],
+        "meshCount": 7,
+        "boneCount": 53,
+        "targetCount": 10
+      },
+      "screenshots": [
+        "evidence/01_front_full.png",
+        "evidence/02_front_left_45.png",
+        "evidence/03_left_side.png",
+        "evidence/04_back_left_45.png",
+        "evidence/05_back_full.png",
+        "evidence/06_back_right_45.png",
+        "evidence/07_right_side.png",
+        "evidence/08_front_right_45.png",
+        "evidence/09_top_down.png",
+        "evidence/10_bottom_up.png",
+        "evidence/11_face_front.png",
+        "evidence/12_face_side.png",
+        "evidence/13_hair_closeup.png",
+        "evidence/14_upper_body_muscle.png",
+        "evidence/15_hand_fingers.png",
+        "evidence/16_feet_toes.png"
+      ]
+    },
+    "C": {
+      "status": "pass",
+      "metricsMm": {
+        "shoulderWidth": {
+          "0": 507.93,
+          "25": 521.43,
+          "50": 534.93,
+          "75": 559.83,
+          "100": 584.73
+        },
+        "upperArm": {
+          "0": 62.92,
+          "25": 76.27,
+          "50": 89.91,
+          "75": 103.73,
+          "100": 117.65
+        },
+        "eyeSpacing": {
+          "0": 52.04,
+          "50": 58.84,
+          "100": 68.04
+        },
+        "noseProjection": {
+          "0": 106.56,
+          "50": 118.26,
+          "100": 126.86,
+          "shoulderWidthInvariantMm": 534.93
+        }
+      }
+    },
+    "D": {
+      "status": "pass",
+      "measurementsMm": {
+        "shoulderWidthMm": 565.29,
+        "upperArmWidthMm": 101.97,
+        "eyeSpacingMm": 58.84,
+        "noseProjectionMm": 118.26
+      },
+      "poseMatrixCombinationsTested": 16,
+      "extremeShoulderCombosTested": [
+        "sh100_ua50_elbow0_topdown",
+        "sh100_ua32_elbow56_pip30_topdown",
+        "sh100_ua100_elbow86_pip75_topdown",
+        "sh100_ua100_elbow90_pip60_armbend"
+      ],
+      "screenshots": [
+        "evidence/17_shoulder_max_topdown.png",
+        "evidence/17b_sh100_ua32_elbow56_topdown.png",
+        "evidence/17c_sh100_ua100_elbow86_topdown.png",
+        "evidence/18_upperarm_max_elbow_bend.png",
+        "evidence/D_pose_front.png",
+        "evidence/D_pose_right_hand.png"
+      ]
+    },
+    "E": {
+      "status": "pass",
+      "reloadedMatchesSaved": true,
+      "legacyNeutralAutoSwitchPassed": true,
+      "afterShoulderReset": {
+        "schemaVersion": 1,
+        "templateId": "jg-adult-male",
+        "templateVersion": "0.1.0",
+        "shape": {
+          "shoulderWidth": 50,
+          "upperArm": 65,
+          "eyeSpacing": 48,
+          "noseProjection": 72
+        },
+        "pose": {
+          "rightIndexPipDeg": 45,
+          "rightElbowDeg": 70
+        },
+        "style": "toon3"
+      },
+      "postReloadNoseMm": {
+        "before": 122.04,
+        "after": 126
+      },
+      "screenshots": [
+        "evidence/E_reloaded_after_shoulder_reset.png"
+      ]
+    },
+    "F": {
+      "status": "pass",
+      "cases": [
+        {
+          "case": "wrongVersion",
+          "field": "templateVersion",
+          "error": "原型版本不符 templateVersion=9.9.9（模板 jg-adult-male 預期 0.1.0）。已保留原作品。",
+          "statePreserved": true
+        },
+        {
+          "case": "unknownTemplate",
+          "field": "templateId",
+          "error": "不支援的模板識別 templateId=jg-fake（目前支援：jg-adult-male, jg-adult-demo）。已保留原作品。",
+          "statePreserved": true
+        },
+        {
+          "case": "outOfRange",
+          "field": "shape.shoulderWidth",
+          "error": "欄位 shape.shoulderWidth=180 超出允許範圍 [0, 100]。已保留原作品。",
+          "statePreserved": true
+        },
+        {
+          "case": "malformedJson",
+          "field": "json",
+          "error": "JSON 語法損壞，無法解析（Unexpected token 'B', ...\" \"shape\": BROKEN\" is not valid JSON）。已保留原作品。",
+          "statePreserved": true
+        }
+      ],
+      "screenshots": [
+        "evidence/F_invalid_json_warning.png"
+      ]
+    },
+    "G": {
+      "status": "pass",
+      "measurementsToon3Mm": {
+        "shoulderWidthMm": 534.93,
+        "upperArmWidthMm": 89.91,
+        "eyeSpacingMm": 58.84,
+        "noseProjectionMm": 118.26
+      },
+      "measurementsToonNoOutlineMm": {
+        "shoulderWidthMm": 534.93,
+        "upperArmWidthMm": 89.91,
+        "eyeSpacingMm": 58.84,
+        "noseProjectionMm": 118.26
+      },
+      "measurementsClayMm": {
+        "shoulderWidthMm": 534.93,
+        "upperArmWidthMm": 89.91,
+        "eyeSpacingMm": 58.84,
+        "noseProjectionMm": 118.26
+      },
+      "geometryUnchanged": true,
+      "outlineToggleAndThicknessVerified": true,
+      "screenshots": [
+        "evidence/19_clay_vs_toon3.png",
+        "evidence/20_neutral_vs_male.png",
+        "evidence/G_toon3_front.png",
+        "evidence/G_clay_front.png"
+      ]
+    },
+    "H": {
+      "status": "pass",
+      "durationSec": 30.01,
+      "totalFrames": 1801,
+      "avgFps": 60,
+      "p95FrameMs": 16.9,
+      "maxFrameMs": 19.7,
+      "longFramesOver50ms": 0,
+      "loadTimeMs": 192,
+      "maleGlbSizeMB": 3.96,
+      "neutralGlbSizeMB": 3.56,
+      "consoleErrorsCount": 0
+    }
+  }
+}

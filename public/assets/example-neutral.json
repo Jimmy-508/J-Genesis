@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "templateId": "jg-adult-demo",
+  "templateVersion": "0.2.0",
+  "shape": {
+    "shoulderWidth": 70,
+    "upperArm": 60,
+    "eyeSpacing": 45,
+    "noseProjection": 75
+  },
+  "pose": {
+    "rightIndexPipDeg": 45,
+    "rightElbowDeg": 70
+  },
+  "style": "toon3"
+}
