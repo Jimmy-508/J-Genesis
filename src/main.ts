@@ -1618,8 +1618,8 @@ async function bootstrap(): Promise<void> {
   }
 
   function refreshAdultAnatomyPanel(): void {
-    const modal = document.getElementById('modal-adult-anatomy');
-    if (!modal) return;
+    const panel = document.getElementById('panel-adult-anatomy');
+    if (!panel) return;
     const d = studioDoc.adultAnatomy ?? createDefaultAdultAnatomy();
     const adult = isAdultTemplate(studioDoc.templateId);
     (document.getElementById('aa-enabled') as HTMLInputElement).checked = d.enabled && adult;
@@ -1744,7 +1744,31 @@ async function bootstrap(): Promise<void> {
   buildAaSlider(aaHairEl, '分布範圍', () => studioDoc.adultAnatomy?.pelvicHair.coverage ?? 50, (v) =>
     mutateAdultAnatomy((d) => { d.pelvicHair.coverage = v; })
   );
-  document.getElementById('btn-open-adult-anatomy')!.addEventListener('click', () => openModal('modal-adult-anatomy'));
+  // The anatomy module lives in a docked panel / bottom drawer, NOT a modal:
+  // opening or closing the panel never touches the review state — review is
+  // session state that only forceAnatomyCovered() (template / preset /
+  // randomize / thumbnail) or the explicit cover button ends.
+  function setAaPanelOpen(open: boolean): void {
+    const panel = document.getElementById('panel-adult-anatomy');
+    if (!panel) return;
+    if (open) openModal(null); // keep modals mutually exclusive with the panel
+    panel.classList.toggle('hidden', !open);
+    if (open) refreshAdultAnatomyPanel();
+  }
+  document.getElementById('btn-open-adult-anatomy')!.addEventListener('click', () => setAaPanelOpen(true));
+  document.getElementById('aa-close')!.addEventListener('click', () => setAaPanelOpen(false));
+  document.querySelectorAll<HTMLButtonElement>('[data-aa-snap]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const panel = document.getElementById('panel-adult-anatomy');
+      if (!panel) return;
+      const snap = btn.dataset.aaSnap ?? 'mid';
+      panel.classList.remove('snap-min', 'snap-mid', 'snap-full');
+      panel.classList.add(`snap-${snap}`);
+      document.querySelectorAll<HTMLButtonElement>('[data-aa-snap]').forEach((b) =>
+        b.classList.toggle('active', b === btn)
+      );
+    });
+  });
   document.getElementById('aa-force-cover')!.addEventListener('click', () => {
     setAnatomyReview(false);
     if (studioDoc.material.appearance?.garmentMode === 'none') {
@@ -1882,12 +1906,12 @@ async function bootstrap(): Promise<void> {
   document.addEventListener('webkitfullscreenchange', syncNativeFullscreen);
 
   // ==================== MODALS & PROJECT MANAGEMENT (IndexedDB + JSON) ====================
-  function openModal(id: 'modal-projects' | 'modal-settings' | 'modal-adult-anatomy' | null): void {
+  function openModal(id: 'modal-projects' | 'modal-settings' | null): void {
     document.getElementById('modal-projects')!.classList.toggle('hidden', id !== 'modal-projects');
     document.getElementById('modal-settings')!.classList.toggle('hidden', id !== 'modal-settings');
-    document.getElementById('modal-adult-anatomy')!.classList.toggle('hidden', id !== 'modal-adult-anatomy');
+    // The anatomy panel shares the mutually-exclusive surface with the modals.
+    document.getElementById('panel-adult-anatomy')?.classList.add('hidden');
     if (id === 'modal-projects') void refreshRecentProjectsList();
-    if (id === 'modal-adult-anatomy') refreshAdultAnatomyPanel();
   }
   document.querySelectorAll<HTMLButtonElement>('[data-close-modal]').forEach((btn) => {
     btn.addEventListener('click', () => openModal(null));
