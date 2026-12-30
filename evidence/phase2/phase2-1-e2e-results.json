@@ -1,0 +1,54 @@
+{
+  "version": "v0.2.1",
+  "phase": "Phase 2.1",
+  "verifiedAt": "2026-12-30T06:33:16.006Z",
+  "passedChecks": 8,
+  "totalChecks": 8,
+  "consoleErrorCount": 0,
+  "screenshots": [
+    "17_pose_library_ui.png",
+    "18_cross_character_pose.png"
+  ],
+  "checks": [
+    {
+      "name": "1. 姿勢庫介面與預設數量",
+      "ok": true,
+      "detail": "{\"fullBodyCount\":20,\"handCount\":10}"
+    },
+    {
+      "name": "2. 左右手勢獨立套用（含安培右手定則）",
+      "ok": true,
+      "detail": "{\"leftIndex\":[-4,-14,0],\"rightThumb\":[-24,12,-42]}"
+    },
+    {
+      "name": "3. 自訂姿勢儲存與自動縮圖",
+      "ok": true,
+      "detail": "count=1 thumbLen=3611"
+    },
+    {
+      "name": "4. 自訂姿勢收藏與複製",
+      "ok": true,
+      "detail": "count=2"
+    },
+    {
+      "name": "5. IndexedDB 自訂姿勢重載持久性",
+      "ok": true,
+      "detail": "reloadedCount=2"
+    },
+    {
+      "name": "6. .jpose 純姿勢四元數匯出",
+      "ok": true,
+      "detail": "bones=44"
+    },
+    {
+      "name": "7. 跨角色套用保留原體型比例",
+      "ok": true,
+      "detail": "neutralShoulder=30 skipped=[\"lowerarm_twist_r\"]"
+    },
+    {
+      "name": "8. 不相容骨架 .jpose 安全阻擋",
+      "ok": true,
+      "detail": "error=骨架不相容：姿勢檔骨架識別為「quadruped-v1」，目前工作室僅支援相容骨架「jg-human-rig」，已停止套用避免變形損壞。"
+    }
+  ]
+}

@@ -153,8 +153,8 @@ const EXAMPLE_URL_BY_TEMPLATE: Record<string, string> = {
 
 const BUILD_INFO: AppBuildInfo = {
   appName: 'J-Genesis',
-  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.2.0',
-  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 2',
+  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.2.1',
+  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 2.1',
   buildDate: typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : '2026-12-30',
   gitCommit: typeof __GIT_COMMIT__ !== 'undefined' ? __GIT_COMMIT__ : 'local',
 };
@@ -2008,8 +2008,9 @@ async function bootstrap(): Promise<void> {
       listCustomPoses: () => storage.listCustomPoses(),
       deleteCustomPose: (poseId) => storage.deleteCustomPose(poseId),
     },
-    false
+    true
   );
+  void poseEditor.refreshCustomPoses();
 
   applyUiPreferences();
 
