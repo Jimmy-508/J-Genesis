@@ -300,9 +300,9 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
           upperarm_l: [4, -4, -36],
           lowerarm_l: [-12, -8, 6],
           clavicle_r: [0, 0, -14],
-          upperarm_r: [-22, -26, -58],
-          lowerarm_r: [-56, 32, -46],
-          lowerarm_twist_r: [40, 0, 0],
+          upperarm_r: [-14, -18, -58],
+          lowerarm_r: [-52, 20, -24],
+          lowerarm_twist_r: [30, 0, 0],
           hand_r: [-10, 8, 0],
         },
         buildCollisionSafeHandPose('l', 25, 0, 25),
@@ -314,7 +314,7 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'touch-head-right',
     name: '右手摸頭',
     category: 'basic',
-    description: '右手上舉掌心自然輕觸頭側（零穿入頭顱）',
+    description: '右手上舉、掌心自然輕覆頭頂側（零穿入頭顱）',
     pose: {
       mode: 'realistic',
       pelvisOffset: [0, 0, 0],
@@ -324,12 +324,14 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
           neck_01: [3, 4, -3],
           upperarm_l: [4, -4, -36],
           lowerarm_l: [-12, -8, 4],
-          // Calibrated to hand_r = [-0.116, 1.641, +0.045] (flush outside right temple/parietal, 0 skull penetration!)
+          // H-audit recalibrated: wrist sits outside the upper-right skull
+          // ([-0.119, 1.699, +0.073]) and the palm drapes over the crown side —
+          // fingers lie along the skull instead of spearing across it.
           clavicle_r: [0, 0, -12],
-          upperarm_r: [-50, 45, -70],
-          lowerarm_r: [-8, 37, -87],
+          upperarm_r: [-44, 38, -62],
+          lowerarm_r: [-14, 30, -78],
           lowerarm_twist_r: [-25, 0, 0],
-          hand_r: [12, 0, 10],
+          hand_r: [-15, 0, -65],
         },
         buildCollisionSafeHandPose('l', 25, 0, 25),
         buildCollisionSafeHandPose('r', 28, 12, 22)
@@ -350,9 +352,10 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
           head: [0, -8, 0],
           upperarm_l: [4, -4, -36],
           lowerarm_l: [-14, -8, 6],
-          upperarm_r: [-74, 18, 22],
-          lowerarm_r: [-12, 12, -4],
+          upperarm_r: [-66, 14, 18],
+          lowerarm_r: [-2, 10, -4],
           lowerarm_twist_r: [-48, 0, 0],
+          hand_r: [42, 0, 0],
         },
         buildCollisionSafeHandPose('l', 25, 0, 25),
         HAND_PRESET_BY_ID.get('hand-point-index')!.build('r')
@@ -391,7 +394,7 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     description: '端正坐姿、大腿水平、雙膝 90° 彎曲且雙腳底平貼地面',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.455, -0.05],
+      pelvisOffset: [0, -0.463, -0.05],
       boneRotations: withHands(
         {
           pelvis: [-4, 0, 0],
@@ -403,10 +406,10 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
           thigh_r: [-88, -4, -4],
           calf_r: [92, 0, 0],
           foot_r: [-4, 0, 0],
-          upperarm_l: [-24, -10, -28],
-          lowerarm_l: [-44, -22, 8],
-          upperarm_r: [-24, 10, 28],
-          lowerarm_r: [-44, 22, -8],
+          upperarm_l: [-10, -3, -46],
+          lowerarm_l: [-12, -4, 0],
+          upperarm_r: [-10, 3, 46],
+          lowerarm_r: [-12, 4, 0],
         },
         buildCollisionSafeHandPose('l', 25, 0, 25),
         buildCollisionSafeHandPose('r', 25, 0, 25)
@@ -420,7 +423,7 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     description: '運動深蹲姿勢、重心穩落雙足中心、雙腳底穩貼地面',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.435, -0.04],
+      pelvisOffset: [0, -0.4385, -0.04],
       boneRotations: withHands(
         {
           pelvis: [14, 0, 0],
@@ -450,7 +453,7 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     description: '左腿前弓、右腿後蹬、重心沉穩且前後雙腳貼地',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.26, 0.02],
+      pelvisOffset: [0, -0.2455, 0.02],
       boneRotations: withHands(
         {
           pelvis: [8, -8, 0],
@@ -480,7 +483,7 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     description: '身體微前傾、對側擺臂之動態奔跑起跑姿態',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.14, 0.02],
+      pelvisOffset: [0, -0.1281, 0.02],
       boneRotations: withHands(
         {
           pelvis: [12, 12, 0],
@@ -511,7 +514,7 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     description: '前後平衡站姿、雙膝微彎、雙腳實貼地面、雙拳護於胸臉前方、手肘內收',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.055, 0],
+      pelvisOffset: [0, -0.0466, 0],
       boneRotations: withHands(
         {
           pelvis: [4, -22, 0],
@@ -547,7 +550,7 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     description: '左肩前送順勢揮出筆直刺拳（手肘自然微留餘度不反折）、右手護顎、雙腳穩踏',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.065, 0],
+      pelvisOffset: [0, -0.0556, 0],
       boneRotations: withHands(
         {
           pelvis: [5, -18, 0],
@@ -582,7 +585,7 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     description: '蹬轉後腳帶動骨盆與胸椎扭轉、右重拳筆直貫出（零手肘反折）、左手回拉護顎',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.075, 0],
+      pelvisOffset: [0, -0.081, 0],
       boneRotations: withHands(
         {
           pelvis: [6, 20, 0],
@@ -617,7 +620,7 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     description: '下巴略收、雙前臂貼近護臉護肋（零穿頭）、雙膝微彎重心沉穩',
     pose: {
       mode: 'realistic',
-      pelvisOffset: [0, -0.07, 0],
+      pelvisOffset: [0, -0.0636, 0],
       boneRotations: withHands(
         {
           pelvis: [6, -14, 0],
@@ -675,22 +678,22 @@ export const BUILTIN_POSE_PRESETS: readonly BuiltinPosePreset[] = [
     id: 'side-kick',
     name: '側踢',
     category: 'combat',
-    description: '左支撐腳外轉貼地、骨盆配合側開、軀幹自然平衡傾倒、右腿順暢側蹬（零膝髖扭結）',
+    description: '左支撐腳外轉貼地、右腿水平側伸至髖高、軀幹反向傾斜平衡、頭轉向踢擊方向（刀鋒腳）',
     pose: {
       mode: 'stylized',
-      pelvisOffset: [0.065, -0.06, 0],
+      pelvisOffset: [0.02, -0.076, 0],
       boneRotations: withHands(
         {
-          pelvis: [0, -24, 22],
-          spine_01: [0, 8, 10],
-          spine_02: [0, 10, 8],
-          head: [0, -30, -18],
-          thigh_l: [-10, 16, -18],
-          calf_l: [14, 0, 0],
-          foot_l: [-4, 0, 14],
-          thigh_r: [-12, -20, -82],
-          calf_r: [8, 0, 0],
-          foot_r: [-16, 0, 18],
+          pelvis: [0, 0, 16],
+          spine_01: [0, 6, 10],
+          spine_02: [0, 8, 8],
+          head: [0, -38, -6],
+          thigh_l: [-4, 8, -2],
+          calf_l: [10, 0, 0],
+          foot_l: [-12, 24, 0],
+          thigh_r: [-4, 0, -100],
+          calf_r: [0, 0, 0],
+          foot_r: [-26, 0, 6],
           upperarm_l: [-44, -22, -32],
           lowerarm_l: [-66, -46, -14],
           upperarm_r: [-38, 20, 32],
