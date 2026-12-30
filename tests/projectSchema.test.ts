@@ -5,6 +5,7 @@ import {
   computeMorphTargetWeights,
   createNeutralProject,
   parseAndValidateProjectJson,
+  parseAndValidateStudioProjectJson,
   serializeProjectJson,
 } from '../src/projectSchema';
 import { TEMPLATE_REGISTRY } from '../src/templates';
@@ -129,6 +130,54 @@ describe('Project JSON Schema, Validation & Multi-Template Compatibility', () =>
     );
     expect(r3.ok).toBe(false);
     if (!r3.ok) expect(r3.field).toBe('schemaVersion');
+  });
+
+  it('guides .jmodel recipe files dropped on the project importer to the recipe import entries', () => {
+    const jmodel = JSON.stringify({
+      formatVersion: 1,
+      characterId: 'jmodel-test',
+      characterName: 'TEST',
+      templateId: maleManifest.templateId,
+      shape: { version: 1, params: {}, sculpt: {} },
+      appearance: { hairStyleId: 'ren-layered' },
+    });
+    const res = parseAndValidateStudioProjectJson(
+      jmodel,
+      maleManifest.templateId,
+      maleManifest.templateVersion,
+      maleManifest,
+      TEMPLATE_REGISTRY
+    );
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error).toContain('.jmodel 角色配方檔');
+      expect(res.error).toContain('參數表 → 匯入角色參數 JSON');
+      expect(res.error).toContain('角色庫 → 匯入 .jmodel');
+    }
+
+    // formatVersion alone (no shape/appearance) is not recipe-shaped: generic error stays.
+    const notRecipe = JSON.stringify({ formatVersion: 1, characterId: 'x' });
+    const res2 = parseAndValidateStudioProjectJson(
+      notRecipe,
+      maleManifest.templateId,
+      maleManifest.templateVersion,
+      maleManifest,
+      TEMPLATE_REGISTRY
+    );
+    expect(res2.ok).toBe(false);
+    if (!res2.ok) expect(res2.error).toContain('不支援的專案格式版本');
+
+    // A present-but-wrong schemaVersion keeps the generic error even with recipe-like fields.
+    const wrongSchema = JSON.stringify({ schemaVersion: 99, formatVersion: 1, shape: {} });
+    const res3 = parseAndValidateStudioProjectJson(
+      wrongSchema,
+      maleManifest.templateId,
+      maleManifest.templateVersion,
+      maleManifest,
+      TEMPLATE_REGISTRY
+    );
+    expect(res3.ok).toBe(false);
+    if (!res3.ok) expect(res3.error).toContain('不支援的專案格式版本');
   });
 
   it('rejects out-of-range shape and pose values', () => {

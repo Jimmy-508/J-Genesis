@@ -495,6 +495,21 @@ export function parseAndValidateStudioProjectJson(
     };
   }
 
+  // A .jmodel character recipe dropped onto the project importer carries
+  // formatVersion + shape/appearance but no schemaVersion. Recognise it and point
+  // the user at the recipe import entries instead of the generic version error.
+  if (
+    parsed.schemaVersion === undefined &&
+    typeof parsed.formatVersion === 'number' &&
+    (isPlainObject(parsed.shape) || isPlainObject(parsed.appearance))
+  ) {
+    return {
+      ok: false,
+      field: 'schemaVersion',
+      error: '這是 .jmodel 角色配方檔，不是專案檔。請改到右側面板『參數表 → 匯入角色參數 JSON』或『角色庫 → 匯入 .jmodel』匯入。',
+    };
+  }
+
   if (parsed.schemaVersion !== STUDIO_SCHEMA_VERSION) {
     return {
       ok: false,
