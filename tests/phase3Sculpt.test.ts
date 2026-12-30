@@ -13,6 +13,7 @@ import {
   getSculptNeutralValue,
   getSculptParamsUpToStage,
   parseAndValidateJModel,
+  SCULPT_PARAM_BY_KEY,
   SCULPT_PARAM_DEFS,
   SKIN_TONE_PRESETS,
 } from '../src/sculptSchema';
@@ -58,15 +59,39 @@ describe('Phase 3 Multi-Prototype Registry & Official Female Prototype', () => {
   });
 });
 
-describe('Phase 3 Declarative 108-Parameter Sculpt Schema & Staged Rollout', () => {
-  it('contains exact staged counts: 3.0=22, 3.1=70, 3.2=113 unique parameters', () => {
+describe('Phase 3 Declarative 118-Parameter Sculpt Schema & Staged Rollout', () => {
+  it('contains exact staged counts: 3.0=22, 3.1=70, 3.2=118 unique parameters', () => {
     const keys = new Set(SCULPT_PARAM_DEFS.map((d) => d.key));
     expect(keys.size).toBe(SCULPT_PARAM_DEFS.length);
     expect(getSculptParamsUpToStage('3.0').length).toBe(22);
     expect(getSculptParamsUpToStage('3.1').length).toBe(70);
-    expect(getSculptParamsUpToStage('3.2').length).toBe(113);
+    expect(getSculptParamsUpToStage('3.2').length).toBe(118);
     expect(BODY_PRESETS.length).toBe(10);
     expect(SKIN_TONE_PRESETS.length).toBe(8);
+  });
+
+  it('wires brow & lip-detail params at neutral 50 with lossless .jmodel round-trip and legacy-file tolerance', () => {
+    const newKeys = ['browProtrusion', 'browHeight', 'browAngle', 'cupidBow', 'philtrumDepth'];
+    for (const key of newKeys) {
+      expect(SCULPT_PARAM_BY_KEY.has(key)).toBe(true);
+      expect(getSculptNeutralValue(key, maleManifest)).toBe(50);
+    }
+    const doc = createStudioProject('jg-adult-male', '0.1.0');
+    doc.shape.sculpt = { browProtrusion: 72, browAngle: 66, cupidBow: 70, philtrumDepth: 64 };
+    const jm = exportCharacterToJModel('眉唇接線測試', doc.shape, createDefaultAppearance('male'), maleManifest);
+    const parsed = parseAndValidateJModel(JSON.stringify(jm));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.data.shape.sculpt?.browProtrusion).toBe(72);
+      expect(parsed.data.shape.sculpt?.browAngle).toBe(66);
+      expect(parsed.data.shape.sculpt?.cupidBow).toBe(70);
+      expect(parsed.data.shape.sculpt?.philtrumDepth).toBe(64);
+    }
+    // Legacy .jmodel without the new keys must still import cleanly (apply-time neutral fallback covers them)
+    const legacy = JSON.parse(JSON.stringify(jm)) as { shape: { sculpt: Record<string, number> } };
+    for (const key of newKeys) delete legacy.shape.sculpt[key];
+    const parsedLegacy = parseAndValidateJModel(JSON.stringify(legacy));
+    expect(parsedLegacy.ok).toBe(true);
   });
 
   it('resolves prototype-specific neutral heightCm (174cm male vs 163cm female)', () => {

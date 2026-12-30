@@ -525,7 +525,7 @@ export class ParametricSculptEngine {
     addBi('foot-depth-incr', 'foot-depth-decr', d('footLength'), 0.85);
     addBi('foot-horiz-incr', 'foot-horiz-decr', d('footWidth'), 0.85);
 
-    // ===== 4. ALL 43 STATIC FACIAL SCULPTING PARAMS (100% REAL ARTIST-SCULPTED MPFB2 TARGETS!) =====
+    // ===== 4. ALL 48 STATIC FACIAL SCULPTING PARAMS (100% REAL ARTIST-SCULPTED MPFB2 TARGETS!) =====
     addBi('head-horiz-incr', 'head-horiz-decr', d('headWidth'), 1.25);
     addBi('head-vert-incr', 'head-vert-decr', d('headHeight'), 1.20);
     addBi('head-depth-incr', 'head-depth-decr', d('craniumDepth'), 1.15);
@@ -550,6 +550,14 @@ export class ParametricSculptEngine {
     addBi('eyefold-down', 'eyefold-up', d('eyelidThickness'), 1.15);
     addBi('eyefold-concave', 'eyefold-convex', d('doubleEyelid'), 1.20);
 
+    // Eyebrows (REAL MPFB2 eyebrow targets — shipped in the pack but never wired until now!)
+    // 'eyebrow-fwd' has no '-back' counterpart target; accumulateMpfbMorphs accepts negative
+    // weights, so this single target honestly drives protrusion (+) AND recession (−).
+    const browFwdAmt = d('browProtrusion');
+    if (Math.abs(browFwdAmt) > 1e-4) w['eyebrow-fwd'] = (w['eyebrow-fwd'] ?? 0) + browFwdAmt * 1.25;
+    addBi('eyebrow-up', 'eyebrow-down', d('browHeight'), 1.20);
+    addBi('eyebrow-angle-up', 'eyebrow-angle-down', d('browAngle'), 1.30);
+
     addBi('nose-horiz-incr', 'nose-horiz-decr', d('noseSize') * 0.55 + d('noseWingWidth') * 0.45, 1.20);
     addBi('nose-vert-incr', 'nose-vert-decr', d('noseSize') * 0.65, 1.20);
     addBi('nose-up', 'nose-down', d('noseHeightPos'), 1.20);
@@ -565,6 +573,9 @@ export class ParametricSculptEngine {
     addBi('lowerlip-vol-incr', 'lowerlip-vol-decr', d('lipThickness') * 0.65 + d('lowerLipThickness') * 0.75, 1.25);
     addBi('mouth-angle-up', 'mouth-angle-down', d('mouthCornerPos'), 1.20);
     addBi('mouth-fwd', 'mouth-back', d('mouthProtrusion'), 1.15);
+    // Cupid's bow & philtrum ship as '-incr'-only targets (same one-sided pattern as stomach-protrude above)
+    if (d('cupidBow') > 0.01) w['mouth-cupid-incr'] = d('cupidBow') * 1.20;
+    if (d('philtrumDepth') > 0.01) w['mouth-philtrum-incr'] = d('philtrumDepth') * 1.20;
 
     addBi('ear-scale-incr', 'ear-scale-decr', d('earSize'), 1.15);
     addBi('ear-up', 'ear-down', d('earHeightPos'), 1.15);

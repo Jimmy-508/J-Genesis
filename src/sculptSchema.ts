@@ -82,7 +82,7 @@ const p = (
 });
 
 /**
- * Complete Phase 3 Declarative Parametric Sculpting Catalog (108 real geometric parameters).
+ * Complete Phase 3 Declarative Parametric Sculpting Catalog (118 real geometric parameters).
  * Every single parameter is connected to real 3D mesh + 57-bone deformation in src/parametricSculpt.ts!
  */
 export const SCULPT_PARAM_DEFS: readonly SculptParamDef[] = [
@@ -175,7 +175,7 @@ export const SCULPT_PARAM_DEFS: readonly SculptParamDef[] = [
   p('footLength', '腳掌長度', 'lowerBody', '3.1', ['leftFoot', 'rightFoot']),
   p('footWidth', '腳掌寬度', 'lowerBody', '3.1', ['leftFoot', 'rightFoot']),
 
-  // ==================== STAGE 3.2: STATIC FACIAL SCULPTING (43) ====================
+  // ==================== STAGE 3.2: STATIC FACIAL SCULPTING (48) ====================
   // Head & Face (14)
   p('headWidth', '頭部寬度', 'headFace', '3.2', ['head', 'headShape']),
   p('headHeight', '頭部高度', 'headFace', '3.2', ['head', 'headShape']),
@@ -203,6 +203,11 @@ export const SCULPT_PARAM_DEFS: readonly SculptParamDef[] = [
   p('doubleEyelid', '雙眼皮程度', 'eyes', '3.2', ['head', 'eyes']),
   p('irisSize', '虹膜大小', 'eyes', '3.2', ['head', 'eyes']),
 
+  // Brows (3 — REAL MPFB2 eyebrow targets that shipped in the morph pack but were never wired until now!)
+  p('browProtrusion', '眉骨前突', 'eyes', '3.2', ['head', 'eyebrows']),
+  p('browHeight', '眉毛高低', 'eyes', '3.2', ['head', 'eyebrows']),
+  p('browAngle', '眉角角度（上揚／下壓）', 'eyes', '3.2', ['head', 'eyebrows']),
+
   // Nose (8)
   p('noseSize', '鼻子大小', 'nose', '3.2', ['head', 'nose']),
   p('noseHeightPos', '鼻子上下位置', 'nose', '3.2', ['head', 'nose']),
@@ -213,12 +218,14 @@ export const SCULPT_PARAM_DEFS: readonly SculptParamDef[] = [
   p('noseTipAngle', '鼻尖角度（挺翹／下垂）', 'nose', '3.2', ['head', 'nose']),
   p('noseProjection', '鼻尖突出程度', 'nose', '3.2', ['head', 'nose'], { syncLegacyKey: 'noseProjection' }),
 
-  // Mouth (7)
+  // Mouth (9)
   p('mouthSize', '嘴巴大小', 'mouth', '3.2', ['head', 'mouth']),
   p('mouthHeightPos', '嘴巴上下位置', 'mouth', '3.2', ['head', 'mouth']),
   p('lipThickness', '嘴唇整體厚度', 'mouth', '3.2', ['head', 'mouth']),
   p('upperLipThickness', '上唇厚度', 'mouth', '3.2', ['head', 'mouth']),
   p('lowerLipThickness', '下唇厚度', 'mouth', '3.2', ['head', 'mouth']),
+  p('cupidBow', '唇峰明顯程度', 'mouth', '3.2', ['head', 'mouth']),
+  p('philtrumDepth', '人中深度', 'mouth', '3.2', ['head', 'mouth']),
   p('mouthCornerPos', '嘴角位置（微笑／微沉）', 'mouth', '3.2', ['head', 'mouth']),
   p('mouthProtrusion', '嘴部突出程度', 'mouth', '3.2', ['head', 'mouth']),
 
