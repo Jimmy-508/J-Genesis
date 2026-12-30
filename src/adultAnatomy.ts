@@ -198,7 +198,8 @@ export function buildAdultAnatomyGeometry(
       const rr = Math.sin(Math.acos(1 - t)); // 0 -> 1 -> (cap)
       const rx = baseRx * Math.sqrt(Math.max(0.02, 1 - t * t)) * (0.55 + 0.45 * rr);
       const ry = baseRy * Math.sqrt(Math.max(0.02, 1 - t * t)) * (0.55 + 0.45 * rr);
-      const z = height * (1 - Math.cos(t * Math.PI * 0.5)) * 0.9 - 0.004;
+      let z = height * (1 - Math.cos(t * Math.PI * 0.5)) * 0.9 * (1 - 0.3 * compression) - 0.004;
+      if (compression > 0) z = Math.min(z, 0.004);
       const y = yOff - t * 0.012 + 0.006 * s(p.pelvicContour) * (1 - t);
       const start = pushRing(new THREE.Vector3(0.004 * s(p.symmetryBias) * t, y, z), rx, ry, segs);
       if (prev >= 0) stitch(prev, start, segs);
@@ -212,37 +213,54 @@ export function buildAdultAnatomyGeometry(
     // Swept tapered form along a curved axis (male / custom-proxy).
     const segs = 18;
     const rings = 12;
-    const length = 0.105 * (1 + 0.38 * s(p.lengthScale)) * (1 + 0.25 * s(p.overallScale)) * (1 - 0.35 * compression);
-    const baseR = 0.0165 * (1 + 0.32 * s(p.widthScale)) * (1 + 0.28 * s(p.overallScale)) * (1 - 0.25 * compression);
+    const length = 0.105 * (1 + 0.38 * s(p.lengthScale)) * (1 + 0.25 * s(p.overallScale)) * (1 - 0.65 * compression);
+    const baseR = 0.0165 * (1 + 0.32 * s(p.widthScale)) * (1 + 0.28 * s(p.overallScale)) * (1 - 0.30 * compression);
     const pitch = THREE.MathUtils.degToRad(-38 + 26 * s(p.pitchAngle) + (mode === 'proxy' ? 14 : 0));
     const proj = 0.020 * s(p.projectionDepth);
     const yOff = -0.006 + 0.012 * s(p.verticalOffset);
-    const flare = 1 + 0.55 * (p.pelvicContour / 100);
+    const flareBase = 1 + 0.55 * (p.pelvicContour / 100);
+    const flare = 1 + (flareBase - 1) * (1 - 0.7 * compression);
+    // Proxy form is pulled back toward the body so it stays inside the
+    // garment envelope (tailoring support shape, spec §6.1).
+    const zPull = 1 - 0.35 * compression;
+    const zAlong = 0.55 * (1 - 0.75 * compression);
+    const yAlong = 0.9 + 0.25 * compression;
     const rand = mulberry(0xaa11);
     const asym = 0.006 * s(p.symmetryBias);
     const asymPhase = rand() * Math.PI * 2;
+    // Axis centre at parameter t — shared by the rings and the tip cap so
+    // the cap can never drift back to the uncompressed full-form position.
+    const axisPoint = (t: number): THREE.Vector3 => {
+      const along = t * length;
+      const cy = yOff - Math.sin(-pitch) * along * yAlong - 0.010 * t;
+      let cz = 0.004 + (Math.cos(pitch) * along * zAlong + proj * t + 0.012 * t) * zPull;
+      // Proxy: sink the base into the body so the flared root cannot poke
+      // through the garment's front panel (support shape stays inside).
+      if (compression > 0) cz -= 0.012 * compression * (1 - 0.6 * t);
+      // Proxy hard envelope: the tailoring proxy represents the volume the
+      // garment must accommodate; it never projects beyond the anchor plane
+      // (+4mm), so it cannot cross the garment surface anywhere.
+      if (compression > 0) cz = Math.min(cz, 0.004);
+      // Proxy body-tracking: below the pubis the body's front surface (and
+      // the garment over it) recedes behind the anchor plane, so the proxy
+      // recedes with it instead of bridging straight down.
+      if (compression > 0) cz -= 0.034 * compression * t;
+      const cx = asym * Math.sin(t * 2.2 + asymPhase) * t;
+      return new THREE.Vector3(cx, cy, cz);
+    };
     let prev = -1;
     for (let r = 0; r <= rings; r++) {
       const t = r / rings;
-      // axis: starts at pelvis surface, angles down-forward, tip rounds off
-      const along = t * length;
-      const cy = yOff - Math.sin(-pitch) * along * 0.9 - 0.010 * t;
-      const cz = 0.004 + Math.cos(pitch) * along * 0.55 + proj * t + 0.012 * t;
       // radius profile: flared base -> shaft -> rounded tip
       let rad = baseR * (t < 0.16 ? 1 + (flare - 1) * (1 - t / 0.16) : 1);
       if (t > 0.78) rad *= Math.sqrt(Math.max(0.05, 1 - ((t - 0.78) / 0.22) ** 2 * 0.92));
-      const cx = asym * Math.sin(t * 2.2 + asymPhase) * t;
-      const start = pushRing(new THREE.Vector3(cx, cy, cz), rad, rad * 0.92, segs);
+      const start = pushRing(axisPoint(t), rad, rad * 0.92, segs);
       if (prev >= 0) stitch(prev, start, segs);
       prev = start;
     }
     const tipIdx = positions.length / 3;
-    const lastC = new THREE.Vector3(
-      asym * Math.sin(2.2 + asymPhase),
-      yOff - Math.sin(-pitch) * length * 0.9 - 0.010,
-      0.004 + Math.cos(pitch) * length * 0.55 + proj + 0.012
-    );
-    positions.push(lastC.x, lastC.y, lastC.z + 0.004);
+    const lastC = axisPoint(1);
+    positions.push(lastC.x, lastC.y - 0.002, lastC.z + 0.002);
     for (let i = 0; i < segs; i++) indices.push(prev + i, prev + i + 1, tipIdx);
   }
 

@@ -331,6 +331,14 @@
               </div>
             </div>
 
+            <div class="form-row">
+              <label>進階模組</label>
+              <div>
+                <button id="btn-open-adult-anatomy" type="button" class="chip-btn">成人解剖與下身版型模組</button>
+                <p class="form-hint">獨立模組（ADULT_ANATOMY.md）：僅限成年原型，供解剖學比例參考與下身服裝版型工程使用；預設由基礎衣物覆蓋。</p>
+              </div>
+            </div>
+
             <div class="form-row about-section">
               <label>關於與版本資訊</label>
               <dl class="about-grid">
@@ -341,6 +349,52 @@
                 <div><dt>Git Commit</dt><dd id="about-commit">--</dd></div>
               </dl>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="modal-adult-anatomy" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-adult-anatomy-title">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2 id="modal-adult-anatomy-title">成人解剖與下身版型模組</h2>
+            <button data-close-modal="modal-adult-anatomy" type="button" class="mini-icon-btn modal-close-btn" aria-label="關閉"></button>
+          </div>
+          <div class="modal-body">
+            <p class="form-hint">用途：解剖學比例參考與下身服裝版型（立襠、承托與防穿模）工程。僅限成年原型；非色情用途。部件為獨立可卸載網格，不併入 Body；預設由基礎衣物覆蓋，檢視僅在本面板開啟且不保存為公開畫面。</p>
+            <div class="form-row">
+              <button id="aa-force-cover" type="button" class="chip-btn">強制恢復基礎衣物覆蓋</button>
+              <span id="aa-cover-state" class="form-hint">目前狀態：覆蓋中</span>
+            </div>
+            <div class="form-row">
+              <label class="check-card"><input id="aa-enabled" type="checkbox" /> <span>啟用模組</span></label>
+              <label for="aa-variant">解剖變體</label>
+              <select id="aa-variant" class="studio-select">
+                <option value="none">無（標準封閉骨盆基底）</option>
+                <option value="male-anatomy">男性解剖型態</option>
+                <option value="female-anatomy">女性解剖型態</option>
+                <option value="custom-proxy">自訂代理型態</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <button id="aa-review-toggle" type="button" class="chip-btn" aria-pressed="false">解剖檢視：關</button>
+              <span class="form-hint">開啟檢視才會顯示部件；切換預設、隨機、切換原型或產生縮圖時自動恢復覆蓋。</span>
+            </div>
+            <div id="aa-params"></div>
+            <div class="form-row">
+              <label>局部材質</label>
+              <div class="toggle-grid">
+                <label class="check-card"><input id="aa-inherit-skin" type="checkbox" checked /> <span>繼承全身膚色</span></label>
+              </div>
+            </div>
+            <div id="aa-material-params"></div>
+            <div class="form-row">
+              <label>局部體毛（資料）</label>
+              <div class="toggle-grid">
+                <label class="check-card"><input id="aa-hair-enabled" type="checkbox" /> <span>啟用（納入 Phase 5 毛髮管線）</span></label>
+              </div>
+            </div>
+            <div id="aa-hair-params"></div>
+            <p id="aa-guard-note" class="form-hint hidden">目前原型非成年原型，模組已依 adult-only 守衛強制停用。</p>
           </div>
         </div>
       </div>

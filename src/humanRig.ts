@@ -165,9 +165,11 @@ export class HumanPrototypeController {
   // Adult Anatomy Module (ADULT_ANATOMY.md): detachable pelvis-bone component
   private anatomyGroup: THREE.Group | null = null;
   private anatomyMesh: THREE.Mesh | null = null;
-  private anatomyOutline: THREE.Mesh | null = null;
   private anatomyCacheKey = '';
   private anatomyReviewOn = false;
+  private anatomyShortsSetAside = false;
+  private anatomyShortsWasVisible = true;
+  private anatomyAsideGarmentMode: GarmentDisplayMode = 'athleticTee';
   private anatomyToonMat: THREE.MeshToonMaterial | null = null;
   private anatomyClayMat: THREE.MeshStandardMaterial | null = null;
   private lastJointMorphKey = '';
@@ -923,9 +925,26 @@ export class HumanPrototypeController {
     this.anatomyClayMat = new THREE.MeshStandardMaterial({ color: 0xb9bdc4, roughness: 0.92 });
   }
 
-  /** Session-only review switch (never persisted; guards live in main.ts). */
+  /**
+   * Session-only review switch (never persisted; guards live in main.ts).
+   * Entering review sets the bottom garment aside (inspection state) so the
+   * component can be examined; leaving review always restores it. While the
+   * garment is worn (not set aside) the component stays in its compressed
+   * tailoring-proxy form (spec §6.1) and can never clip through it.
+   */
   setAnatomyReviewOn(on: boolean): void {
     this.anatomyReviewOn = on;
+    const shorts = this.meshesByName.get('Shorts');
+    if (!shorts) return;
+    if (on && !this.anatomyShortsSetAside) {
+      this.anatomyShortsWasVisible = shorts.visible;
+      this.setGarmentMeshVisible(shorts, false);
+      this.anatomyShortsSetAside = true;
+      this.anatomyAsideGarmentMode = this.currentGarmentMode;
+    } else if (!on && this.anatomyShortsSetAside) {
+      this.setGarmentMeshVisible(shorts, this.anatomyShortsWasVisible);
+      this.anatomyShortsSetAside = false;
+    }
   }
 
   getAnatomyReviewOn(): boolean {
@@ -951,7 +970,15 @@ export class HumanPrototypeController {
       this.anatomyGroup.visible = false;
       return;
     }
-    const mode: AnatomyFormMode = this.currentGarmentMode !== 'none' ? 'proxy' : 'full';
+    // Re-wearing a garment during review ends the set-aside: the garment is
+    // restored and the component falls back to its tailoring-proxy form, so
+    // it can never clip through a worn garment (spec §6.1).
+    if (this.anatomyShortsSetAside && this.currentGarmentMode !== this.anatomyAsideGarmentMode) {
+      const shorts = this.meshesByName.get('Shorts');
+      if (shorts) this.setGarmentMeshVisible(shorts, this.anatomyShortsWasVisible);
+      this.anatomyShortsSetAside = false;
+    }
+    const mode: AnatomyFormMode = this.anatomyShortsSetAside ? 'full' : 'proxy';
     const key = `${domain.variant}|${mode}|${JSON.stringify(domain.params)}`;
     if (key !== this.anatomyCacheKey) {
       const geo = buildAdultAnatomyGeometry(domain.variant, domain.params, mode);
@@ -964,14 +991,12 @@ export class HumanPrototypeController {
         this.anatomyMesh.name = 'AdultAnatomyMesh';
         this.anatomyMesh.castShadow = true;
         this.anatomyGroup.add(this.anatomyMesh);
-        this.anatomyOutline = new THREE.Mesh(geo, this.hairOutlineMat);
-        this.anatomyOutline.name = 'AdultAnatomy_Outline';
-        this.anatomyGroup.add(this.anatomyOutline);
-        this.outlineMeshes.push(this.anatomyOutline);
+        // No inverted-hull outline for this component: at its size the hull
+        // expansion swallows the form; the plain toon surface is the neutral
+        // anatomical presentation.
       } else {
         this.anatomyMesh.geometry.dispose();
         this.anatomyMesh.geometry = geo;
-        if (this.anatomyOutline) this.anatomyOutline.geometry = geo;
       }
       this.anatomyCacheKey = key;
     }

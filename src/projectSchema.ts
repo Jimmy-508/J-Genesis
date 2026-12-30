@@ -55,6 +55,7 @@ export const STUDIO_TOP_LEVEL_KEYS = [
   'rendering',
   'motion',
   'camera',
+  'adultAnatomy',
 ] as const;
 
 export const SHAPE_KEYS: readonly ShapeKey[] = [

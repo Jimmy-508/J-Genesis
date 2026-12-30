@@ -2570,3 +2570,25 @@ html:-webkit-full-screen,
   font-size: 0.8em;
   color: var(--text-muted);
 }
+
+/* Adult Anatomy Module modal (ADULT_ANATOMY.md) */
+.form-hint {
+  color: var(--text-dim, #8b93a5);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 4px 0;
+}
+.aa-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.aa-slider-row label {
+  flex: 0 0 128px;
+}
+.aa-slider-row input[type='range'] {
+  flex: 1;
+}
+.aa-slider-row {
+  margin: 6px 0;
+}
