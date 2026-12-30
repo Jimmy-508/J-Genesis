@@ -1,0 +1,39 @@
+{
+  "liveUrl": "https://jimmy-508.github.io/J-Genesis/",
+  "verifiedAt": "2026-12-30T05:39:11.361Z",
+  "httpsEnforced": true,
+  "reloadVerified": true,
+  "maleTemplateVerified": {
+    "templateId": "jg-adult-male",
+    "heightMeters": 1.74,
+    "bones": 53,
+    "targets": 10
+  },
+  "neutralSwitchVerified": true,
+  "directPickingVerified": true,
+  "fullscreenPanelsVerified": {
+    "isFs": true,
+    "leftW": 248,
+    "rightW": 332
+  },
+  "paramEditResetVerified": true,
+  "jsonRoundTripVerified": true,
+  "indexedDbSavedCount": 1,
+  "buildInfo": {
+    "api": {
+      "appName": "J-Genesis",
+      "version": "v0.1.1",
+      "phase": "Phase 1.1",
+      "buildDate": "2026-12-30",
+      "gitCommit": "163148a"
+    },
+    "domVersion": "v0.1.1",
+    "domPhase": "Phase 1.1",
+    "domBuildDate": "2026-12-30",
+    "domCommit": "163148a"
+  },
+  "loadedAssetCount": 15,
+  "failed404Count": 0,
+  "consoleErrorCount": 0,
+  "screenshot": "evidence/phase1.1/13_github_pages_live.png"
+}
