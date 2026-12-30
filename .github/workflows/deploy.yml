@@ -37,9 +37,10 @@ jobs:
       - name: Run unit tests (Vitest)
         run: npm test
 
-      - name: Verify prototype GLB asset integrity (male + neutral)
+      - name: Verify prototype GLB asset integrity (male + female + neutral)
         run: |
           npm run inspect:glb
+          npm run inspect:glb:female
           npm run inspect:glb:neutral
 
       - name: Build static studio for GitHub Pages (/J-Genesis/)
@@ -50,8 +51,11 @@ jobs:
           test -f dist/index.html
           test -f dist/assets/jg-adult-male.glb
           test -f dist/assets/jg-adult-male.template.json
+          test -f dist/assets/jg-adult-female.glb
+          test -f dist/assets/jg-adult-female.template.json
           test -f dist/assets/jg-adult-demo.glb
           test -f dist/assets/jg-adult-demo.template.json
+          test -f dist/assets/jg-custom-human.template.json
           test -f dist/assets/example.json
           test -f dist/assets/example-neutral.json
 

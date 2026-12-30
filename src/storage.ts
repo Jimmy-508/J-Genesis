@@ -1,10 +1,11 @@
-import type { JPoseDocument, StudioProjectDocument, UiPreferences } from './types';
+import type { JModelDocument, JPoseDocument, StudioProjectDocument, UiPreferences } from './types';
 
 const DB_NAME = 'j-genesis-studio-db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_PROJECTS = 'projects';
 const STORE_AUTOSAVE = 'autosave';
 const STORE_POSES = 'poses';
+const STORE_CHARACTERS = 'characters';
 const AUTOSAVE_KEY = 'current-draft';
 const PREFS_KEY = 'j-genesis-studio-ui-prefs-v1';
 
@@ -49,6 +50,9 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_POSES)) {
         db.createObjectStore(STORE_POSES, { keyPath: 'poseId' });
+      }
+      if (!db.objectStoreNames.contains(STORE_CHARACTERS)) {
+        db.createObjectStore(STORE_CHARACTERS, { keyPath: 'characterId' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -211,6 +215,50 @@ export class LocalProjectStorage {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_POSES, 'readwrite');
       tx.objectStore(STORE_POSES).delete(poseId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }
+
+  // ==================== PHASE 3.3 PERMANENT CHARACTER LIBRARY (IndexedDB `characters` store) ====================
+  async saveCharacter(doc: JModelDocument): Promise<JModelDocument> {
+    const db = await openDb();
+    const record: JModelDocument = {
+      ...JSON.parse(JSON.stringify(doc)),
+      updatedAt: new Date().toISOString(),
+    };
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_CHARACTERS, 'readwrite');
+      tx.objectStore(STORE_CHARACTERS).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    return record;
+  }
+
+  async listCharacters(): Promise<JModelDocument[]> {
+    try {
+      const db = await openDb();
+      const rows = await new Promise<JModelDocument[]>((resolve, reject) => {
+        const tx = db.transaction(STORE_CHARACTERS, 'readonly');
+        const req = tx.objectStore(STORE_CHARACTERS).getAll();
+        req.onsuccess = () => resolve((req.result as JModelDocument[]) ?? []);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      return rows.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    } catch {
+      return [];
+    }
+  }
+
+  async deleteCharacter(characterId: string): Promise<void> {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_CHARACTERS, 'readwrite');
+      tx.objectStore(STORE_CHARACTERS).delete(characterId);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

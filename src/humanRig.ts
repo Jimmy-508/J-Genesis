@@ -12,10 +12,14 @@ import {
   type HandSide,
 } from './handSolver';
 import { clampJointEulerDeg, jointDegToQuaternion } from './rigSchema';
+import { ParametricSculptEngine } from './parametricSculpt';
+import { createDefaultAppearance } from './sculptSchema';
 import { resolveAssetUrl } from './templates';
 import type {
   AnatomicalPartId,
+  AppearanceSettings,
   BindingValidationResult,
+  GarmentDisplayMode,
   IkChainId,
   LegacyProjectV1,
   MeasurementsMm,
@@ -64,14 +68,15 @@ function createThreeStepGradientMap(): THREE.DataTexture {
 function attachToonCelEnhancements(
   mat: THREE.MeshToonMaterial,
   rimColor: THREE.Color,
-  rimStrength: number,
+  rimStrength: number | { value: number },
   hairSpecStrength: number
 ): void {
+  const rimUniform = typeof rimStrength === 'number' ? { value: rimStrength } : rimStrength;
   mat.customProgramCacheKey = () =>
-    `jg-toon-rim-${rimStrength.toFixed(2)}-hair-${hairSpecStrength.toFixed(2)}`;
+    `jg-toon-rim-dyn-hair-${hairSpecStrength.toFixed(2)}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRimColor = { value: rimColor };
-    shader.uniforms.uRimStrength = { value: rimStrength };
+    shader.uniforms.uRimStrength = rimUniform;
     shader.uniforms.uHairSpecStrength = { value: hairSpecStrength };
     shader.fragmentShader =
       'uniform vec3 uRimColor;\nuniform float uRimStrength;\nuniform float uHairSpecStrength;\n' +
@@ -199,6 +204,19 @@ export class HumanPrototypeController {
   private leftFootSoleVerts: number[] = [];
   private rightFootSoleVerts: number[] = [];
   private lastResolvedBoneRotations: Record<string, [number, number, number]> = {};
+  // Phase 3 Parametric Sculpt Engine, Garment Modes & Decoupled Skin/Appearance state
+  private readonly sculptEngine: ParametricSculptEngine;
+  private livePalmThicknessScale = 1.0;
+  private sculptedRestLocalPos: Record<string, [number, number, number]> = {};
+  private garmentIndexCache = new Map<GarmentDisplayMode, THREE.BufferAttribute>();
+  private currentGarmentMode: GarmentDisplayMode = 'athleticTee';
+  private origBodyColors: Float32Array | null = null;
+  private bodyEyebrowMask: Uint8Array | null = null;
+  private origHairColors: Float32Array | null = null;
+  private lastAppearanceSig = '';
+  private proceduralEyeTex: THREE.CanvasTexture | null = null;
+  private bodyRimStrengthUniform = { value: 0.24 };
+  private currentHeightMeters: number;
 
   private constructor(
     manifest: TemplateManifest,
@@ -231,13 +249,274 @@ export class HumanPrototypeController {
       }
     });
     this.skeletons = [...skeletonSet];
+    this.currentHeightMeters = manifest.heightMeters;
     this.root.add(this.selectionIndicator);
     this.bindings = this.validateBindings();
+    this.sculptEngine = new ParametricSculptEngine(manifest, this.meshesByName, this.bonesByName, this.root);
     this.setupMaterials();
     this.setupOutlines();
+    this.setupGarmentDisplayModes();
+    this.cacheAppearanceBaselines();
     this.setupIkChains();
     this.indexFootSoleVertices();
     this.setRenderOptions(this.renderOptions);
+  }
+
+  private setupGarmentDisplayModes(): void {
+    const tshirt = this.meshesByName.get('TShirt');
+    if (!tshirt || !tshirt.geometry.index) return;
+    const origIndex = tshirt.geometry.index;
+    const pos = tshirt.geometry.getAttribute('position');
+    if (!pos) return;
+    this.garmentIndexCache.set('athleticTee', origIndex);
+
+    // Measure garment shoulder & torso landmarks from rest pose
+    const shL = this.bonesByName.get('upperarm_l');
+    const sp2 = this.bonesByName.get('spine_02');
+    const shX = shL ? Math.abs(shL.getWorldPosition(this.tmpVec).x) : 0.19;
+    const waistY = sp2 ? sp2.getWorldPosition(this.tmpVec).y : this.manifest.heightMeters * 0.62;
+    const tankCutX = shX * 0.90;
+    const cropCutY = waistY + this.manifest.heightMeters * 0.065;
+
+    const tankIndices: number[] = [];
+    const baseSportIndices: number[] = [];
+    const arr = origIndex.array;
+    for (let i = 0; i < arr.length; i += 3) {
+      const a = arr[i];
+      const b = arr[i + 1];
+      const c = arr[i + 2];
+      const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+      const cy = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3;
+      const inTank = Math.abs(cx) <= tankCutX;
+      if (inTank) {
+        tankIndices.push(a, b, c);
+        if (cy >= cropCutY) {
+          baseSportIndices.push(a, b, c);
+        }
+      }
+    }
+    if (tankIndices.length > 300) {
+      this.garmentIndexCache.set('fittedTank', new THREE.Uint32BufferAttribute(tankIndices, 1));
+    }
+    if (baseSportIndices.length > 200) {
+      this.garmentIndexCache.set('baseSport', new THREE.Uint32BufferAttribute(baseSportIndices, 1));
+    }
+  }
+
+  private setGarmentDisplayMode(mode: GarmentDisplayMode): void {
+    if (mode === this.currentGarmentMode) return;
+    const tshirt = this.meshesByName.get('TShirt');
+    if (!tshirt) return;
+    const attr = this.garmentIndexCache.get(mode) ?? this.garmentIndexCache.get('athleticTee');
+    if (!attr) return;
+    tshirt.geometry.setIndex(attr);
+    this.currentGarmentMode = mode;
+  }
+
+  private cacheAppearanceBaselines(): void {
+    const body = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
+    if (body) {
+      const col = body.geometry.getAttribute('color');
+      const pos = body.geometry.getAttribute('position');
+      if (col && pos) {
+        const arr = new Float32Array(col.count * 3);
+        const browMask = new Uint8Array(col.count);
+        // Estimate eye height to separate eyebrow vertices cleanly from skin vertices
+        const eyes = this.meshesByName.get(this.manifest.landmarks.eyesMesh);
+        let eyeY = this.manifest.heightMeters * 0.935;
+        let eyeZ = 0.10;
+        if (eyes && this.manifest.landmarks.leftEyeVertices.length > 0) {
+          const ep = eyes.geometry.getAttribute('position');
+          const vi = this.manifest.landmarks.leftEyeVertices[0];
+          eyeY = ep.getY(vi);
+          eyeZ = ep.getZ(vi);
+        }
+        for (let i = 0; i < col.count; i++) {
+          const r = col.getX(i);
+          const g = col.getY(i);
+          const b = col.getZ(i);
+          arr[i * 3] = r;
+          arr[i * 3 + 1] = g;
+          arr[i * 3 + 2] = b;
+          const vx = pos.getX(i);
+          const vy = pos.getY(i);
+          const vz = pos.getZ(i);
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (
+            vy > eyeY + 0.008 &&
+            vy < eyeY + 0.036 &&
+            Math.abs(vx) > 0.007 &&
+            Math.abs(vx) < 0.062 &&
+            vz > eyeZ - 0.015 &&
+            lum < 0.34
+          ) {
+            browMask[i] = 1;
+          }
+        }
+        this.origBodyColors = arr;
+        this.bodyEyebrowMask = browMask;
+      }
+    }
+
+    const hair = this.meshesByName.get('Hair');
+    if (hair) {
+      const col = hair.geometry.getAttribute('color');
+      if (col) {
+        const arr = new Float32Array(col.count * 3);
+        for (let i = 0; i < col.count; i++) {
+          arr[i * 3] = col.getX(i);
+          arr[i * 3 + 1] = col.getY(i);
+          arr[i * 3 + 2] = col.getZ(i);
+        }
+        this.origHairColors = arr;
+      }
+    }
+  }
+
+  private buildIrisTexture(irisHex: string, irisSizeParam: number): THREE.CanvasTexture | null {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    // Clean sclera base
+    const grad = ctx.createRadialGradient(128, 128, 18, 128, 128, 128);
+    grad.addColorStop(0, '#f4f2ee');
+    grad.addColorStop(0.75, '#e8e4de');
+    grad.addColorStop(1, '#cfc5be');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    const irisRadius = 38 * (0.76 + (Math.max(0, Math.min(100, irisSizeParam)) / 100) * 0.48);
+    const irisCol = new THREE.Color(irisHex);
+    const darkRing = irisCol.clone().multiplyScalar(0.45);
+    const lightRing = irisCol.clone().offsetHSL(0, 0.05, 0.16);
+
+    // Outer limbal ring & radial iris gradient
+    const ig = ctx.createRadialGradient(128, 128, irisRadius * 0.25, 128, 128, irisRadius);
+    ig.addColorStop(0, `#${lightRing.getHexString()}`);
+    ig.addColorStop(0.68, `#${irisCol.getHexString()}`);
+    ig.addColorStop(0.92, `#${darkRing.getHexString()}`);
+    ig.addColorStop(1, '#1a191c');
+    ctx.beginPath();
+    ctx.arc(128, 128, irisRadius, 0, Math.PI * 2);
+    ctx.fillStyle = ig;
+    ctx.fill();
+
+    // Pupil
+    ctx.beginPath();
+    ctx.arc(128, 128, irisRadius * 0.42, 0, Math.PI * 2);
+    ctx.fillStyle = '#0c0d10';
+    ctx.fill();
+
+    // Subtle crisp catchlight
+    ctx.beginPath();
+    ctx.arc(128 - irisRadius * 0.26, 128 - irisRadius * 0.26, irisRadius * 0.14, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    ctx.fill();
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  /**
+   * Applies Phase 3.2 Basic Skin, Hair, Eyebrow, Iris & Garment Display Mode cleanly.
+   * Strictly decoupled from TShirt & Shorts colors and from geometric shape/pose!
+   */
+  applyAppearance(appearance: AppearanceSettings | undefined, irisSizeParam = 50): void {
+    const app = appearance ?? createDefaultAppearance(this.manifest.genderPreset);
+    this.setGarmentDisplayMode(app.garmentMode ?? 'athleticTee');
+
+    const sig = `${app.skinHex}|${app.skinHueShift}|${app.skinSaturation}|${app.skinLightness}|${app.skinRoughness}|${app.skinGloss}|${app.hairColor}|${app.eyebrowColor}|${app.irisColor}|${Math.round(irisSizeParam)}`;
+    if (sig === this.lastAppearanceSig) return;
+    this.lastAppearanceSig = sig;
+
+    // 1. Skin & Eyebrows on Body mesh (never touches TShirt/Shorts!)
+    const body = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
+    if (body && this.origBodyColors && this.bodyEyebrowMask) {
+      const targetSkin = new THREE.Color(app.skinHex);
+      const hsl = { h: 0, s: 0, l: 0 };
+      targetSkin.getHSL(hsl);
+      targetSkin.setHSL(
+        (hsl.h + app.skinHueShift / 360 + 1) % 1,
+        Math.max(0.02, Math.min(0.95, hsl.s + app.skinSaturation / 100)),
+        Math.max(0.08, Math.min(0.92, hsl.l + app.skinLightness / 100))
+      );
+
+      // Reference neutral skin tone of original prototype vertex colors so subtle anatomical AO shading is preserved!
+      const defaultApp = createDefaultAppearance(this.manifest.genderPreset);
+      const baseRef = new THREE.Color(defaultApp.skinHex);
+      const rMul = targetSkin.r / Math.max(0.06, baseRef.r);
+      const gMul = targetSkin.g / Math.max(0.06, baseRef.g);
+      const bMul = targetSkin.b / Math.max(0.06, baseRef.b);
+
+      const browCol = new THREE.Color(app.eyebrowColor);
+      const colAttr = body.geometry.getAttribute('color') as THREE.BufferAttribute;
+      const orig = this.origBodyColors;
+      const mask = this.bodyEyebrowMask;
+      for (let i = 0; i < colAttr.count; i++) {
+        if (mask[i] === 1) {
+          colAttr.setXYZ(i, browCol.r, browCol.g, browCol.b);
+        } else {
+          colAttr.setXYZ(
+            i,
+            Math.min(1, orig[i * 3] * rMul),
+            Math.min(1, orig[i * 3 + 1] * gMul),
+            Math.min(1, orig[i * 3 + 2] * bMul)
+          );
+        }
+      }
+      colAttr.needsUpdate = true;
+
+      // Subtle gloss / roughness rim intensity on Body toon material
+      const glossBoost = ((app.skinGloss - 22) / 100) * 0.24 - ((app.skinRoughness - 68) / 100) * 0.14;
+      this.bodyRimStrengthUniform.value = Math.max(0.08, Math.min(0.55, 0.24 + glossBoost));
+    }
+
+    // 2. Hair Color (Hair mesh only)
+    const hair = this.meshesByName.get('Hair');
+    const hairPair = this.materialPairs.get('Hair');
+    if (hair && hairPair) {
+      const targetHair = new THREE.Color(app.hairColor);
+      if (this.origHairColors && hair.geometry.getAttribute('color')) {
+        const colAttr = hair.geometry.getAttribute('color') as THREE.BufferAttribute;
+        const orig = this.origHairColors;
+        for (let i = 0; i < colAttr.count; i++) {
+          // Preserve strand lightness variation from original baked hair colors
+          const origLum = Math.max(0.25, 0.299 * orig[i * 3] + 0.587 * orig[i * 3 + 1] + 0.114 * orig[i * 3 + 2]);
+          const strandGain = Math.max(0.55, Math.min(1.45, origLum / 0.11));
+          colAttr.setXYZ(
+            i,
+            Math.min(1, targetHair.r * (0.78 + 0.22 * strandGain)),
+            Math.min(1, targetHair.g * (0.78 + 0.22 * strandGain)),
+            Math.min(1, targetHair.b * (0.78 + 0.22 * strandGain))
+          );
+        }
+        colAttr.needsUpdate = true;
+      } else {
+        (hairPair.toon3 as THREE.MeshToonMaterial).color.copy(targetHair);
+      }
+    }
+
+    // 3. Iris Color & Size on Eyes mesh (only if changed from default or explicit irisColor/irisSize set)
+    const eyePair = this.materialPairs.get('Eyes');
+    const defaultApp = createDefaultAppearance(this.manifest.genderPreset);
+    const irisModified =
+      app.irisColor.toLowerCase() !== defaultApp.irisColor.toLowerCase() || Math.abs(irisSizeParam - 50) > 1;
+    if (eyePair && irisModified) {
+      const nextTex = this.buildIrisTexture(app.irisColor, irisSizeParam);
+      if (nextTex) {
+        if (this.proceduralEyeTex) this.proceduralEyeTex.dispose();
+        this.proceduralEyeTex = nextTex;
+        const mat = eyePair.toon3 as THREE.MeshToonMaterial;
+        mat.map = nextTex;
+        mat.needsUpdate = true;
+      }
+    }
   }
 
   private indexFootSoleVertices(): void {
@@ -304,8 +583,21 @@ export class HumanPrototypeController {
    */
   getHandCollisionMetrics(side: HandSide): HandCollisionMetrics {
     const liveRest = this.morphedBoneRestPos.size > 0 ? this.getLiveRestLocalMap() : this.manifest.skeleton.restLocalPositions;
-    const frame = buildHandFrameGeometry(side, liveRest);
+    const frame = buildHandFrameGeometry(side, liveRest, this.livePalmThicknessScale);
     return evaluateHandCollisionMetrics(side, this.lastResolvedBoneRotations, frame);
+  }
+
+  getCurrentHeightMeters(): number {
+    return this.currentHeightMeters;
+  }
+
+  getClothingHexColors(): { tshirt: string | null; shorts: string | null } {
+    const tPair = this.materialPairs.get('TShirt');
+    const sPair = this.materialPairs.get('Shorts');
+    return {
+      tshirt: tPair ? `#${(tPair.toon3 as THREE.MeshToonMaterial).color.getHexString()}` : null,
+      shorts: sPair ? `#${(sPair.toon3 as THREE.MeshToonMaterial).color.getHexString()}` : null,
+    };
   }
 
   private setupIkChains(): void {
@@ -428,7 +720,7 @@ export class HumanPrototypeController {
           vertexColors: hasVertexColors,
           gradientMap: this.gradientMap,
         });
-        attachToonCelEnhancements(toonMat, new THREE.Color(0xdde8f8), 0.24, 0.0);
+        attachToonCelEnhancements(toonMat, new THREE.Color(0xdde8f8), this.bodyRimStrengthUniform, 0.0);
       } else if (name === 'Hair') {
         toonMat = new THREE.MeshToonMaterial({
           color: hasVertexColors ? new THREE.Color(0xffffff) : origColor,
@@ -481,6 +773,17 @@ export class HumanPrototypeController {
   }
 
   applyProject(project: LegacyProjectV1 | StudioProjectDocument): MeasurementsMm {
+    // 0. Phase 3 Parametric Sculpt Engine (real 3D mesh + 57-bone rest deformation, 0ms cached when unchanged!)
+    const sculptMap = project.schemaVersion === 2 ? project.shape.sculpt : undefined;
+    const sculptResult = this.sculptEngine.applySculpt(sculptMap, this.bonesByName);
+    this.livePalmThicknessScale = sculptResult.palmThicknessScale;
+    this.sculptedRestLocalPos = sculptResult.sculptedBoneLocalPos;
+
+    if (project.schemaVersion === 2) {
+      const irisSizeVal = typeof sculptMap?.irisSize === 'number' ? sculptMap.irisSize : 50;
+      this.applyAppearance(project.material.appearance, irisSizeVal);
+    }
+
     const morphWeights = computeMorphTargetWeights(project, this.manifest);
     const poseParams = project.schemaVersion === 2 ? project.pose.joints : project.pose;
     const style = project.schemaVersion === 2 ? project.rendering.style : project.style;
@@ -504,11 +807,14 @@ export class HumanPrototypeController {
     }
     const jointMorphKey = jointKeyParts.join('|');
 
-    if (jointMorphKey !== this.lastJointMorphKey) {
+    if (sculptResult.changed || jointMorphKey !== this.lastJointMorphKey) {
       this.lastJointMorphKey = jointMorphKey;
-      const restMap = this.manifest.skeleton.restLocalPositions;
+      const restMap =
+        Object.keys(this.sculptedRestLocalPos).length > 0
+          ? this.sculptedRestLocalPos
+          : this.manifest.skeleton.restLocalPositions;
       for (const [bName, bone] of this.bonesByName.entries()) {
-        const rest = restMap[bName];
+        const rest = restMap[bName] ?? this.manifest.skeleton.restLocalPositions[bName];
         if (rest) bone.position.set(rest[0], rest[1], rest[2]);
         bone.quaternion.identity();
         bone.scale.set(1, 1, 1);
@@ -530,11 +836,16 @@ export class HumanPrototypeController {
       for (const skel of this.skeletons) {
         skel.calculateInverses();
       }
-      // Cache morphed rest bone local positions so pose root/pelvis offsets never drift or overwrite shape!
+      // Cache morphed+sculpted rest bone local positions so pose root/pelvis offsets never drift or overwrite shape!
       for (const [bName, bone] of this.bonesByName.entries()) {
         const cached = this.morphedBoneRestPos.get(bName);
         if (cached) cached.copy(bone.position);
         else this.morphedBoneRestPos.set(bName, bone.position.clone());
+      }
+      const fBone = this.bonesByName.get('foot_l');
+      if (fBone) {
+        const fp = fBone.getWorldPosition(this.tmpVec);
+        if (fp.y > 0.01 && fp.y < 0.25) this.restFootY = fp.y;
       }
     }
 
@@ -583,11 +894,11 @@ export class HumanPrototypeController {
         const hasLeftDigits = Object.keys(effectiveRot).some((k) => /^(thumb|index|middle|ring|pinky)_0[123]_l$/.test(k));
         const hasRightDigits = Object.keys(effectiveRot).some((k) => /^(thumb|index|middle|ring|pinky)_0[123]_r$/.test(k));
         if (hasLeftDigits) {
-          const lFrame = buildHandFrameGeometry('l', liveRest);
+          const lFrame = buildHandFrameGeometry('l', liveRest, this.livePalmThicknessScale);
           effectiveRot = resolveHandCollisions('l', effectiveRot, lFrame);
         }
         if (hasRightDigits) {
-          const rFrame = buildHandFrameGeometry('r', liveRest);
+          const rFrame = buildHandFrameGeometry('r', liveRest, this.livePalmThicknessScale);
           effectiveRot = resolveHandCollisions('r', effectiveRot, rFrame);
         }
       }
@@ -689,7 +1000,11 @@ export class HumanPrototypeController {
     }
     this.refreshSelectionIndicatorPosition();
 
-    return computeModelMeasurementsMm(this.meshesByName, this.manifest);
+    const meas = computeModelMeasurementsMm(this.meshesByName, this.manifest, this.bonesByName);
+    if (meas.heightMm && meas.heightMm > 800) {
+      this.currentHeightMeters = meas.heightMm / 1000;
+    }
+    return meas;
   }
 
   setStyle(style: RenderStyle): void {
@@ -995,6 +1310,10 @@ export class HumanPrototypeController {
     for (const pair of this.materialPairs.values()) {
       pair.toon3.dispose();
       pair.clay.dispose();
+    }
+    if (this.proceduralEyeTex) {
+      this.proceduralEyeTex.dispose();
+      this.proceduralEyeTex = null;
     }
   }
 }

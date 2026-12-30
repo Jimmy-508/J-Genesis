@@ -22,10 +22,22 @@ export const TEMPLATE_REGISTRY: readonly TemplateRegistryEntry[] = [
     isDefault: true,
   },
   {
+    templateId: 'jg-adult-female',
+    templateVersion: '0.1.0',
+    label: '成年女性原型 163cm（57 骨）',
+    manifestUrl: resolveAssetUrl('assets/jg-adult-female.template.json'),
+  },
+  {
     templateId: 'jg-adult-demo',
     templateVersion: '0.2.0',
-    label: '中性原型 Phase 0（保留版）',
+    label: '中性原型 166.6cm（Phase 0 保留版）',
     manifestUrl: resolveAssetUrl('assets/jg-adult-demo.template.json'),
+  },
+  {
+    templateId: 'jg-custom-human',
+    templateVersion: '0.1.0',
+    label: '自訂人體原型（自由基底）',
+    manifestUrl: resolveAssetUrl('assets/jg-custom-human.template.json'),
   },
 ];
 

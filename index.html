@@ -182,6 +182,9 @@
               <button data-tab="modified" type="button" role="tab" class="tab-btn" aria-selected="false">
                 已修改 <span id="modified-count-badge" class="badge-num">0</span>
               </button>
+              <button data-tab="locked" type="button" role="tab" class="tab-btn" aria-selected="false">
+                已鎖定 <span id="locked-count-badge" class="badge-num">0</span>
+              </button>
             </div>
             <div class="search-row">
               <span id="search-icon-slot" class="search-icon"></span>
@@ -195,18 +198,30 @@
 
           <!-- Dynamic Parameter Controls -->
           <div id="inspector-scroll" class="inspector-scroll">
+            <div id="sculpt-subtabs" class="sculpt-subtabs hidden" role="tablist" aria-label="人體塑形子分頁"></div>
             <div id="part-notice" class="part-notice hidden"></div>
+            <div id="sculpt-controls-container" class="sculpt-controls-list"></div>
+            <div id="sculpt-extra-panel" class="sculpt-extra-panel hidden"></div>
             <div id="controls-container" class="controls-list"></div>
             <div id="pose-editor-panel" class="pose-editor-panel hidden" aria-label="全身骨架姿勢編輯器"></div>
 
-            <!-- Live Model-Space Anatomical Measurements -->
+            <!-- Live Model-Space Anatomical Measurements (Real Cross-Section Circumferences & Segments) -->
             <section class="measure-section" aria-label="即時人體尺寸量測">
               <div class="measure-header">
-                <h3>即時尺寸量測（mm）</h3>
-                <span class="measure-hint">模型座標實算</span>
+                <h3>即時尺寸量測（實測截面）</h3>
+                <span class="measure-hint">封閉截面＆多段線</span>
               </div>
               <dl class="measurement-grid">
+                <div class="measure-item"><dt>實際身高</dt><dd id="m-height">-- cm</dd></div>
+                <div class="measure-item"><dt>頭身比例</dt><dd id="m-headratio">-- 頭身</dd></div>
                 <div class="measure-item"><dt>肩峰寬度</dt><dd id="m-shoulder">-- mm</dd></div>
+                <div class="measure-item"><dt>胸圍截面</dt><dd id="m-chest-circ">-- mm</dd></div>
+                <div class="measure-item"><dt>腰圍截面</dt><dd id="m-waist-circ">-- mm</dd></div>
+                <div class="measure-item"><dt>臀圍截面</dt><dd id="m-hip-circ">-- mm</dd></div>
+                <div class="measure-item"><dt>手臂長度</dt><dd id="m-arm-len">-- mm</dd></div>
+                <div class="measure-item"><dt>下肢腿長</dt><dd id="m-leg-len">-- mm</dd></div>
+                <div class="measure-item"><dt>手掌長度</dt><dd id="m-hand-len">-- mm</dd></div>
+                <div class="measure-item"><dt>腳掌長度</dt><dd id="m-foot-len">-- mm</dd></div>
                 <div class="measure-item"><dt>右上臂中段</dt><dd id="m-upperarm">-- mm</dd></div>
                 <div class="measure-item"><dt>雙眼中心距</dt><dd id="m-eyes">-- mm</dd></div>
                 <div class="measure-item"><dt>鼻尖前突</dt><dd id="m-nose">-- mm</dd></div>
@@ -331,8 +346,8 @@
               <label>關於與版本資訊</label>
               <dl class="about-grid">
                 <div><dt>系統名稱</dt><dd id="about-app-name">J-Genesis</dd></div>
-                <div><dt>目前版本</dt><dd id="about-version">v0.2.2</dd></div>
-                <div><dt>開發階段</dt><dd id="about-phase">Phase 2.2</dd></div>
+                <div><dt>目前版本</dt><dd id="about-version">v0.3.0</dd></div>
+                <div><dt>開發階段</dt><dd id="about-phase">Phase 3</dd></div>
                 <div><dt>建置日期</dt><dd id="about-build-date">--</dd></div>
                 <div><dt>Git Commit</dt><dd id="about-commit">--</dd></div>
               </dl>

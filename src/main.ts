@@ -4,6 +4,8 @@ import { HumanPrototypeController } from './humanRig';
 import { ViewportScene } from './viewer';
 import { SkeletonVisualizer } from './skeletonVisualizer';
 import { PoseEditorController } from './poseEditorUi';
+import { SculptEditorController, type HumanSubTab } from './sculptUi';
+import type { RandomizeScope } from './sculptSchema';
 import { buildCollisionSafeHandPose, type HandCollisionMetrics, type HandSide } from './handSolver';
 import { clampJointEulerDeg, getDefaultIkChains, JOINT_SPEC_BY_BONE } from './rigSchema';
 import {
@@ -37,10 +39,12 @@ import {
 import type {
   AnatomicalPartId,
   AppBuildInfo,
+  AppearanceSettings,
   CameraPreset,
   ControlKey,
   FontScalePercent,
   IkChainId,
+  JModelDocument,
   JPoseDocument,
   LegacyProjectV1,
   MeasurementsMm,
@@ -147,19 +151,36 @@ declare global {
       setHandGrip: (side: HandSide, gripPercent: number, spreadPercent?: number, thumbPercent?: number) => void;
       getHandCollisionMetrics: (side: HandSide) => HandCollisionMetrics;
       getFootSoleMinY: (side: HandSide) => number;
+      // Phase 3 Parametric Sculpting, Appearance, Presets & .jmodel Verification API
+      setSculptParam: (key: string, value: number, recordHistory?: boolean) => void;
+      getSculptValue: (key: string) => number;
+      getActiveSculptParamCount: () => number;
+      setSculptLock: (key: string, locked: boolean) => void;
+      setAppearance: (patch: Partial<AppearanceSettings>) => void;
+      getClothingHexColors: () => { tshirt: string | null; shorts: string | null };
+      applyBodyPreset: (presetId: string) => boolean;
+      applyRandomize: (scope: RandomizeScope | 'poseOnly', seed?: number) => number;
+      toggleBeforeAfterCompare: () => boolean;
+      setHumanSubTab: (tab: HumanSubTab) => void;
+      saveCharacter: (name: string, locked?: boolean) => Promise<JModelDocument>;
+      listCharacters: () => Promise<JModelDocument[]>;
+      exportJModelText: (name?: string) => string;
+      importJModelText: (raw: string) => Promise<{ ok: boolean; error?: string }>;
     };
   }
 }
 
 const EXAMPLE_URL_BY_TEMPLATE: Record<string, string> = {
   'jg-adult-male': resolveAssetUrl('assets/example.json'),
+  'jg-adult-female': resolveAssetUrl('assets/example.json'),
   'jg-adult-demo': resolveAssetUrl('assets/example-neutral.json'),
+  'jg-custom-human': resolveAssetUrl('assets/example.json'),
 };
 
 const BUILD_INFO: AppBuildInfo = {
   appName: 'J-Genesis',
-  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.2.2',
-  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 2.2',
+  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v0.3.0',
+  phase: typeof __APP_PHASE__ !== 'undefined' ? __APP_PHASE__ : 'Phase 3',
   buildDate: typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : '2026-12-30',
   gitCommit: typeof __GIT_COMMIT__ !== 'undefined' ? __GIT_COMMIT__ : 'local',
 };
@@ -217,14 +238,27 @@ async function bootstrap(): Promise<void> {
   const inspectorCountEl = document.getElementById('inspector-count')!;
   const inspectorToolsEl = document.querySelector<HTMLElement>('.inspector-tools')!;
   const partNoticeEl = document.getElementById('part-notice')!;
+  const sculptSubtabsEl = document.getElementById('sculpt-subtabs')!;
+  const sculptControlsEl = document.getElementById('sculpt-controls-container')!;
+  const sculptExtraPanelEl = document.getElementById('sculpt-extra-panel')!;
   const controlsContainer = document.getElementById('controls-container')!;
   const poseEditorPanelEl = document.getElementById('pose-editor-panel')!;
   const modifiedCountBadge = document.getElementById('modified-count-badge')!;
+  const lockedCountBadge = document.getElementById('locked-count-badge')!;
   const paramSearchInput = document.getElementById('param-search') as HTMLInputElement;
   const menuHumanBtn = document.getElementById('menu-human') as HTMLButtonElement;
   const menuPoseBtn = document.getElementById('menu-pose') as HTMLButtonElement;
 
+  const mHeightEl = document.getElementById('m-height')!;
+  const mHeadRatioEl = document.getElementById('m-headratio')!;
   const mShoulderEl = document.getElementById('m-shoulder')!;
+  const mChestCircEl = document.getElementById('m-chest-circ')!;
+  const mWaistCircEl = document.getElementById('m-waist-circ')!;
+  const mHipCircEl = document.getElementById('m-hip-circ')!;
+  const mArmLenEl = document.getElementById('m-arm-len')!;
+  const mLegLenEl = document.getElementById('m-leg-len')!;
+  const mHandLenEl = document.getElementById('m-hand-len')!;
+  const mFootLenEl = document.getElementById('m-foot-len')!;
   const mUpperArmEl = document.getElementById('m-upperarm')!;
   const mEyesEl = document.getElementById('m-eyes')!;
   const mNoseEl = document.getElementById('m-nose')!;
@@ -378,6 +412,7 @@ async function bootstrap(): Promise<void> {
   const skeletonVis = new SkeletonVisualizer();
   viewport.scene.add(skeletonVis.group);
   let poseEditor!: PoseEditorController;
+  let sculptEditor!: SculptEditorController;
 
   function mutatePoseDomain(
     mutator: (pose: PoseDomain) => void,
@@ -787,14 +822,31 @@ async function bootstrap(): Promise<void> {
     const now = performance.now();
     if (!force && now - lastDomMeasureMs < 64) return;
     lastDomMeasureMs = now;
+    if (typeof m.heightMm === 'number') mHeightEl.textContent = `${(m.heightMm / 10).toFixed(1)} cm`;
+    if (typeof m.headBodyRatio === 'number') mHeadRatioEl.textContent = `${m.headBodyRatio.toFixed(2)} 頭身`;
     mShoulderEl.textContent = `${m.shoulderWidthMm.toFixed(1)} mm`;
+    if (typeof m.chestCircumferenceMm === 'number') mChestCircEl.textContent = `${m.chestCircumferenceMm.toFixed(0)} mm`;
+    if (typeof m.waistCircumferenceMm === 'number') mWaistCircEl.textContent = `${m.waistCircumferenceMm.toFixed(0)} mm`;
+    if (typeof m.hipCircumferenceMm === 'number') mHipCircEl.textContent = `${m.hipCircumferenceMm.toFixed(0)} mm`;
+    if (typeof m.armLengthMm === 'number') mArmLenEl.textContent = `${m.armLengthMm.toFixed(0)} mm`;
+    if (typeof m.legLengthMm === 'number') mLegLenEl.textContent = `${m.legLengthMm.toFixed(0)} mm`;
+    if (typeof m.handLengthMm === 'number') mHandLenEl.textContent = `${m.handLengthMm.toFixed(0)} mm`;
+    if (typeof m.footLengthMm === 'number') mFootLenEl.textContent = `${m.footLengthMm.toFixed(0)} mm`;
     mUpperArmEl.textContent = `${m.upperArmWidthMm.toFixed(1)} mm`;
     mEyesEl.textContent = `${m.eyeSpacingMm.toFixed(1)} mm`;
     mNoseEl.textContent = `${m.noseProjectionMm.toFixed(1)} mm`;
   }
 
   function updateControlVisibilityAndValues(): void {
-    let modifiedTotal = 0;
+    const sculptStats = sculptEditor ? sculptEditor.sync() : { visibleCount: 0, modifiedCount: 0, lockedCount: 0 };
+    // Avoid double-showing legacy SHAPE_KEYS that are already mounted in SculptEditorController
+    const mountedInSculpt = new Set<string>(
+      sculptEditor
+        ? Array.from(sculptControlsEl.querySelectorAll<HTMLElement>('[data-sculpt-key]')).map((el) => el.dataset.sculptKey!)
+        : []
+    );
+
+    let legacyModified = 0;
     const allKeys: ControlKey[] = [...SHAPE_KEYS, ...POSE_KEYS];
 
     for (const key of allKeys) {
@@ -807,22 +859,27 @@ async function bootstrap(): Promise<void> {
       ref.slider.value = String(val);
       ref.num.value = String(val);
       const isMod = Math.abs(val - ref.neutral) > 1e-6;
-      if (isMod) modifiedTotal++;
+      if (isMod && !mountedInSculpt.has(key)) legacyModified++;
       ref.row.classList.toggle('modified', isMod);
       ref.modifiedTag.classList.toggle('hidden', !isMod);
       ref.resetBtn.disabled = !isMod;
     }
 
-    modifiedCountBadge.textContent = String(modifiedTotal);
+    modifiedCountBadge.textContent = String(sculptStats.modifiedCount + legacyModified);
+    lockedCountBadge.textContent = String(sculptStats.lockedCount);
 
     const activeNode = selectedPart ? ANATOMY_NODES[selectedPart] : ANATOMY_NODES.human;
     const partControlSet = new Set<ControlKey>(activeNode.controls);
     const q = searchQuery.trim().toLowerCase();
 
-    let visibleCount = 0;
+    let legacyVisible = 0;
     for (const key of allKeys) {
       const ref = controlRefs.get(key);
       if (!ref) continue;
+      if (mountedInSculpt.has(key)) {
+        ref.row.classList.add('hidden');
+        continue;
+      }
       const val =
         (SHAPE_KEYS as readonly string[]).includes(key)
           ? studioDoc.shape.params[key as ShapeKey]
@@ -832,13 +889,16 @@ async function bootstrap(): Promise<void> {
       let show = true;
       if (activeFilterTab === 'part') show = partControlSet.has(key);
       else if (activeFilterTab === 'modified') show = isMod;
+      else if (activeFilterTab === 'locked') show = false;
 
       if (show && q) {
         show = ref.label.toLowerCase().includes(q) || key.toLowerCase().includes(q);
       }
       ref.row.classList.toggle('hidden', !show);
-      if (show) visibleCount++;
+      if (show) legacyVisible++;
     }
+
+    const visibleCount = sculptStats.visibleCount + legacyVisible;
 
     if (workMode === 'pose') {
       const modBones = Object.keys(studioDoc.pose.boneRotations ?? {}).length;
@@ -850,15 +910,19 @@ async function bootstrap(): Promise<void> {
           ? '屬性：全部參數'
           : activeFilterTab === 'modified'
             ? '屬性：已修改參數'
-            : `屬性：${activeNode.label}`;
+            : activeFilterTab === 'locked'
+              ? '屬性：已鎖定參數'
+              : `屬性：${activeNode.label}`;
       inspectorCountEl.textContent = `${visibleCount} 項`;
     }
 
-    // Honest notice when selected part has no Phase 1 editable controls (never invent fake sliders!)
-    if (visibleCount === 0 && workMode === 'human') {
+    // Honest notice when selected part has no editable controls in current filter
+    if (visibleCount === 0 && workMode === 'human' && (!sculptEditor || sculptEditor.getActiveSubTab() === 'sculpt')) {
       partNoticeEl.classList.remove('hidden');
       if (activeFilterTab === 'modified') {
         partNoticeEl.innerHTML = '<span>目前所有參數均維持原型中立預設值。</span>';
+      } else if (activeFilterTab === 'locked') {
+        partNoticeEl.innerHTML = '<span>目前尚未鎖定任何參數；點擊參數右側「鎖」可防止隨機或重置覆蓋。</span>';
       } else if (q) {
         partNoticeEl.innerHTML = `<span>找不到符合「${q}」的參數。</span>`;
       } else {
@@ -1184,7 +1248,7 @@ async function bootstrap(): Promise<void> {
         getLeftHandTarget: () => activeRig.getLeftHandWorldPosition(),
         getRightElbowTarget: () => activeRig.getRightElbowWorldPosition(),
         getShoulderCenterTarget: () => activeRig.getShoulderCenterWorldPosition(),
-        getHeightMeters: () => activeRig.manifest.heightMeters,
+        getHeightMeters: () => activeRig.getCurrentHeightMeters(),
       });
 
       studioDoc = nextDoc
@@ -1222,8 +1286,14 @@ async function bootstrap(): Promise<void> {
       : studioDoc.pose.joints[key as PoseKey];
     if (Math.abs(prev - clamped) < 1e-6) return;
 
-    if (isShape) studioDoc.shape.params[key as ShapeKey] = clamped;
-    else studioDoc.pose.joints[key as PoseKey] = clamped;
+    if (isShape) {
+      studioDoc.shape.params[key as ShapeKey] = clamped;
+      if (!studioDoc.shape.sculpt) studioDoc.shape.sculpt = {};
+      if (Math.abs(clamped - 50) < 1e-6) delete studioDoc.shape.sculpt[key];
+      else studioDoc.shape.sculpt[key] = clamped;
+    } else {
+      studioDoc.pose.joints[key as PoseKey] = clamped;
+    }
     studioDoc.updatedAt = new Date().toISOString();
 
     if (recordHistory) {
@@ -1246,11 +1316,15 @@ async function bootstrap(): Promise<void> {
 
   function resetCategory(): void {
     const activeNode = selectedPart ? ANATOMY_NODES[selectedPart] : ANATOMY_NODES.human;
+    if (sculptEditor) {
+      sculptEditor.resetUnlockedInCategory(selectedPart, activeFilterTab);
+    }
     const keysToReset = activeFilterTab === 'all' ? ([...SHAPE_KEYS, ...POSE_KEYS] as ControlKey[]) : activeNode.controls;
     if (keysToReset.length === 0) return;
     let changed = false;
     for (const key of keysToReset) {
       const isShape = (SHAPE_KEYS as readonly string[]).includes(key);
+      if (isShape && studioDoc.shape.locks?.[key]) continue;
       const neutral = isShape
         ? activeRig.manifest.shapeControls[key as ShapeKey].neutral
         : activeRig.manifest.poseControls[key as PoseKey].neutral;
@@ -1259,8 +1333,12 @@ async function bootstrap(): Promise<void> {
         : studioDoc.pose.joints[key as PoseKey];
       if (Math.abs(cur - neutral) > 1e-6) {
         changed = true;
-        if (isShape) studioDoc.shape.params[key as ShapeKey] = neutral;
-        else studioDoc.pose.joints[key as PoseKey] = neutral;
+        if (isShape) {
+          studioDoc.shape.params[key as ShapeKey] = neutral;
+          if (studioDoc.shape.sculpt) delete studioDoc.shape.sculpt[key];
+        } else {
+          studioDoc.pose.joints[key as PoseKey] = neutral;
+        }
       }
     }
     if (!changed) return;
@@ -1645,7 +1723,11 @@ async function bootstrap(): Promise<void> {
     }
 
     inspectorToolsEl.classList.toggle('hidden', isPose);
-    controlsContainer.classList.toggle('hidden', isPose);
+    sculptSubtabsEl.classList.toggle('hidden', isPose || sculptSubtabsEl.children.length <= 1);
+    const showSculpt = !isPose && (!sculptEditor || sculptEditor.getActiveSubTab() === 'sculpt');
+    sculptControlsEl.classList.toggle('hidden', !showSculpt);
+    sculptExtraPanelEl.classList.toggle('hidden', isPose || showSculpt);
+    controlsContainer.classList.toggle('hidden', !showSculpt);
     if (isPose) partNoticeEl.classList.add('hidden');
     poseEditorPanelEl.classList.toggle('hidden', !isPose);
 
@@ -1964,6 +2046,55 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
+  // Initialize Phase 3 Parametric Sculpt, Appearance, Presets & .jmodel Character Library Controller
+  sculptEditor = new SculptEditorController(sculptSubtabsEl, sculptControlsEl, sculptExtraPanelEl, {
+    getDoc: () => studioDoc,
+    getManifest: () => activeRig.manifest,
+    getSelectedPart: () => selectedPart,
+    getFilterTab: () => activeFilterTab,
+    getSearchQuery: () => searchQuery,
+    beginEditTransaction: (label) => history.beginTransaction(extractEditableSnapshot(studioDoc), label),
+    commitEditTransaction: () => {
+      history.commitTransaction(extractEditableSnapshot(studioDoc));
+      updateHistoryButtons();
+      scheduleAutosave();
+    },
+    mutateDoc: (mutator, recordHistory, label) => {
+      mutator(studioDoc);
+      studioDoc.updatedAt = new Date().toISOString();
+      if (recordHistory) {
+        history.push(extractEditableSnapshot(studioDoc), label ?? '調整人體塑形');
+        applyAndSync(true, false, true);
+        scheduleAutosave();
+      } else {
+        applyAndSync(true, false, false);
+      }
+    },
+    applyRandomPose: (presetId) => {
+      poseEditor.applyBuiltinPose(presetId);
+      applyAndSync(true, true, true);
+    },
+    captureThumbnail: () => {
+      const prevVis = skeletonVis.group.visible;
+      skeletonVis.group.visible = false;
+      viewport.renderOnce();
+      const url = viewport.captureThumbnailDataUrl(180, 180);
+      skeletonVis.group.visible = prevVis;
+      viewport.renderOnce();
+      return url;
+    },
+    showBanner: (msg, isErr) => showBanner(msg, Boolean(isErr)),
+    saveCharacter: (doc) => storage.saveCharacter(doc),
+    listCharacters: () => storage.listCharacters(),
+    deleteCharacter: (id) => storage.deleteCharacter(id),
+    onSwitchTemplate: async (tplId) => {
+      const entry = findTemplateById(tplId);
+      if (!entry) return false;
+      return activateTemplate(entry, undefined, true, false);
+    },
+  });
+  void sculptEditor.refreshCharacters();
+
   for (const key of SHAPE_KEYS) mountControl(key, activeRig.manifest.shapeControls[key]);
   for (const key of POSE_KEYS) mountControl(key, activeRig.manifest.poseControls[key]);
 
@@ -2251,6 +2382,52 @@ async function bootstrap(): Promise<void> {
     getFootSoleMinY: (side) => {
       flushApply();
       return activeRig.getFootSoleMinY(side);
+    },
+    // Phase 3 Parametric Sculpting, Appearance, Presets & .jmodel Verification API
+    setSculptParam: (key, value, recordHistory = true) => {
+      sculptEditor.setSculptParam(key, value, recordHistory);
+      applyAndSync(true, true, true);
+    },
+    getSculptValue: (key) => sculptEditor.getValue(key),
+    getActiveSculptParamCount: () => sculptEditor.getActiveParamCount(),
+    setSculptLock: (key, locked) => {
+      const cur = sculptEditor.isLocked(key);
+      if (cur !== locked) sculptEditor.toggleLock(key);
+      applyAndSync(false, true, true);
+    },
+    setAppearance: (patch) => {
+      sculptEditor.setAppearance(patch, true);
+      applyAndSync(true, true, true);
+    },
+    getClothingHexColors: () => activeRig.getClothingHexColors(),
+    applyBodyPreset: (presetId) => {
+      const ok = sculptEditor.applyBodyPreset(presetId);
+      applyAndSync(true, true, true);
+      return ok;
+    },
+    applyRandomize: (scope, seed) => {
+      const s = sculptEditor.applyRandomize(scope, seed);
+      applyAndSync(true, true, true);
+      return s;
+    },
+    toggleBeforeAfterCompare: () => {
+      const st = sculptEditor.toggleBeforeAfterCompare();
+      applyAndSync(true, true, true);
+      return st;
+    },
+    setHumanSubTab: (tab) => {
+      if (workMode !== 'human') setWorkMode('human');
+      sculptEditor.setSubTab(tab);
+      controlsContainer.classList.toggle('hidden', tab !== 'sculpt');
+      updateControlVisibilityAndValues();
+    },
+    saveCharacter: (name, locked = false) => sculptEditor.saveCurrentAsCharacter(name, locked),
+    listCharacters: () => storage.listCharacters(),
+    exportJModelText: (name) => sculptEditor.exportCurrentJModelText(name),
+    importJModelText: async (raw) => {
+      const res = await sculptEditor.importJModelText(raw);
+      applyAndSync(true, true, true);
+      return res;
     },
   };
 }

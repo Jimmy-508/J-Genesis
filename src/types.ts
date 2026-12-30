@@ -3,7 +3,9 @@ export type ProjectionMode = 'perspective' | 'orthographic';
 export type QualityPreset = 'auto' | 'low' | 'medium' | 'high';
 export type FontScalePercent = 100 | 120 | 140 | 150 | 170 | 200;
 export type MobileSheetSnap = 'min' | 'mid' | 'full';
-export type PropertyFilterTab = 'part' | 'all' | 'modified';
+export type PropertyFilterTab = 'part' | 'all' | 'modified' | 'locked';
+export type GarmentDisplayMode = 'athleticTee' | 'fittedTank' | 'baseSport';
+export type SculptStage = '3.0' | '3.1' | '3.2';
 
 export type ShapeKey = 'shoulderWidth' | 'upperArm' | 'eyeSpacing' | 'noseProjection';
 export type PoseKey = 'rightIndexPipDeg' | 'rightElbowDeg';
@@ -70,6 +72,16 @@ export interface LegacyProjectV1 {
 export interface ShapeDomain {
   version: 1;
   params: ShapeParams;
+  /** Phase 3 real parametric sculpting values (heightCm in cm; proportions, composition, local body & face in 0..100) */
+  sculpt?: Record<string, number>;
+  /** Per-parameter lock flags protecting parameters from randomization or batch reset */
+  locks?: Record<string, boolean>;
+  /** Left/Right symmetry editing toggle (default true) */
+  symmetryEnabled?: boolean;
+  /** Deterministic PRNG seed for reproducible character generation */
+  randomSeed?: number;
+  /** Active body preset identifier (e.g. 'standard', 'athletic', 'swimmer') */
+  activePresetId?: string;
 }
 
 export type PoseLimitMode = 'realistic' | 'stylized' | 'free';
@@ -157,9 +169,45 @@ export interface OutfitDomain {
   };
 }
 
+export interface AppearanceSettings {
+  skinPresetId: string;
+  skinHex: string;
+  skinHueShift: number;     // -30..+30 deg
+  skinSaturation: number;   // -40..+40 %
+  skinLightness: number;    // -30..+30 %
+  skinRoughness: number;    // 0..100
+  skinGloss: number;        // 0..100
+  hairColor: string;
+  eyebrowColor: string;
+  irisColor: string;
+  garmentMode: GarmentDisplayMode;
+}
+
 export interface MaterialDomain {
   version: 1;
   overrides: Record<string, { colorHex?: string }>;
+  appearance?: AppearanceSettings;
+}
+
+/** Portable .jmodel permanent character identity & appearance asset format (Phase 3.3) */
+export interface JModelDocument {
+  formatVersion: 1;
+  characterId: string;
+  characterName: string;
+  templateId: string;
+  templateVersion: string;
+  rigId: string;
+  rigVersion: string;
+  locked: boolean;
+  shape: ShapeDomain;
+  appearance: AppearanceSettings;
+  assetDependencies: {
+    baseAssetPath: string;
+    license: string;
+  };
+  createdAt: string;
+  updatedAt: string;
+  thumbnailDataUrl?: string;
 }
 
 export interface RenderingDomain {
@@ -330,6 +378,16 @@ export interface MeasurementsMm {
   upperArmWidthMm: number;
   eyeSpacingMm: number;
   noseProjectionMm: number;
+  /** Phase 3 real geometric segment & closed-loop cross-section circumference measurements (mm) */
+  heightMm?: number;
+  chestCircumferenceMm?: number;
+  waistCircumferenceMm?: number;
+  hipCircumferenceMm?: number;
+  armLengthMm?: number;
+  legLengthMm?: number;
+  handLengthMm?: number;
+  footLengthMm?: number;
+  headBodyRatio?: number;
 }
 
 export interface BindingValidationResult {

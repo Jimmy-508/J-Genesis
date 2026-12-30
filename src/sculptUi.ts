@@ -1,0 +1,1081 @@
+import {
+  BODY_PRESETS,
+  clampSculptValue,
+  createDefaultAppearance,
+  exportCharacterToJModel,
+  generateRandomizedCharacter,
+  getSculptNeutralValue,
+  getSculptParamsUpToStage,
+  parseAndValidateJModel,
+  SCULPT_CATEGORY_LABELS,
+  SCULPT_PARAM_BY_KEY,
+  SKIN_TONE_PRESETS,
+  type RandomizeScope,
+  type SculptCategoryId,
+  type SculptParamDef,
+} from './sculptSchema';
+import { ANATOMY_NODES } from './anatomyMap';
+import { SHAPE_KEYS } from './projectSchema';
+import { BUILTIN_POSE_PRESETS } from './posePresets';
+import type {
+  AnatomicalPartId,
+  AppearanceSettings,
+  GarmentDisplayMode,
+  JModelDocument,
+  PropertyFilterTab,
+  SculptStage,
+  ShapeKey,
+  StudioProjectDocument,
+  TemplateManifest,
+} from './types';
+
+export interface Phase3FeatureFlags {
+  maxSculptStage: SculptStage;
+  enableGarmentModes: boolean;
+  enableAppearance: boolean;
+  enablePresetsAndLibrary: boolean;
+}
+
+/**
+ * Staged rollout flags:
+ * - v0.3.0: maxSculptStage='3.0', garment=false, appearance=false, library=false (22 proportions + 4 prototypes + real measurements)
+ * - v0.3.1: maxSculptStage='3.1', garment=true  (65 body params + 3 garment display modes)
+ * - v0.3.2: maxSculptStage='3.2', appearance=true (108 params incl. 43 facial + 10 skin/hair/eyebrow/iris controls)
+ * - v0.3.3: library=true (10 presets, randomizer, before/after compare, full param data table, .jmodel library)
+ */
+export const PHASE3_FEATURES: Phase3FeatureFlags = {
+  maxSculptStage: '3.0',
+  enableGarmentModes: false,
+  enableAppearance: false,
+  enablePresetsAndLibrary: false,
+};
+
+export type HumanSubTab = 'sculpt' | 'appearance' | 'presets' | 'table' | 'characters';
+
+export interface SculptUiHost {
+  getDoc: () => StudioProjectDocument;
+  getManifest: () => TemplateManifest;
+  getSelectedPart: () => AnatomicalPartId | null;
+  getFilterTab: () => PropertyFilterTab;
+  getSearchQuery: () => string;
+  beginEditTransaction: (label: string) => void;
+  commitEditTransaction: () => void;
+  mutateDoc: (mutator: (doc: StudioProjectDocument) => void, recordHistory: boolean, label?: string) => void;
+  applyRandomPose: (presetId: string) => void;
+  captureThumbnail: () => string | undefined;
+  showBanner: (msg: string, isError?: boolean) => void;
+  saveCharacter: (doc: JModelDocument) => Promise<JModelDocument>;
+  listCharacters: () => Promise<JModelDocument[]>;
+  deleteCharacter: (characterId: string) => Promise<void>;
+  onSwitchTemplate: (templateId: string) => Promise<boolean>;
+}
+
+interface SculptRowDom {
+  def: SculptParamDef;
+  row: HTMLElement;
+  slider: HTMLInputElement;
+  num: HTMLInputElement;
+  modifiedTag: HTMLElement;
+  resetBtn: HTMLButtonElement;
+  lockBtn: HTMLButtonElement;
+}
+
+const GARMENT_OPTIONS: Array<{ mode: GarmentDisplayMode; label: string }> = [
+  { mode: 'athleticTee', label: '運動短袖短褲' },
+  { mode: 'fittedTank', label: '貼身背心短褲' },
+  { mode: 'baseSport', label: '基礎運動裝' },
+];
+
+export class SculptEditorController {
+  private readonly host: SculptUiHost;
+  private readonly subtabsBar: HTMLElement;
+  private readonly sculptContainer: HTMLElement;
+  private readonly extraPanel: HTMLElement;
+  private readonly rows = new Map<string, SculptRowDom>();
+  private readonly categoryBlocks = new Map<SculptCategoryId, { details: HTMLDetailsElement; countEl: HTMLElement; lockBtn: HTMLButtonElement }>();
+
+  private activeSubTab: HumanSubTab = 'sculpt';
+  private activeDefs: SculptParamDef[] = [];
+  private customCharacters: JModelDocument[] = [];
+  private compareActive = false;
+  private compareBackupSculpt: Record<string, number> | null = null;
+  private compareBackupParams: Record<ShapeKey, number> | null = null;
+  private compareBackupAppearance: AppearanceSettings | null = null;
+
+  constructor(
+    subtabsBar: HTMLElement,
+    sculptContainer: HTMLElement,
+    extraPanel: HTMLElement,
+    host: SculptUiHost
+  ) {
+    this.subtabsBar = subtabsBar;
+    this.sculptContainer = sculptContainer;
+    this.extraPanel = extraPanel;
+    this.host = host;
+
+    this.activeDefs = getSculptParamsUpToStage(PHASE3_FEATURES.maxSculptStage);
+    this.renderSubTabs();
+    this.buildSculptControls();
+  }
+
+  getActiveSubTab(): HumanSubTab {
+    return this.activeSubTab;
+  }
+
+  getActiveParamCount(): number {
+    return this.activeDefs.length;
+  }
+
+  setSubTab(tab: HumanSubTab): void {
+    this.activeSubTab = tab;
+    this.renderSubTabs();
+    const isSculpt = tab === 'sculpt';
+    this.sculptContainer.classList.toggle('hidden', !isSculpt);
+    this.extraPanel.classList.toggle('hidden', isSculpt);
+    if (!isSculpt) {
+      this.renderExtraPanel();
+    }
+  }
+
+  async refreshCharacters(): Promise<void> {
+    this.customCharacters = await this.host.listCharacters();
+    if (this.activeSubTab === 'characters') {
+      this.renderExtraPanel();
+    }
+  }
+
+  getValue(key: string): number {
+    const doc = this.host.getDoc();
+    const def = SCULPT_PARAM_BY_KEY.get(key);
+    if (def?.syncLegacyKey) {
+      return doc.shape.params[def.syncLegacyKey];
+    }
+    const v = doc.shape.sculpt?.[key];
+    return typeof v === 'number' && Number.isFinite(v)
+      ? v
+      : getSculptNeutralValue(key, this.host.getManifest());
+  }
+
+  isLocked(key: string): boolean {
+    return Boolean(this.host.getDoc().shape.locks?.[key]);
+  }
+
+  setSculptParam(key: string, rawVal: number, recordHistory = true): void {
+    const def = SCULPT_PARAM_BY_KEY.get(key);
+    if (!def) return;
+    if (this.isLocked(key)) return;
+    const manifest = this.host.getManifest();
+    const val = clampSculptValue(key, rawVal, manifest);
+    this.host.mutateDoc(
+      (doc) => {
+        if (!doc.shape.sculpt) doc.shape.sculpt = {};
+        const neutral = getSculptNeutralValue(key, manifest);
+        if (Math.abs(val - neutral) < 1e-6) {
+          delete doc.shape.sculpt[key];
+        } else {
+          doc.shape.sculpt[key] = val;
+        }
+        if (def.syncLegacyKey) {
+          doc.shape.params[def.syncLegacyKey] = val;
+        }
+        // Optional symmetry linkage for L/R chest micro-bias when symmetry is ON
+        if (doc.shape.symmetryEnabled !== false) {
+          if (key === 'chestLeftBias' && !doc.shape.locks?.chestRightBias) {
+            if (Math.abs(val - 50) < 1e-6) delete doc.shape.sculpt.chestRightBias;
+            else doc.shape.sculpt.chestRightBias = val;
+          } else if (key === 'chestRightBias' && !doc.shape.locks?.chestLeftBias) {
+            if (Math.abs(val - 50) < 1e-6) delete doc.shape.sculpt.chestLeftBias;
+            else doc.shape.sculpt.chestLeftBias = val;
+          }
+        }
+      },
+      recordHistory,
+      `調整 ${def.label}`
+    );
+  }
+
+  toggleLock(key: string): boolean {
+    let next = false;
+    const def = SCULPT_PARAM_BY_KEY.get(key);
+    this.host.mutateDoc(
+      (doc) => {
+        if (!doc.shape.locks) doc.shape.locks = {};
+        next = !doc.shape.locks[key];
+        if (next) doc.shape.locks[key] = true;
+        else delete doc.shape.locks[key];
+      },
+      true,
+      `${next ? '鎖定' : '解鎖'}參數：${def?.label ?? key}`
+    );
+    return next;
+  }
+
+  toggleCategoryLock(cat: SculptCategoryId): void {
+    const defs = this.activeDefs.filter((d) => d.category === cat);
+    const allLocked = defs.every((d) => this.isLocked(d.key));
+    this.host.mutateDoc(
+      (doc) => {
+        if (!doc.shape.locks) doc.shape.locks = {};
+        for (const d of defs) {
+          if (allLocked) delete doc.shape.locks[d.key];
+          else doc.shape.locks[d.key] = true;
+        }
+      },
+      true,
+      `${allLocked ? '解鎖' : '鎖定'}分類：${SCULPT_CATEGORY_LABELS[cat]}`
+    );
+  }
+
+  applyBodyPreset(presetId: string): boolean {
+    const preset = BODY_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return false;
+    const manifest = this.host.getManifest();
+    this.host.mutateDoc(
+      (doc) => {
+        if (!doc.shape.sculpt) doc.shape.sculpt = {};
+        const locks = doc.shape.locks ?? {};
+        // Reset unlocked body sculpting params (preserve facial params & locked params!)
+        for (const def of this.activeDefs) {
+          if (['headFace', 'eyes', 'nose', 'mouth', 'ears'].includes(def.category)) continue;
+          if (locks[def.key]) continue;
+          const nextVal = preset.values[def.key];
+          const neutral = getSculptNeutralValue(def.key, manifest);
+          const finalVal = typeof nextVal === 'number' ? clampSculptValue(def.key, nextVal, manifest) : neutral;
+          if (Math.abs(finalVal - neutral) < 1e-6) {
+            delete doc.shape.sculpt[def.key];
+          } else {
+            doc.shape.sculpt[def.key] = finalVal;
+          }
+          if (def.syncLegacyKey) {
+            doc.shape.params[def.syncLegacyKey] = finalVal;
+          }
+        }
+        doc.shape.activePresetId = preset.id;
+      },
+      true,
+      `套用體型預設：${preset.name}`
+    );
+    this.host.showBanner(`已套用體型預設「${preset.name}」（保留既有姿勢與已鎖定參數）。`, false);
+    if (this.activeSubTab === 'presets') this.renderExtraPanel();
+    return true;
+  }
+
+  applyRandomize(scope: RandomizeScope | 'poseOnly', seed?: number): number {
+    const doc = this.host.getDoc();
+    const manifest = this.host.getManifest();
+    const useSeed = typeof seed === 'number' && Number.isFinite(seed)
+      ? Math.floor(seed)
+      : Math.floor(Math.random() * 900000) + 1000;
+
+    if (scope === 'poseOnly') {
+      const idx = Math.abs(useSeed) % BUILTIN_POSE_PRESETS.length;
+      const pose = BUILTIN_POSE_PRESETS[idx];
+      this.host.applyRandomPose(pose.id);
+      this.host.mutateDoc((d) => { d.shape.randomSeed = useSeed; }, false);
+      this.host.showBanner(`已保留人物外觀並隨機切換姿勢「${pose.name}」（Seed: ${useSeed}）。`, false);
+      return useSeed;
+    }
+
+    const res = generateRandomizedCharacter(
+      doc.shape,
+      doc.material.appearance ?? createDefaultAppearance(manifest.genderPreset),
+      manifest,
+      scope,
+      useSeed,
+      0.65,
+      PHASE3_FEATURES.maxSculptStage
+    );
+
+    this.host.mutateDoc(
+      (d) => {
+        d.shape = res.shape;
+        d.shape.activePresetId = 'randomized';
+        if (PHASE3_FEATURES.enableAppearance) {
+          d.material.appearance = res.appearance;
+        }
+      },
+      true,
+      `隨機生成人物（${scope} / Seed ${useSeed}）`
+    );
+    this.host.showBanner(`已依種子 #${useSeed} 完成隨機生成（已鎖定參數未遭覆蓋）。`, false);
+    if (this.activeSubTab !== 'sculpt') this.renderExtraPanel();
+    return useSeed;
+  }
+
+  toggleBeforeAfterCompare(): boolean {
+    const doc = this.host.getDoc();
+    const manifest = this.host.getManifest();
+    if (!this.compareActive) {
+      this.compareBackupSculpt = { ...(doc.shape.sculpt ?? {}) };
+      this.compareBackupParams = { ...doc.shape.params };
+      this.compareBackupAppearance = doc.material.appearance ? { ...doc.material.appearance } : null;
+      this.compareActive = true;
+      this.host.mutateDoc((d) => {
+        d.shape.sculpt = {};
+        for (const k of SHAPE_KEYS) d.shape.params[k] = 50;
+        d.material.appearance = createDefaultAppearance(manifest.genderPreset);
+      }, false);
+      this.host.showBanner('目前檢視【修改前原型基準】，再按一次即可恢復編輯後外觀。', false);
+    } else {
+      this.compareActive = false;
+      const bSculpt = this.compareBackupSculpt ?? {};
+      const bParams = this.compareBackupParams;
+      const bApp = this.compareBackupAppearance;
+      this.host.mutateDoc((d) => {
+        d.shape.sculpt = { ...bSculpt };
+        if (bParams) d.shape.params = { ...bParams };
+        if (bApp) d.material.appearance = { ...bApp };
+      }, false);
+      this.host.showBanner('已恢復【修改後人物外觀】。', false);
+    }
+    if (this.activeSubTab !== 'sculpt') this.renderExtraPanel();
+    return this.compareActive;
+  }
+
+  setAppearance(patch: Partial<AppearanceSettings>, recordHistory = true): void {
+    const manifest = this.host.getManifest();
+    this.host.mutateDoc(
+      (doc) => {
+        const base = doc.material.appearance ?? createDefaultAppearance(manifest.genderPreset);
+        doc.material.appearance = { ...base, ...patch };
+      },
+      recordHistory,
+      '調整外觀材質設定'
+    );
+  }
+
+  async saveCurrentAsCharacter(name: string, locked = false): Promise<JModelDocument> {
+    const doc = this.host.getDoc();
+    const manifest = this.host.getManifest();
+    const jmodel = exportCharacterToJModel(
+      name.trim() || `${doc.projectName} 角色原型`,
+      doc.shape,
+      doc.material.appearance ?? createDefaultAppearance(manifest.genderPreset),
+      manifest,
+      { locked, thumbnailDataUrl: this.host.captureThumbnail() }
+    );
+    const saved = await this.host.saveCharacter(jmodel);
+    await this.refreshCharacters();
+    this.host.showBanner(`已永久保存角色外觀「${saved.characterName}」（.jmodel v1）。`, false);
+    return saved;
+  }
+
+  exportCurrentJModelText(name?: string): string {
+    const doc = this.host.getDoc();
+    const manifest = this.host.getManifest();
+    const jmodel = exportCharacterToJModel(
+      name?.trim() || doc.projectName,
+      doc.shape,
+      doc.material.appearance ?? createDefaultAppearance(manifest.genderPreset),
+      manifest,
+      { locked: false }
+    );
+    return JSON.stringify(jmodel, null, 2) + '\n';
+  }
+
+  async applyJModelDocument(jmodel: JModelDocument): Promise<{ ok: boolean; error?: string }> {
+    const doc = this.host.getDoc();
+    if (doc.templateId !== jmodel.templateId) {
+      const switched = await this.host.onSwitchTemplate(jmodel.templateId);
+      if (!switched) {
+        return { ok: false, error: `無法切換至角色相容原型 ${jmodel.templateId}` };
+      }
+    }
+    // Apply ONLY Shape & Appearance — NEVER overwrite current Pose!
+    this.host.mutateDoc(
+      (d) => {
+        d.shape = JSON.parse(JSON.stringify(jmodel.shape));
+        if (jmodel.appearance) {
+          d.material.appearance = JSON.parse(JSON.stringify(jmodel.appearance));
+        }
+      },
+      true,
+      `套用角色外觀：${jmodel.characterName}`
+    );
+    this.host.showBanner(`已套用角色「${jmodel.characterName}」（保留目前姿勢設定）。`, false);
+    return { ok: true };
+  }
+
+  async importJModelText(raw: string): Promise<{ ok: boolean; error?: string }> {
+    const res = parseAndValidateJModel(raw);
+    if (!res.ok) {
+      this.host.showBanner(res.error, true);
+      return { ok: false, error: res.error };
+    }
+    await this.host.saveCharacter(res.data);
+    await this.refreshCharacters();
+    return this.applyJModelDocument(res.data);
+  }
+
+  resetUnlockedInCategory(partId: AnatomicalPartId | null, filterTab: PropertyFilterTab): number {
+    const manifest = this.host.getManifest();
+    const activeNode = partId ? ANATOMY_NODES[partId] : ANATOMY_NODES.human;
+    let count = 0;
+    this.host.mutateDoc(
+      (doc) => {
+        if (!doc.shape.sculpt) doc.shape.sculpt = {};
+        const locks = doc.shape.locks ?? {};
+        for (const def of this.activeDefs) {
+          if (locks[def.key]) continue;
+          const inPart = filterTab === 'part' ? def.anatomyParts.includes(activeNode.id) : true;
+          if (!inPart) continue;
+          const neutral = getSculptNeutralValue(def.key, manifest);
+          const cur = this.getValue(def.key);
+          if (Math.abs(cur - neutral) > 1e-6) {
+            delete doc.shape.sculpt[def.key];
+            if (def.syncLegacyKey) doc.shape.params[def.syncLegacyKey] = neutral;
+            count++;
+          }
+        }
+      },
+      true,
+      '分類重置塑形參數'
+    );
+    return count;
+  }
+
+  resetAllUnlockedSculpt(): void {
+    const manifest = this.host.getManifest();
+    this.host.mutateDoc(
+      (doc) => {
+        const locks = doc.shape.locks ?? {};
+        const nextSculpt: Record<string, number> = {};
+        for (const [k, v] of Object.entries(doc.shape.sculpt ?? {})) {
+          if (locks[k]) nextSculpt[k] = v;
+        }
+        doc.shape.sculpt = nextSculpt;
+        for (const k of SHAPE_KEYS) {
+          if (!locks[k]) doc.shape.params[k] = 50;
+        }
+        doc.shape.activePresetId = 'standard';
+        if (PHASE3_FEATURES.enableAppearance) {
+          doc.material.appearance = createDefaultAppearance(manifest.genderPreset);
+        }
+      },
+      true,
+      '全部重置塑形參數'
+    );
+  }
+
+  private renderSubTabs(): void {
+    const tabs: Array<{ id: HumanSubTab; label: string; enabled: boolean }> = [
+      { id: 'sculpt', label: `塑形 (${this.activeDefs.length})`, enabled: true },
+      { id: 'appearance', label: '膚色外觀', enabled: PHASE3_FEATURES.enableAppearance || PHASE3_FEATURES.enableGarmentModes },
+      { id: 'presets', label: '預設隨機', enabled: PHASE3_FEATURES.enablePresetsAndLibrary },
+      { id: 'table', label: '參數表', enabled: PHASE3_FEATURES.enablePresetsAndLibrary },
+      { id: 'characters', label: '角色庫', enabled: PHASE3_FEATURES.enablePresetsAndLibrary },
+    ];
+    const visibleTabs = tabs.filter((t) => t.enabled);
+    if (visibleTabs.length <= 1) {
+      this.subtabsBar.classList.add('hidden');
+      this.subtabsBar.innerHTML = '';
+      return;
+    }
+    this.subtabsBar.classList.remove('hidden');
+    this.subtabsBar.innerHTML = visibleTabs
+      .map(
+        (t) =>
+          `<button type="button" class="sculpt-subtab${this.activeSubTab === t.id ? ' active' : ''}" data-subtab="${t.id}" aria-pressed="${this.activeSubTab === t.id}">${t.label}</button>`
+      )
+      .join('');
+    this.subtabsBar.querySelectorAll<HTMLButtonElement>('.sculpt-subtab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.subtab as HumanSubTab;
+        this.setSubTab(next);
+      });
+    });
+  }
+
+  private buildSculptControls(): void {
+    this.sculptContainer.innerHTML = '';
+    this.rows.clear();
+    this.categoryBlocks.clear();
+
+    // Group activeDefs cleanly by category in anatomical order
+    const catOrder: SculptCategoryId[] = [];
+    const byCat = new Map<SculptCategoryId, SculptParamDef[]>();
+    for (const def of this.activeDefs) {
+      if (!byCat.has(def.category)) {
+        catOrder.push(def.category);
+        byCat.set(def.category, []);
+      }
+      byCat.get(def.category)!.push(def);
+    }
+
+    for (const cat of catOrder) {
+      const defs = byCat.get(cat)!;
+      const details = document.createElement('details');
+      details.className = 'sculpt-cat-group';
+      details.open = cat === 'proportions' || cat === 'composition';
+
+      const summary = document.createElement('summary');
+      summary.className = 'sculpt-cat-summary';
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'sculpt-cat-title';
+      titleSpan.textContent = SCULPT_CATEGORY_LABELS[cat];
+
+      const rightWrap = document.createElement('span');
+      rightWrap.className = 'sculpt-cat-meta';
+      const countEl = document.createElement('span');
+      countEl.className = 'count-pill';
+      countEl.textContent = `${defs.length}`;
+      const catLockBtn = document.createElement('button');
+      catLockBtn.type = 'button';
+      catLockBtn.className = 'cat-lock-btn';
+      catLockBtn.title = `鎖定或解鎖「${SCULPT_CATEGORY_LABELS[cat]}」全部參數`;
+      catLockBtn.textContent = '解鎖中';
+      catLockBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.toggleCategoryLock(cat);
+      });
+      rightWrap.append(countEl, catLockBtn);
+      summary.append(titleSpan, rightWrap);
+
+      const list = document.createElement('div');
+      list.className = 'sculpt-cat-list';
+
+      for (const def of defs) {
+        const rowDom = this.createParamRow(def);
+        this.rows.set(def.key, rowDom);
+        list.append(rowDom.row);
+      }
+
+      details.append(summary, list);
+      this.categoryBlocks.set(cat, { details, countEl, lockBtn: catLockBtn });
+      this.sculptContainer.append(details);
+    }
+  }
+
+  private createParamRow(def: SculptParamDef): SculptRowDom {
+    const row = document.createElement('div');
+    row.className = 'control-card sculpt-param-row';
+    row.dataset.sculptKey = def.key;
+
+    const top = document.createElement('div');
+    top.className = 'control-top';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'control-title-wrap';
+    const label = document.createElement('label');
+    label.htmlFor = `sc-sl-${def.key}`;
+    label.textContent = def.label;
+    const modTag = document.createElement('span');
+    modTag.className = 'modified-tag hidden';
+    modTag.textContent = '已改';
+    titleWrap.append(label, modTag);
+
+    const actions = document.createElement('div');
+    actions.className = 'sculpt-row-actions';
+    const lockBtn = document.createElement('button');
+    lockBtn.type = 'button';
+    lockBtn.className = 'mini-lock-btn';
+    lockBtn.title = `鎖定 ${def.label}（隨機生成與重置時保留）`;
+    lockBtn.setAttribute('aria-pressed', 'false');
+    lockBtn.textContent = '鎖';
+
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'mini-reset-btn';
+    resetBtn.textContent = '重置';
+    resetBtn.disabled = true;
+
+    actions.append(lockBtn, resetBtn);
+    top.append(titleWrap, actions);
+
+    const inputs = document.createElement('div');
+    inputs.className = 'control-inputs';
+
+    const sliderWrap = document.createElement('div');
+    sliderWrap.className = 'slider-wrap';
+    const slider = document.createElement('input');
+    slider.id = `sc-sl-${def.key}`;
+    slider.type = 'range';
+    slider.min = String(def.min);
+    slider.max = String(def.max);
+    slider.step = String(def.step);
+    slider.value = String(def.neutral);
+    slider.className = 'studio-slider';
+
+    const neutralPct = ((def.neutral - def.min) / Math.max(1e-6, def.max - def.min)) * 100;
+    const tick = document.createElement('span');
+    tick.className = 'neutral-tick';
+    tick.style.left = `${neutralPct}%`;
+    sliderWrap.append(slider, tick);
+
+    const numWrap = document.createElement('div');
+    numWrap.className = 'num-wrap';
+    const num = document.createElement('input');
+    num.type = 'number';
+    num.min = String(def.min);
+    num.max = String(def.max);
+    num.step = String(def.step);
+    num.value = String(def.neutral);
+    num.className = 'studio-num';
+    num.setAttribute('aria-label', `${def.label}數值`);
+    const unit = document.createElement('span');
+    unit.className = 'unit-label';
+    unit.textContent = def.unit;
+    numWrap.append(num, unit);
+
+    inputs.append(sliderWrap, numWrap);
+
+    const rangeMeta = document.createElement('div');
+    rangeMeta.className = 'control-range-meta';
+    rangeMeta.innerHTML = `<span>${def.min}${def.unit}</span><span>中立 ${def.neutral}${def.unit}</span><span>${def.max}${def.unit}</span>`;
+
+    row.append(top, inputs, rangeMeta);
+
+    let dragging = false;
+    slider.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      if (this.isLocked(def.key)) return;
+      dragging = true;
+      this.host.beginEditTransaction(`調整 ${def.label}`);
+    });
+    slider.addEventListener('input', () => {
+      this.setSculptParam(def.key, Number(slider.value), !dragging);
+    });
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      this.host.commitEditTransaction();
+    };
+    slider.addEventListener('pointerup', endDrag);
+    slider.addEventListener('pointercancel', endDrag);
+    slider.addEventListener('change', endDrag);
+
+    num.addEventListener('change', () => {
+      this.setSculptParam(def.key, Number(num.value), true);
+    });
+    resetBtn.addEventListener('click', () => {
+      if (this.isLocked(def.key)) return;
+      this.setSculptParam(def.key, getSculptNeutralValue(def.key, this.host.getManifest()), true);
+    });
+    lockBtn.addEventListener('click', () => {
+      this.toggleLock(def.key);
+    });
+
+    return { def, row, slider, num, modifiedTag: modTag, resetBtn, lockBtn };
+  }
+
+  /**
+   * Synchronizes all visible parameter rows with live StudioProjectDocument,
+   * filter tab (part / all / modified / locked), and search query.
+   * Returns { visibleCount, modifiedCount, lockedCount }.
+   */
+  sync(): { visibleCount: number; modifiedCount: number; lockedCount: number } {
+    const manifest = this.host.getManifest();
+    const partId = this.host.getSelectedPart();
+    const activeNode = partId ? ANATOMY_NODES[partId] : ANATOMY_NODES.human;
+    const filterTab = this.host.getFilterTab();
+    const q = this.host.getSearchQuery().trim().toLowerCase();
+
+    let visibleCount = 0;
+    let modifiedCount = 0;
+    let lockedCount = 0;
+    const catVisibleCount = new Map<SculptCategoryId, number>();
+    const catLockedCount = new Map<SculptCategoryId, number>();
+    const catTotalCount = new Map<SculptCategoryId, number>();
+
+    for (const def of this.activeDefs) {
+      const dom = this.rows.get(def.key);
+      if (!dom) continue;
+
+      const neutral = getSculptNeutralValue(def.key, manifest);
+      const val = this.getValue(def.key);
+      const isMod = Math.abs(val - neutral) > 1e-6;
+      const isLock = this.isLocked(def.key);
+
+      if (isMod) modifiedCount++;
+      if (isLock) lockedCount++;
+      catTotalCount.set(def.category, (catTotalCount.get(def.category) ?? 0) + 1);
+      if (isLock) catLockedCount.set(def.category, (catLockedCount.get(def.category) ?? 0) + 1);
+
+      const sv = String(val);
+      if (dom.slider.value !== sv) dom.slider.value = sv;
+      if (dom.num.value !== sv) dom.num.value = sv;
+      dom.slider.disabled = isLock;
+      dom.num.disabled = isLock;
+      dom.row.classList.toggle('modified', isMod);
+      dom.row.classList.toggle('locked', isLock);
+      dom.modifiedTag.classList.toggle('hidden', !isMod);
+      dom.resetBtn.disabled = !isMod || isLock;
+      dom.lockBtn.classList.toggle('active', isLock);
+      dom.lockBtn.setAttribute('aria-pressed', String(isLock));
+      dom.lockBtn.textContent = isLock ? '已鎖' : '鎖';
+
+      let show = true;
+      if (filterTab === 'part') {
+        show = activeNode.id === 'human' ? true : def.anatomyParts.includes(activeNode.id);
+      } else if (filterTab === 'modified') {
+        show = isMod;
+      } else if (filterTab === 'locked') {
+        show = isLock;
+      }
+      if (show && q) {
+        show =
+          def.label.toLowerCase().includes(q) ||
+          def.key.toLowerCase().includes(q) ||
+          SCULPT_CATEGORY_LABELS[def.category].toLowerCase().includes(q);
+      }
+      dom.row.classList.toggle('hidden', !show);
+      if (show) {
+        visibleCount++;
+        catVisibleCount.set(def.category, (catVisibleCount.get(def.category) ?? 0) + 1);
+      }
+    }
+
+    for (const [cat, block] of this.categoryBlocks.entries()) {
+      const vc = catVisibleCount.get(cat) ?? 0;
+      const lc = catLockedCount.get(cat) ?? 0;
+      const tc = catTotalCount.get(cat) ?? 0;
+      block.details.classList.toggle('hidden', vc === 0);
+      block.countEl.textContent = `${vc}`;
+      const allLocked = tc > 0 && lc === tc;
+      block.lockBtn.textContent = allLocked ? '已全鎖' : lc > 0 ? `鎖 ${lc}/${tc}` : '鎖分類';
+      block.lockBtn.classList.toggle('active', allLocked);
+      if ((filterTab === 'part' && activeNode.id !== 'human') || filterTab === 'modified' || filterTab === 'locked' || q) {
+        if (vc > 0) block.details.open = true;
+      }
+    }
+
+    if (this.activeSubTab === 'table') {
+      this.renderExtraPanel();
+    }
+
+    return { visibleCount, modifiedCount, lockedCount };
+  }
+
+  private renderExtraPanel(): void {
+    const doc = this.host.getDoc();
+    const manifest = this.host.getManifest();
+    const app = doc.material.appearance ?? createDefaultAppearance(manifest.genderPreset);
+
+    if (this.activeSubTab === 'appearance') {
+      this.extraPanel.innerHTML = `
+        <div class="sculpt-extra-stack">
+          ${PHASE3_FEATURES.enableGarmentModes ? `
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">基礎服裝顯示模式（不改變體型參數）</h4>
+            <div class="chip-group" id="garment-mode-group">
+              ${GARMENT_OPTIONS.map((g) => `<button type="button" class="chip-btn${app.garmentMode === g.mode ? ' active' : ''}" data-garment="${g.mode}">${g.label}</button>`).join('')}
+            </div>
+          </section>` : ''}
+          ${PHASE3_FEATURES.enableAppearance ? `
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">自然膚色預設（與服裝材質完全獨立）</h4>
+            <div class="skin-swatch-grid">
+              ${SKIN_TONE_PRESETS.map((s) => `<button type="button" class="skin-swatch-btn${app.skinPresetId === s.id ? ' active' : ''}" data-skin-id="${s.id}" data-skin-hex="${s.hex}" title="${s.name}"><span class="swatch-dot" style="background:${s.hex}"></span><span>${s.name}</span></button>`).join('')}
+            </div>
+            <div class="color-picker-grid">
+              <label class="color-field"><span>自訂膚色</span><input id="app-skin-hex" type="color" value="${app.skinHex}" /></label>
+              <label class="color-field"><span>頭髮顏色</span><input id="app-hair-hex" type="color" value="${app.hairColor}" /></label>
+              <label class="color-field"><span>眉毛顏色</span><input id="app-brow-hex" type="color" value="${app.eyebrowColor}" /></label>
+              <label class="color-field"><span>虹膜顏色</span><input id="app-iris-hex" type="color" value="${app.irisColor}" /></label>
+            </div>
+          </section>
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">皮膚色調與質感（HSV／粗糙／光澤）</h4>
+            <div class="mini-sliders-stack">
+              <label class="mini-range-row"><span>色相偏移 (${app.skinHueShift}°)</span><input id="app-skin-h" type="range" min="-30" max="30" step="1" value="${app.skinHueShift}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>彩度 (${app.skinSaturation})</span><input id="app-skin-s" type="range" min="-50" max="50" step="1" value="${app.skinSaturation}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>明度 (${app.skinLightness})</span><input id="app-skin-l" type="range" min="-40" max="40" step="1" value="${app.skinLightness}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>粗糙度 (${app.skinRoughness}%)</span><input id="app-skin-rough" type="range" min="0" max="100" step="1" value="${app.skinRoughness}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>皮膚光澤 (${app.skinGloss}%)</span><input id="app-skin-gloss" type="range" min="0" max="100" step="1" value="${app.skinGloss}" class="studio-slider" /></label>
+            </div>
+            <button id="btn-reset-appearance" type="button" class="sub-btn" style="margin-top:8px;width:100%">重置膚色與外觀材質</button>
+          </section>` : ''}
+        </div>
+      `;
+
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-garment]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.setAppearance({ garmentMode: b.dataset.garment as GarmentDisplayMode }, true);
+          this.renderExtraPanel();
+        });
+      });
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-skin-id]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.setAppearance({ skinPresetId: b.dataset.skinId!, skinHex: b.dataset.skinHex!, skinHueShift: 0, skinSaturation: 0, skinLightness: 0 }, true);
+          this.renderExtraPanel();
+        });
+      });
+      const bindColor = (id: string, key: keyof AppearanceSettings) => {
+        const el = this.extraPanel.querySelector<HTMLInputElement>(`#${id}`);
+        el?.addEventListener('input', () => {
+          const patch: Partial<AppearanceSettings> = { [key]: el.value } as Partial<AppearanceSettings>;
+          if (key === 'skinHex') patch.skinPresetId = 'custom';
+          this.setAppearance(patch, true);
+        });
+      };
+      bindColor('app-skin-hex', 'skinHex');
+      bindColor('app-hair-hex', 'hairColor');
+      bindColor('app-brow-hex', 'eyebrowColor');
+      bindColor('app-iris-hex', 'irisColor');
+
+      const bindSlider = (id: string, key: keyof AppearanceSettings) => {
+        const el = this.extraPanel.querySelector<HTMLInputElement>(`#${id}`);
+        el?.addEventListener('input', () => {
+          this.setAppearance({ [key]: Number(el.value) } as Partial<AppearanceSettings>, false);
+          const lbl = el.previousElementSibling;
+          if (lbl) lbl.textContent = lbl.textContent!.replace(/\([^)]*\)/, `(${el.value}${key === 'skinHueShift' ? '°' : key === 'skinRoughness' || key === 'skinGloss' ? '%' : ''})`);
+        });
+        el?.addEventListener('change', () => {
+          this.setAppearance({ [key]: Number(el.value) } as Partial<AppearanceSettings>, true);
+        });
+      };
+      bindSlider('app-skin-h', 'skinHueShift');
+      bindSlider('app-skin-s', 'skinSaturation');
+      bindSlider('app-skin-l', 'skinLightness');
+      bindSlider('app-skin-rough', 'skinRoughness');
+      bindSlider('app-skin-gloss', 'skinGloss');
+
+      this.extraPanel.querySelector('#btn-reset-appearance')?.addEventListener('click', () => {
+        this.setAppearance(createDefaultAppearance(manifest.genderPreset), true);
+        this.renderExtraPanel();
+      });
+      return;
+    }
+
+    if (this.activeSubTab === 'presets') {
+      const symOn = doc.shape.symmetryEnabled !== false;
+      const seedVal = doc.shape.randomSeed ?? 1042;
+      this.extraPanel.innerHTML = `
+        <div class="sculpt-extra-stack">
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">10 組參數化體型預設（真實形態變形）</h4>
+            <div class="preset-grid-2">
+              ${BODY_PRESETS.map((pr) => `<button type="button" class="preset-card-btn${doc.shape.activePresetId === pr.id ? ' active' : ''}" data-body-preset="${pr.id}"><strong>${pr.name}</strong><span>${pr.description}</span></button>`).join('')}
+            </div>
+          </section>
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">對稱控制與修改前後比較</h4>
+            <div class="btn-row-2">
+              <button id="btn-sculpt-sym" type="button" class="sub-btn${symOn ? ' active' : ''}">${symOn ? '左右對稱：開啟' : '左右對稱：關閉'}</button>
+              <button id="btn-compare-ba" type="button" class="sub-btn${this.compareActive ? ' active' : ''}">${this.compareActive ? '恢復修改後外觀' : '修改前後比較'}</button>
+            </div>
+          </section>
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">確定性隨機種子生成（嚴格遵守參數鎖定）</h4>
+            <div class="seed-row">
+              <label for="input-rand-seed">種子碼</label>
+              <input id="input-rand-seed" type="number" class="studio-num" style="width:92px" value="${seedVal}" />
+              <button id="btn-rand-seed-reapply" type="button" class="sub-btn">依種子重現</button>
+            </div>
+            <div class="btn-col-stack">
+              <button data-rand-scope="all" type="button" class="sub-btn">全部特徵隨機生成</button>
+              <button data-rand-scope="bodyKeepFace" type="button" class="sub-btn">保留五官，隨機生成身材</button>
+              <button data-rand-scope="faceKeepBody" type="button" class="sub-btn">保留身材，隨機生成五官</button>
+              <button data-rand-scope="keepSkinHair" type="button" class="sub-btn">保留膚色及髮色，隨機其他特徵</button>
+              <button data-rand-scope="poseOnly" type="button" class="sub-btn">保留人物外觀，只隨機姿勢</button>
+            </div>
+          </section>
+        </div>
+      `;
+
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-body-preset]').forEach((b) => {
+        b.addEventListener('click', () => this.applyBodyPreset(b.dataset.bodyPreset!));
+      });
+      this.extraPanel.querySelector('#btn-sculpt-sym')?.addEventListener('click', () => {
+        this.host.mutateDoc((d) => { d.shape.symmetryEnabled = !(d.shape.symmetryEnabled !== false); }, true, '切換左右對稱');
+        this.renderExtraPanel();
+      });
+      this.extraPanel.querySelector('#btn-compare-ba')?.addEventListener('click', () => {
+        this.toggleBeforeAfterCompare();
+      });
+      this.extraPanel.querySelector('#btn-rand-seed-reapply')?.addEventListener('click', () => {
+        const s = Number((this.extraPanel.querySelector('#input-rand-seed') as HTMLInputElement).value);
+        this.applyRandomize('all', s);
+      });
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-rand-scope]').forEach((b) => {
+        b.addEventListener('click', () => this.applyRandomize(b.dataset.randScope as RandomizeScope | 'poseOnly'));
+      });
+      return;
+    }
+
+    if (this.activeSubTab === 'table') {
+      const q = this.host.getSearchQuery().trim().toLowerCase();
+      const tab = this.host.getFilterTab();
+      const partId = this.host.getSelectedPart();
+      const activeNode = partId ? ANATOMY_NODES[partId] : ANATOMY_NODES.human;
+      const filtered = this.activeDefs.filter((def) => {
+        const neutral = getSculptNeutralValue(def.key, manifest);
+        const val = this.getValue(def.key);
+        const isMod = Math.abs(val - neutral) > 1e-6;
+        const isLock = this.isLocked(def.key);
+        if (tab === 'part' && activeNode.id !== 'human' && !def.anatomyParts.includes(activeNode.id)) return false;
+        if (tab === 'modified' && !isMod) return false;
+        if (tab === 'locked' && !isLock) return false;
+        if (q && !def.label.toLowerCase().includes(q) && !def.key.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      this.extraPanel.innerHTML = `
+        <div class="sculpt-extra-stack">
+          <div class="btn-row-2">
+            <button id="btn-export-shape-json" type="button" class="sub-btn">匯出角色參數 JSON</button>
+            <button id="btn-import-shape-json" type="button" class="sub-btn">匯入角色參數 JSON</button>
+          </div>
+          <input id="file-import-jmodel-table" type="file" accept=".jmodel,.json,application/json" hidden />
+          <div class="param-table-wrap">
+            <table class="param-data-table" aria-label="人物完整參數資料表">
+              <thead><tr><th>參數</th><th>數值</th><th>中立</th><th>鎖</th></tr></thead>
+              <tbody>
+                ${filtered.map((def) => {
+                  const neutral = getSculptNeutralValue(def.key, manifest);
+                  const val = this.getValue(def.key);
+                  const mod = Math.abs(val - neutral) > 1e-6;
+                  const lk = this.isLocked(def.key);
+                  return `<tr class="${mod ? 'mod-row' : ''}"><td>${def.label}</td><td>${val}${def.unit}</td><td>${neutral}${def.unit}</td><td><button type="button" class="tbl-lock-btn${lk ? ' active' : ''}" data-tbl-lock="${def.key}">${lk ? '鎖' : '開'}</button></td></tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      this.extraPanel.querySelector('#btn-export-shape-json')?.addEventListener('click', () => {
+        const text = this.exportCurrentJModelText();
+        const blob = new Blob([text], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${doc.projectName.replace(/[^a-zA-Z0-9\u4e00-\u9fff_-]/g, '_')}.jmodel`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.host.showBanner('已匯出角色參數檔（.jmodel JSON）。', false);
+      });
+      const fileInput = this.extraPanel.querySelector<HTMLInputElement>('#file-import-jmodel-table')!;
+      this.extraPanel.querySelector('#btn-import-shape-json')?.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', async () => {
+        const f = fileInput.files?.[0];
+        if (!f) return;
+        await this.importJModelText(await f.text());
+        fileInput.value = '';
+      });
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-tbl-lock]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.toggleLock(b.dataset.tblLock!);
+          this.renderExtraPanel();
+        });
+      });
+      return;
+    }
+
+    if (this.activeSubTab === 'characters') {
+      this.extraPanel.innerHTML = `
+        <div class="sculpt-extra-stack">
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">永久保存角色外觀原型（.jmodel v1）</h4>
+            <div class="input-with-btn">
+              <input id="input-char-name" type="text" class="text-input" maxlength="64" placeholder="輸入角色名稱…" value="${doc.projectName}" />
+              <button id="btn-save-char" type="button" class="btn-primary">保存角色</button>
+            </div>
+            <div class="btn-row-2" style="margin-top:6px">
+              <button id="btn-save-char-locked" type="button" class="sub-btn">鎖定原型並保存</button>
+              <button id="btn-export-jmodel" type="button" class="sub-btn">匯出 .jmodel</button>
+            </div>
+            <div class="btn-row-2" style="margin-top:6px">
+              <button id="btn-import-jmodel" type="button" class="sub-btn">匯入 .jmodel</button>
+              <button id="btn-restore-base-proto" type="button" class="sub-btn">恢復原始原型</button>
+            </div>
+            <input id="file-import-jmodel" type="file" accept=".jmodel,.json,application/json" hidden />
+          </section>
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">已保存角色庫（${this.customCharacters.length} 位｜IndexedDB）</h4>
+            <div class="char-lib-list">
+              ${this.customCharacters.length === 0 ? '<p class="empty-note">尚未保存自訂角色；點選上方「保存角色」建立可永久複用之角色外觀資產。</p>' : this.customCharacters.map((c) => `
+                <div class="char-lib-item" data-char-id="${c.characterId}">
+                  ${c.thumbnailDataUrl ? `<img src="${c.thumbnailDataUrl}" alt="${c.characterName}" class="char-thumb" />` : '<div class="char-thumb char-thumb-ph">3D</div>'}
+                  <div class="char-lib-info">
+                    <strong>${c.characterName}${c.locked ? ' [已鎖定]' : ''}</strong>
+                    <span class="char-meta">${c.templateId} · ${Object.keys(c.shape.sculpt ?? {}).length} 項塑形</span>
+                    <div class="char-lib-actions">
+                      <button type="button" class="mini-reset-btn" data-char-apply="${c.characterId}">套用</button>
+                      <button type="button" class="mini-reset-btn" data-char-clone="${c.characterId}">複製副本</button>
+                      <button type="button" class="mini-reset-btn" data-char-lock="${c.characterId}">${c.locked ? '解鎖' : '鎖定'}</button>
+                      <button type="button" class="mini-reset-btn" data-char-del="${c.characterId}" ${c.locked ? 'disabled' : ''}>刪除</button>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+
+      const nameEl = this.extraPanel.querySelector<HTMLInputElement>('#input-char-name')!;
+      this.extraPanel.querySelector('#btn-save-char')?.addEventListener('click', () => {
+        void this.saveCurrentAsCharacter(nameEl.value, false);
+      });
+      this.extraPanel.querySelector('#btn-save-char-locked')?.addEventListener('click', () => {
+        void this.saveCurrentAsCharacter(nameEl.value, true);
+      });
+      this.extraPanel.querySelector('#btn-export-jmodel')?.addEventListener('click', () => {
+        const text = this.exportCurrentJModelText(nameEl.value);
+        const blob = new Blob([text], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${(nameEl.value || 'character').replace(/[^a-zA-Z0-9\u4e00-\u9fff_-]/g, '_')}.jmodel`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.host.showBanner('已匯出獨立角色外觀檔（.jmodel）。', false);
+      });
+      const impEl = this.extraPanel.querySelector<HTMLInputElement>('#file-import-jmodel')!;
+      this.extraPanel.querySelector('#btn-import-jmodel')?.addEventListener('click', () => impEl.click());
+      impEl.addEventListener('change', async () => {
+        const f = impEl.files?.[0];
+        if (!f) return;
+        await this.importJModelText(await f.text());
+        impEl.value = '';
+      });
+      this.extraPanel.querySelector('#btn-restore-base-proto')?.addEventListener('click', () => {
+        this.resetAllUnlockedSculpt();
+        this.host.showBanner('已恢復目前原型的中立基準外觀。', false);
+      });
+
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-char-apply]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const found = this.customCharacters.find((c) => c.characterId === b.dataset.charApply);
+          if (found) void this.applyJModelDocument(found);
+        });
+      });
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-char-clone]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const found = this.customCharacters.find((c) => c.characterId === b.dataset.charClone);
+          if (!found) return;
+          const copy: JModelDocument = {
+            ...JSON.parse(JSON.stringify(found)),
+            characterId: `jchar-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+            characterName: `${found.characterName} (副本)`,
+            locked: false,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          };
+          await this.host.saveCharacter(copy);
+          await this.refreshCharacters();
+          this.host.showBanner(`已複製角色副本「${copy.characterName}」。`, false);
+        });
+      });
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-char-lock]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const found = this.customCharacters.find((c) => c.characterId === b.dataset.charLock);
+          if (!found) return;
+          found.locked = !found.locked;
+          await this.host.saveCharacter(found);
+          await this.refreshCharacters();
+        });
+      });
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-char-del]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const id = b.dataset.charDel!;
+          await this.host.deleteCharacter(id);
+          await this.refreshCharacters();
+          this.host.showBanner('已刪除角色資產。', false);
+        });
+      });
+    }
+  }
+}

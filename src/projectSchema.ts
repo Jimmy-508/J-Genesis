@@ -1,6 +1,13 @@
 import { ALLOWED_BONE_NAMES, getDefaultIkChains, STANDARD_RIG_ID, STANDARD_RIG_VERSION } from './rigSchema';
+import {
+  clampSculptValue,
+  createDefaultAppearance,
+  SCULPT_PARAM_BY_KEY,
+} from './sculptSchema';
 import type {
+  AppearanceSettings,
   EditableModelSnapshot,
+  GarmentDisplayMode,
   IkChainId,
   LegacyProjectV1,
   PoseKey,
@@ -126,7 +133,9 @@ export function createStudioProject(
   projectName = '未命名人物專案'
 ): StudioProjectDocument {
   const now = new Date().toISOString();
-  const isMale = templateId === 'jg-adult-male';
+  const isMale = templateId === 'jg-adult-male' || templateId === 'jg-custom-human';
+  const isFemale = templateId === 'jg-adult-female';
+  const genderPreset: TemplateManifest['genderPreset'] = isFemale ? 'female' : isMale ? 'male' : 'neutral';
   return {
     schemaVersion: STUDIO_SCHEMA_VERSION,
     projectId: generateProjectId(),
@@ -143,6 +152,11 @@ export function createStudioProject(
         eyeSpacing: 50,
         noseProjection: 50,
       },
+      sculpt: {},
+      locks: {},
+      symmetryEnabled: true,
+      randomSeed: 1042,
+      activePresetId: 'standard',
     },
     pose: {
       version: 1,
@@ -176,15 +190,16 @@ export function createStudioProject(
     outfit: {
       version: 1,
       slots: {
-        top: isMale ? 'athletic-tee-navy' : 'demo-tee-slate',
-        bottom: isMale ? 'athletic-shorts-charcoal' : 'demo-shorts-slate',
-        hair: isMale ? 'male-short-layered-01' : 'demo-hair-cap',
+        top: isFemale ? 'athletic-tee-female' : isMale ? 'athletic-tee-navy' : 'demo-tee-slate',
+        bottom: isFemale ? 'athletic-shorts-female' : isMale ? 'athletic-shorts-charcoal' : 'demo-shorts-slate',
+        hair: isFemale ? 'female-layered-bob-01' : isMale ? 'male-short-layered-01' : 'demo-hair-cap',
         accessories: [],
       },
     },
     material: {
       version: 1,
       overrides: {},
+      appearance: createDefaultAppearance(genderPreset),
     },
     rendering: {
       version: 1,
@@ -535,6 +550,33 @@ export function parseAndValidateStudioProjectJson(
   if (typeof parsed.updatedAt === 'string') base.updatedAt = parsed.updatedAt;
 
   base.shape.params = shapeRes.params;
+  if (isPlainObject(parsed.shape.sculpt)) {
+    const cleanSculpt: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed.shape.sculpt)) {
+      if (!SCULPT_PARAM_BY_KEY.has(k)) continue;
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        cleanSculpt[k] = clampSculptValue(k, v, manifest);
+      }
+    }
+    base.shape.sculpt = cleanSculpt;
+  }
+  if (isPlainObject(parsed.shape.locks)) {
+    const cleanLocks: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(parsed.shape.locks)) {
+      if (SCULPT_PARAM_BY_KEY.has(k) && typeof v === 'boolean') cleanLocks[k] = v;
+    }
+    base.shape.locks = cleanLocks;
+  }
+  if (typeof parsed.shape.symmetryEnabled === 'boolean') {
+    base.shape.symmetryEnabled = parsed.shape.symmetryEnabled;
+  }
+  if (typeof parsed.shape.randomSeed === 'number' && Number.isFinite(parsed.shape.randomSeed)) {
+    base.shape.randomSeed = Math.floor(parsed.shape.randomSeed);
+  }
+  if (typeof parsed.shape.activePresetId === 'string') {
+    base.shape.activePresetId = parsed.shape.activePresetId.slice(0, 64);
+  }
+
   base.pose.joints = poseRes.joints;
   if (
     parsed.pose.mode === 'realistic' ||
@@ -659,6 +701,28 @@ export function parseAndValidateStudioProjectJson(
     }
     if (typeof parsed.gaze.pitchDeg === 'number' && Number.isFinite(parsed.gaze.pitchDeg)) {
       base.gaze.pitchDeg = Math.max(-35, Math.min(35, parsed.gaze.pitchDeg));
+    }
+  }
+  if (isPlainObject(parsed.material) && parsed.material.version === 1) {
+    if (isPlainObject(parsed.material.appearance)) {
+      const a = parsed.material.appearance;
+      const cur: AppearanceSettings = base.material.appearance ?? createDefaultAppearance('male');
+      const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
+      const validGarment = (v: unknown): v is GarmentDisplayMode =>
+        v === 'athleticTee' || v === 'fittedTank' || v === 'baseSport';
+      base.material.appearance = {
+        skinPresetId: typeof a.skinPresetId === 'string' ? a.skinPresetId.slice(0, 48) : cur.skinPresetId,
+        skinHex: isHex(a.skinHex) ? a.skinHex : cur.skinHex,
+        skinHueShift: typeof a.skinHueShift === 'number' && Number.isFinite(a.skinHueShift) ? Math.max(-30, Math.min(30, a.skinHueShift)) : cur.skinHueShift,
+        skinSaturation: typeof a.skinSaturation === 'number' && Number.isFinite(a.skinSaturation) ? Math.max(-50, Math.min(50, a.skinSaturation)) : cur.skinSaturation,
+        skinLightness: typeof a.skinLightness === 'number' && Number.isFinite(a.skinLightness) ? Math.max(-40, Math.min(40, a.skinLightness)) : cur.skinLightness,
+        skinRoughness: typeof a.skinRoughness === 'number' && Number.isFinite(a.skinRoughness) ? Math.max(0, Math.min(100, a.skinRoughness)) : cur.skinRoughness,
+        skinGloss: typeof a.skinGloss === 'number' && Number.isFinite(a.skinGloss) ? Math.max(0, Math.min(100, a.skinGloss)) : cur.skinGloss,
+        hairColor: isHex(a.hairColor) ? a.hairColor : cur.hairColor,
+        eyebrowColor: isHex(a.eyebrowColor) ? a.eyebrowColor : cur.eyebrowColor,
+        irisColor: isHex(a.irisColor) ? a.irisColor : cur.irisColor,
+        garmentMode: validGarment(a.garmentMode) ? a.garmentMode : cur.garmentMode,
+      };
     }
   }
   if (isPlainObject(parsed.camera) && parsed.camera.version === 1) {
