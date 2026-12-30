@@ -11,7 +11,7 @@
 | # | 領域鍵 | 中文名稱 | 獨立職責與不變量 | Phase 1 實作狀態 |
 |---:|---|---|---|---|
 | 1 | `shape` | 人物外觀 | 靜態體型與五官形態參數（`shoulderWidth`, `upperArm`, `eyeSpacing`, `noseProjection`；未來擴充全身比例與五官細調）。調整外觀時保留相容的姿勢。 | **已啟用** |
-| 2 | `pose` | 骨架姿勢 | 骨架關節旋轉角度、活動限制模式（`realistic` / `stylized` / `free`）與未來 IK 狀態。調整姿勢不改動外觀；重置姿勢不遺失體型。 | **已啟用**（右肘／右食指＋架構就緒） |
+| 2 | `pose` | 骨架姿勢 | `rigId`（`jg-human-rig`）、`rigVersion`（`2.0.0`）、57 骨局部旋轉（`boneRotations`）、根位移旋轉（`rootPosition` / `rootRotation`）、骨盆重心偏移（`pelvisOffset`）、四肢 IK 狀態（`ikChains`）、關節鎖定（`jointLocks`）、對稱開關與三段活動限制（`realistic` / `stylized` / `free`）。調整姿勢絕不改動外觀。 | **已全面啟用（Phase 2 / 2.1）** |
 | 3 | `expression` | 臉部表情 | 快速表情預設、對稱鎖定與 FACS 動作單元權重。調整表情**永不永久改變**人物靜態五官（`shape`）。 | **架構預留**（Phase 4 開放） |
 | 4 | `gaze` | 眼球視線 | 視線模式（`neutral` / `angles` / `target`）、水平／垂直偏轉角與 3D 注視座標。 | **架構預留**（Phase 4 開放） |
 | 5 | `outfit` | 服裝配件 | 上衣、下身、髮型（獨立 `hairSlot`）與配件槽位識別。切換服裝**不得重置**人物姿勢或體型。 | **架構預留**（Phase 5 開放） |
@@ -140,25 +140,31 @@ Phase 0 與 Phase 0.1 產出之 JSON（含 `jg-adult-male v0.1.0` 與 `jg-adult-
 
 ---
 
-## 五、本機專案儲存與自動儲存隔離（IndexedDB）
+## 五、本機專案與姿勢庫儲存（IndexedDB v2）
 
-`src/storage.ts` 建立本機 IndexedDB 資料庫 `j-genesis-studio-db`（版本 `1`），將使用者明確儲存與自動儲存**嚴格隔離於不同 Object Store**：
+`src/storage.ts` 建立本機 IndexedDB 資料庫 `j-genesis-studio-db`（版本 `2`，自 v1 無損升級），嚴格隔離三座獨立 Object Store：
 
 - `projects` Store：保存使用者明確點擊「儲存」或「另存新檔」之專案紀錄（含 `projectId`、`projectName`、`templateId`、`savedAt`、`document`）。
-- `autosave` Store（固定鍵 `latest`）：於編輯後延遲自動寫入未完成狀態（含 `sourceProjectId`、`savedAt`、`document`）。
-- **核心防覆寫保證**：自動儲存**只寫入 `autosave` Store，絕不覆蓋 `projects` Store 內使用者明確另存的版本**。重新整理頁面後，若 `autosave` 時間新於原專案，介面頂部顯示復原提示列，讓使用者明確選擇「復原未完成作品」或「略過」。
+- `autosave` Store（固定鍵 `latest`）：於編輯後延遲自動寫入未完成狀態，**絕不覆蓋 `projects` Store 內使用者明確另存的版本**。
+- `poses` Store（Phase 2.1 新增）：保存使用者自訂之 `.jpose` 姿勢資產（含 `poseId`、`poseName`、`rigId`、四元數旋轉、WebGL2 自動縮圖與收藏標記）。
 
 ---
 
-## 六、未來模組化專用副檔名規劃
+## 六、獨立 `.jpose` 姿勢格式（`formatVersion: 1`｜Phase 2.1 已上線）
 
-本階段先行統一 `schemaVersion: 2` 內部領域邊界，後續階段將依各獨立領域對外提供對應副檔名（底層均為具領域驗證的 UTF-8 JSON 或本機封裝）：
+- 內部旋轉以單位四元數 `[x, y, z, w]` 儲存（介面自動換算為直覺角度 `°`），嚴格排除任何體型、五官、膚色與服裝欄位。
+- 必備欄位：`formatVersion`, `poseId`, `poseName`, `rigId`, `rigVersion`, `boneMapping`, `localRotations`, `rootTransform`, `ikTargets`, `jointLocks`, `metadata`。
+- 載入時強制檢查 `rigId === 'jg-human-rig'` 與白名單骨名；不相容骨架立即拒絕並提示，跨身高角色套用時自動等比縮放骨盆位移並略過目標模板無對應之輔助扭轉骨。
 
-| 副檔名 | 對應資料領域 | 預計導入階段 |
+---
+
+## 七、模組化專用副檔名生態系（詳見 [CHARACTER_ASSETS.md](./CHARACTER_ASSETS.md)）
+
+| 副檔名 | 對應資料領域 | 狀態 |
 |---|---|---|
-| `.jgenesis` | 完整專案（全部 9 領域） | Phase 1 起（現行以 `.json` 交換，格式完全相容） |
-| `.jmodel` | 人物基礎外觀（`templateId` + `shape`） | Phase 3 |
-| `.jpose` | 獨立骨架姿勢（`pose`） | Phase 2 |
+| `.jgenesis`（現行 `.json` v2） | 完整專案（全部 9 領域） | **Phase 1 / 2 已上線** |
+| `.jpose` | 獨立骨架姿勢（純四元數 `pose`） | **Phase 2.1 已上線** |
+| `.jmodel` | 永久角色身分原型（`Identity + Shape + Skin + Hair`） | Phase 3 |
 | `.jface` | 獨立臉部表情與視線（`expression` + `gaze`） | Phase 4 |
 | `.joutfit` | 獨立服裝與配件組合（`outfit` + `material`） | Phase 5 |
 | `.jmotion` | 關鍵影格動作與動畫片段（`motion`） | Phase 7 |

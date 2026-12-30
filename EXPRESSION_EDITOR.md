@@ -1,6 +1,6 @@
-# J-Genesis 臉部表情與視線編輯器規格書（Phase 4）
+# J-Genesis 靜態五官塑形、臉部表情與視線編輯器規格書（Phase 3 / Phase 4）
 
-> 本文件為 **J-Genesis｜創世・3D 建模工作室** Phase 4 正式開發規格，並記錄 Phase 1 對現有模型與上游 MPFB2 CC0 表情資產的實際盤點結果。本階段（Phase 1）僅保留獨立 `expression` 與 `gaze` 資料領域，不提前實作表情控制或假滑桿。
+> 本文件定義 **J-Genesis｜創世・3D 建模工作室** 的靜態五官塑形（Phase 3，歸屬 `Shape`）、動態臉部表情與眼球視線系統（Phase 4，歸屬 `Expression` 與 `Gaze`）及獨立 `.jface` 格式規格。本階段（Phase 2.1）僅維持資料架構與資產盤點，不建立假控制滑桿。
 
 ---
 
@@ -92,7 +92,51 @@
 
 ---
 
-## 五、技術實作與資料架構對接
+## 五、靜態五官塑形規格（歸屬 `Shape`｜Phase 3）
+
+為使每個角色具備獨一無二且可永久保存的臉部身分特徵，靜態五官獨立歸屬於 `ShapeDomain.face`，**不因表情歸零或套用 `.jface` 而被覆寫**：
+
+| 五官區域 | 規劃參數（共 27 項，支援對稱與左右眼獨立微調） |
+| --- | --- |
+| 頭骨與額眉 | 頭型長寬高、額頭高度與突出程度、眉骨立體度、眉毛間距、眉毛角度 |
+| 眼睛與眼瞼 | 眼睛大小、眼距（Phase 0.1 已實作）、眼睛高度、眼睛角度、眼窩深度、眼皮厚度、雙眼皮摺線、虹膜大小與顏色（左右眼支援異色瞳獨立設定）、眼睫毛長度與濃度 |
+| 顴骨與臉頰 | 顴骨高度與突出度、臉頰飽滿度 |
+| 鼻子 | 鼻梁高度與寬度、鼻翼大小、鼻尖前突（Phase 0.1 已實作）與鼻尖角度 |
+| 嘴巴、耳朵與下顎 | 嘴巴大小、嘴唇上下厚度、靜態嘴角位置、耳朵大小與角度、下顎寬度、下巴長度與突出程度 |
+
+---
+
+## 六、技術實作與獨立 `.jface` 表情格式（v1 草案）
 
 - **混合驅動管線**：採 **Morph Targets（Blend Shapes）＋ Facial Rigging（`eye.L/R`、`jaw`、`tongue`）** 混合架構，並依 **FACS（Facial Action Coding System）** 命名規範定義底層權重鍵名。
-- **Phase 1 預留欄位**：`StudioProjectDocument.expression`（`version`, `preset`, `symmetryLocked`, `weights`）與 `StudioProjectDocument.gaze`（`version`, `mode`, `yawDeg`, `pitchDeg`, `targetWorld`）已於 `src/types.ts` 與 `src/projectSchema.ts` 就緒，可於 Phase 4 無痛接軌，並於 Phase 7 支援關鍵影格動畫插值。
+- **獨立資料保證**：靜態五官屬 `Shape`、動態表情屬 `Expression`、眼球視線屬 `Gaze`；當 `.jface` 權重全數歸零時，必須 100% 恢復角色原始靜態五官。
+- **`.jface` 獨立表情檔案格式草案**：
+
+```json
+{
+  "formatVersion": 1,
+  "faceId": "jface-battle-grit-01",
+  "faceName": "戰鬥咬牙專注",
+  "rigId": "jg-human-rig",
+  "minFaceSchemaVersion": 1,
+  "presets": {
+    "angry": 70,
+    "focused": 40,
+    "grit": 55
+  },
+  "symmetryLocked": false,
+  "auWeights": {
+    "AU4_browLower_L": 0.72,
+    "AU4_browLower_R": 0.65,
+    "AU25_lipsPart": 0.35
+  },
+  "gaze": {
+    "mode": "angles",
+    "yawDeg": 0,
+    "pitchDeg": -3
+  },
+  "metadata": {
+    "createdAt": "2026-12-30T00:00:00.000Z"
+  }
+}
+```

@@ -1,25 +1,31 @@
-# J-Genesis 全身骨架姿勢編輯器規格書（Phase 2）
+# J-Genesis 全身骨架姿勢編輯器與姿勢資料庫規格書（Phase 2 / 2.1 — 已實作 v0.2.1）
 
-> 本文件為 **J-Genesis｜創世・3D 建模工作室** Phase 2 正式開發規格，並包含 Phase 1 對現有 53 根骨骼（`jg-adult-male v0.1.0` / `jg-adult-demo v0.2.0`）的實際結構盤點與後續骨架擴充建議。本階段（Phase 1）不提前實作 Phase 2 互動功能，僅保留資料架構與規格。
+> 本文件記載 **J-Genesis｜創世・3D 建模工作室** Phase 2（`v0.2.0`）全身 57 骨 FK/IK 姿勢編輯器與 Phase 2.1（`v0.2.1`）姿勢資料庫及 `.jpose` 格式之實際骨架決策、實作規格與後續擴充計畫。
 
 ---
 
-## 一、現有 53 根骨骼實際盤點結果
+## 一、正式採用骨架：`jg-human-rig v2.0.0`（57 根骨骼）
 
-目前 `jg-adult-male.glb` 與 `jg-adult-demo.glb` 均採用官方 MPFB2 CC0 `rig.game_engine.json` 53 根骨骼骨架（階層起點 `Root`）。下表為實際存在之全部 53 根骨骼對照：
+經實測比較「維持 53 骨」、「切換 MPFB2 163 骨」與「標準化 57 骨升級方案」，Phase 2 正式於 `scripts/build-male-prototype.mjs` 為預設成年男性原型升級為 **57 根骨骼**，並於 `src/rigSchema.ts` 建立標準化語意映射層：
+- **完整保留 53 根原有 MPFB2 `game_engine` 骨骼與命名**（100% 相容 Phase 0/0.1/1 專案）。
+- **新增 4 根漸進權重手臂扭轉骨**：`upperarm_twist_l`、`upperarm_twist_r`、`lowerarm_twist_l`、`lowerarm_twist_r`（平滑分配 `smoothstep(0.15, 0.90, u) * 0.88` 蒙皮權重），徹底消除前臂旋前／旋後時的手腕扭結。
+- **手指解剖掌側屈曲基底**：針對 30 根指骨建立精確正交掌側軸向，確保握拳、拇指對掌與安培右手定則自然向掌心收攏。
+- **保留 53 骨中性原型相容驗證**：匯出之 `.jpose` 套用至 `jg-adult-demo` 時自動安全略過無對應之 4 根扭轉骨並依身高比例縮放骨盆位移。
+
+下表為 57 根骨骼之實作對照：
 
 | 解剖區域 | 現有骨骼名稱（共 53 根） | 數量 | Phase 1 狀態 | Phase 2 支援評估 |
 |---|---|---:|---|---|
 | 根節點與骨盆 | `Root`, `pelvis` | 2 | 綁定完成，未開放編輯 | 需支援世界位移、骨盆傾斜與重心鎖定 |
 | 脊椎（腰／胸） | `spine_01`, `spine_02`, `spine_03` | 3 | 綁定完成 | 基礎前彎／側彎／扭轉可用，但 3 段式於大角度 S 型曲線略顯生硬 |
 | 頸部與頭部 | `neck_01`, `head` | 2 | 綁定完成 | 單節頸骨無法表現自然抬頭／低頭弧線 |
-| 鎖骨與上肢（左） | `clavicle_l`, `upperarm_l`, `lowerarm_l`, `hand_l` | 4 | 綁定完成 | **缺少前臂／上臂扭轉骨**，手腕旋前／旋後超過 70° 會產生糖果紙扭結 |
-| 鎖骨與上肢（右） | `clavicle_r`, `upperarm_r`, `lowerarm_r`, `hand_r` | 4 | `lowerarm_r` 已驗證 0–100° | 同左側，缺扭轉骨 |
-| 左手十指關節 | `thumb_01..03_l`, `index_01..03_l`, `middle_01..03_l`, `ring_01..03_l`, `pinky_01..03_l` | 15 | 綁定完成 | 具備 3 節完整指骨，缺掌骨（metacarpal）拱掌結構 |
-| 右手十指關節 | `thumb_01..03_r`, `index_01..03_r`, `middle_01..03_r`, `ring_01..03_r`, `pinky_01..03_r` | 15 | `index_02_r` 已驗證 0–75° | 同左側，具備完整 15 節指骨 |
-| 下肢（左） | `thigh_l`, `calf_l`, `foot_l`, `ball_l` | 4 | 綁定完成 | 具備髖／膝／踝／前掌，但**缺少獨立五趾骨骼** |
-| 下肢（右） | `thigh_r`, `calf_r`, `foot_r`, `ball_r` | 4 | 綁定完成 | 同左側 |
-| **合計** | **全骨架總計** | **53** | 2 處驗證軸向 | **不足以直接覆蓋所有 Phase 2 精細動作需求** |
+| 鎖骨與上肢（左） | `clavicle_l`, `upperarm_l`, `upperarm_twist_l`, `lowerarm_l`, `lowerarm_twist_l`, `hand_l` | 6 | **Phase 2 已實作** | 含 2 根漸進扭轉骨，支援前臂旋前／旋後無扭結 |
+| 鎖骨與上肢（右） | `clavicle_r`, `upperarm_r`, `upperarm_twist_r`, `lowerarm_r`, `lowerarm_twist_r`, `hand_r` | 6 | **Phase 2 已實作** | 同左側，完整 FK/IK 與扭轉支援 |
+| 左手十指關節 | `thumb_01..03_l`, `index_01..03_l`, `middle_01..03_l`, `ring_01..03_l`, `pinky_01..03_l` | 15 | **Phase 2 已實作** | 具備解剖掌側屈曲基底＋整手握拳／張開／對掌巨集＋10 組手勢 |
+| 右手十指關節 | `thumb_01..03_r`, `index_01..03_r`, `middle_01..03_r`, `ring_01..03_r`, `pinky_01..03_r` | 15 | **Phase 2 已實作** | 同左側，含安培右手定則（直導線／螺線管） |
+| 下肢（左） | `thigh_l`, `calf_l`, `foot_l`, `ball_l` | 4 | **Phase 2 已實作** | 支援 2-Bone IK、膝蓋極向量與腳底固定地面 |
+| 下肢（右） | `thigh_r`, `calf_r`, `foot_r`, `ball_r` | 4 | **Phase 2 已實作** | 同左側 |
+| **合計** | **全骨架總計（`jg-human-rig v2.0.0`）** | **57** | **全部 57 根獨立可操控** | 已滿足全身格鬥、日常、教學手勢與行動裝置 40+ FPS 效能 |
 
 ---
 
@@ -87,10 +93,7 @@ Phase 2 姿勢編輯器必須涵蓋下列全部關節群組（配合上述骨架
 
 ---
 
-## 六、資料架構對接（Phase 1 已預留）
+## 六、實作模組與資料架構對接（Phase 2 / 2.1 已上線）
 
-Phase 1 之 `StudioProjectDocument.pose`（詳見 [PROJECT_FORMAT.md](./PROJECT_FORMAT.md)）已將姿勢完全獨立於外觀與渲染之外：
-- `pose.version`: 領域版本號（目前 `1`）
-- `pose.mode`: `'realistic' | 'stylized' | 'free'`
-- `pose.joints`: 關節角度鍵值對（Phase 1 保留 `rightIndexPipDeg`、`rightElbowDeg`，Phase 2 擴充完整骨骼歐拉角／四元數與 IK Pin 狀態）
-- 與 `EditHistoryManager` 整合，任何 FK/IK 連續拖曳僅產生單筆 Undo/Redo 紀錄。
+- **核心模組**：`src/rigSchema.ts`（57 骨規格、關節限制、扭轉／指骨四元數、L↔R 鏡像）、`src/ikSolver.ts`（解析式雙骨 IK 與腳底貼地）、`src/skeletonVisualizer.ts`（單一 `InstancedMesh` 透視骨架＋3D 旋轉控制環＋4 顆 IK 控制點）、`src/posePresets.ts`（20 組全身預設＋10 組獨立手勢＋`.jpose` 序列化與驗證）、`src/poseEditorUi.ts`（FK／IK／姿勢庫完整介面）。
+- **資料儲存**：`StudioProjectDocument.pose`（詳見 [PROJECT_FORMAT.md](./PROJECT_FORMAT.md)）與 IndexedDB `j-genesis-studio-db` v2 `poses` Store（含自動縮圖、收藏、複製、更名、刪除）完全獨立於角色 `shape` 與 `outfit`。

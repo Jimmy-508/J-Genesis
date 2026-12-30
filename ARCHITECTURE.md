@@ -1,11 +1,11 @@
-# J-Genesis 技術架構（Phase 1.1 正式工作室與 GitHub Pages 部署）
+# J-Genesis 技術架構（Phase 2.1 全身 57 骨姿勢編輯器與姿勢資料庫）
 
 ## 一、技術棧、部署路徑與離線執行原則
 
 - **核心框架**：原生 TypeScript 5.8 + Vite 6 + Three.js 0.174（零外部 CDN／字型依賴）。
-- **部署與資產解析**：`vite.config.ts` 設定 `base: '/J-Genesis/'` 並注入建置期版本資訊（`v0.1.1` / `Phase 1.1` / 建置日期 / Git Commit 短碼）；所有動態 GLB／JSON 資源透過 `resolveAssetUrl()` 以 `import.meta.env.BASE_URL` 解析，不依賴 `localhost` 或 Windows 絕對路徑。
-- **獨立工作狀態機（Phase 1.1）**：以 `WorkspaceViewState` 嚴格分離 `isFullscreen`、`isFullscreenFallback`、`isLeftPanelOpen`、`isRightPanelOpen`、`isTopToolbarVisible`、`isBottomToolbarVisible` 與 `isPresentationMode`；全螢幕模式絕不強制隱藏側邊欄或工具列，行動瀏覽器缺乏原生 Fullscreen API 時自動啟用 CSS 最大化工作區回退。
-- **本機儲存**：IndexedDB（`j-genesis-studio-db`）管理專案與自動儲存、`localStorage` 記憶介面偏好；更新部署版本絕不清除使用者本機專案資料。
+- **部署與資產解析**：`vite.config.ts` 設定 `base: '/J-Genesis/'` 並注入建置期版本資訊（`v0.2.1` / `Phase 2.1` / 建置日期 / Git Commit 短碼）；所有動態 GLB／JSON 資源透過 `resolveAssetUrl()` 以 `import.meta.env.BASE_URL` 解析，不依賴 `localhost` 或 Windows 絕對路徑。
+- **獨立工作狀態機（Phase 1.1 / 1.2 / 2）**：嚴格分離 `WorkspaceViewState`（全螢幕／面板／純展示）與 `StudioWorkMode`（`human` 人體塑形 ↔ `pose` 全身姿勢編輯）；頂部採單行橫向滑動帶狀功能列（含 8px 滑動防誤觸守衛）；全螢幕模式絕不強制隱藏側邊欄或工具列，行動瀏覽器缺乏原生 Fullscreen API 時自動啟用 CSS 最大化工作區回退。
+- **本機儲存**：IndexedDB（`j-genesis-studio-db` **v2**，獨立 `projects`、`autosave` 與 `poses` 三座 Object Store）管理專案、自動暫存與自訂姿勢自動縮圖，`localStorage` 記憶介面偏好；版本更新絕不清除使用者本機資料。
 
 ---
 
@@ -13,16 +13,19 @@
 
 ```mermaid
 flowchart TD
-  UI["Studio UI & Responsive Layout (index.html / styles.css / main.ts)"] --> History["EditHistoryManager (120 steps, drag coalescing)"]
-  UI --> Storage["LocalProjectStorage (IndexedDB projects + autosave)"]
+  UI["Studio UI & Ribbon Bar (index.html / styles.css / main.ts)"] --> History["EditHistoryManager (120 steps, drag coalescing)"]
+  UI --> Storage["LocalProjectStorage (IndexedDB v2: projects + autosave + poses)"]
   UI --> Schema["Project Schema v2 & v1 Migration (projectSchema.ts)"]
-  UI --> Anatomy["Anatomy Map & Hit Classifier (anatomyMap.ts)"]
+  UI --> PoseUI["PoseEditorController (poseEditorUi.ts)"]
+  PoseUI --> Presets["Pose & Hand Presets + .jpose Codec (posePresets.ts)"]
+  PoseUI --> RigSchema["57-Bone Rig Schema & Mirroring (rigSchema.ts)"]
   Schema --> Rig["HumanRigController (humanRig.ts)"]
+  Rig --> IK["Analytic 2-Bone IK Solver (ikSolver.ts)"]
   Rig --> Measure["Real-Time Geometry Measurements (measurements.ts)"]
   Rig --> Viewport["ViewportScene (viewer.ts)"]
+  Viewport --> SkelVis["SkeletonVisualizer (InstancedMesh X-Ray + 3D Gizmo + IK Handles)"]
   Viewport --> ViewCube["3D ViewCube & Perspective/Ortho Sync"]
-  Viewport --> Pick["Pointer / Touch Disambiguation & Raycasting"]
-  Pick --> Anatomy
+  Viewport --> Pick["Pointer Capture & Raycasting"]
 ```
 
 1. **單一狀態來源（Single Source of Truth）**：
@@ -42,6 +45,11 @@ flowchart TD
      - 視窗與面板拖曳調整僅呼叫 `resize()` 更新投影與渲染器尺寸，**絕不重建場景或重載模型資產**。
      - 四檔畫質預設（`auto / low / medium / high`）動態控制 DPR、陰影貼圖解析度與描邊。
      - 靜止超過 450 ms 自動降頻待機、切分頁時由 `visibilitychange` 暫停更新、監聽 `webglcontextlost` / `webglcontextrestored` 自動恢復。
-5. **輕量歷程與跨裝置觸控隔離（`src/history.ts` + `src/viewer.ts`）**：
+5. **57 骨 FK/IK 骨架引擎與視覺化管線（Phase 2 / 2.1 新增）**：
+   - `src/rigSchema.ts` 定義 `jg-human-rig v2.0.0` 全部 57 根關節之活動範圍（`realistic / stylized / free`）、縱向手臂扭轉軸與手指解剖掌側屈曲正交基底（避免五指背折與手腕扭結）。
+   - `src/ikSolver.ts` 以餘弦定理實作解析式雙骨 IK（雙手掌／雙腳掌），搭配極向量方向、腳底貼地限制（`Y ≥ restFootY`）與不可達 `99.2%` 肢長安全夾限，零骨骼拉伸。
+   - `src/skeletonVisualizer.ts` 以單一 `THREE.InstancedMesh` 批次繪製 57 顆關節球並採 `O(1)` 讀取 `bone.matrixWorld`（僅 2 Draw Call，確保開啟骨架透視仍維持 ~40 FPS），於 Pointer 捕獲階段隔離 3D 旋轉環與 IK 拖曳操作不與攝影機衝突。
+   - `src/posePresets.ts` 管理 20 組全身預設、10 組左右手獨立手勢與 `.jpose` 純四元數跨角色序列化／驗證。
+6. **輕量歷程與跨裝置觸控隔離（`src/history.ts` + `src/viewer.ts`）**：
    - `EditHistoryManager` 僅快照純 JSON `EditableModelSnapshot`（不含 `camera`，不複製 Three.js 網格），單次滑桿拖曳以 `beginTransaction`/`commitTransaction` 合併為 1 筆紀錄，預設保留 120 步。
    - 3D 畫布與操作元件嚴格區分單擊選取（位移 ≤ 6 px）、拖曳旋轉、雙擊聚焦（間隔 ≤ 340 ms）與雙指縮放／平移；所有滑桿與可捲動面板事件不冒泡至攝影機控制。
