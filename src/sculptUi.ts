@@ -47,7 +47,7 @@ export const PHASE3_FEATURES: Phase3FeatureFlags = {
   maxSculptStage: '3.2',
   enableGarmentModes: true,
   enableAppearance: true,
-  enablePresetsAndLibrary: false,
+  enablePresetsAndLibrary: true,
 };
 
 export type HumanSubTab = 'sculpt' | 'appearance' | 'presets' | 'table' | 'characters';

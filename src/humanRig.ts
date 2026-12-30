@@ -447,13 +447,8 @@ export class HumanPrototypeController {
         Math.max(0.08, Math.min(0.92, hsl.l + app.skinLightness / 100))
       );
 
-      // Reference neutral skin tone of original prototype vertex colors so subtle anatomical AO shading is preserved!
-      const defaultApp = createDefaultAppearance(this.manifest.genderPreset);
-      const baseRef = new THREE.Color(defaultApp.skinHex);
-      const rMul = targetSkin.r / Math.max(0.06, baseRef.r);
-      const gMul = targetSkin.g / Math.max(0.06, baseRef.g);
-      const bMul = targetSkin.b / Math.max(0.06, baseRef.b);
-
+      // Preserve subtle anatomical shading luminance from original vertex colors without overexposing light skin presets!
+      const origSkinLumRef = 0.56;
       const browCol = new THREE.Color(app.eyebrowColor);
       const colAttr = body.geometry.getAttribute('color') as THREE.BufferAttribute;
       const orig = this.origBodyColors;
@@ -462,11 +457,13 @@ export class HumanPrototypeController {
         if (mask[i] === 1) {
           colAttr.setXYZ(i, browCol.r, browCol.g, browCol.b);
         } else {
+          const origLum = 0.299 * orig[i * 3] + 0.587 * orig[i * 3 + 1] + 0.114 * orig[i * 3 + 2];
+          const shade = Math.max(0.55, Math.min(1.12, origLum / origSkinLumRef));
           colAttr.setXYZ(
             i,
-            Math.min(1, orig[i * 3] * rMul),
-            Math.min(1, orig[i * 3 + 1] * gMul),
-            Math.min(1, orig[i * 3 + 2] * bMul)
+            Math.min(0.98, targetSkin.r * shade),
+            Math.min(0.98, targetSkin.g * shade),
+            Math.min(0.98, targetSkin.b * shade)
           );
         }
       }

@@ -1,24 +1,25 @@
-# J-Genesis 測試與驗收標準（Phase 0 ～ Phase 2.1）
+# J-Genesis 測試與驗收標準（Phase 0 ～ Phase 3.3）
 
 所有本機測試皆以建置產物（`dist/`）於 **完全斷外網（攔截所有非 `127.0.0.1` 請求）** 並模擬 `/J-Genesis/` 子路徑環境下執行；正式部署後另對 `https://jimmy-508.github.io/J-Genesis/` 執行線上實測。報告一律明確區分 **通過／失敗／未測** 與 **瀏覽器視窗模擬測試／實體裝置實機測試**，未執行之項目或未取得實機驗證之裝置絕不標示為實機通過。
 
 ---
 
-## 一、單元測試（Vitest，`npm.cmd test`，共 34 項）
+## 一、單元測試（Vitest，`npm.cmd test`，共 49 項）
 
 1. `tests/prototypeAsset.test.ts`（4 項）：成年男性原型 1.74 m 身高精度、7.5–8.0 頭身比、**57 根骨骼（含 4 根漸進手臂扭轉骨）**與 10 組形態鍵綁定、服裝拓撲（`TShirt === 4` 邊界迴圈零破洞、`Shorts === 3` 邊界迴圈）與四組形態單調性。
 2. `tests/projectSchema.test.ts`（8 項）：舊版 v1 JSON 驗證、雙模板相容載入、超界／損壞／遠端 URL 攔截、雙向權重計算。
 3. `tests/phase1Studio.test.ts`（10 項）：v2 九大獨立領域結構與領域獨立性、v1→v2 無損遷移、v2 嚴格白名單拒絕、`EditHistoryManager` ≥100 步歷程＋純攝影機不入棧＋滑桿連續拖曳合併為單筆、27 節點部位階層分類與 `resolveAssetUrl` 路徑驗證。
-4. `tests/phase2Pose.test.ts`（12 項）：57 骨標準規格完整性、三段關節活動限制（`realistic / stylized / free`）與 `NaN` 防護、縱向扭轉與指骨掌側屈曲四元數往復、L↔R 矢狀面鏡像、整手 15 骨巨集、解析式雙骨 IK 精度（零拉伸＋不可達安全夾限＋腳底貼地）、20 組全身與 10 組左右手勢預設、`.jpose` 純四元數跨骨架轉移與不相容 `rigId` 拒絕。
+4. `tests/phase2Pose.test.ts`（12 項）：57 骨標準規格完整性、三段關節活動限制（`realistic / stylized / free`）與 `NaN` 防護、縱向扭轉與指骨掌側屈曲四元數往復、L↔R 矢狀面鏡像、整手 15 骨巨集、解析式雙骨 IK 精度、20 組全身與 10 組左右手勢預設、`.jpose` 純四元數跨骨架轉移。
+5. `tests/phase22HandAndIk.test.ts`（5 項）：手部幾何碰撞求解（`maxPalmPenetrationMm = 0.00 mm`、相鄰指間距、拇指外側）、連續 0/25/50/75/100 握拳平滑性、FK/IK 共用關節限制與校正後 20 組姿勢幾何驗證。
+6. `tests/phase3Sculpt.test.ts`（10 項）：4 組人體原型登錄與 1.63m 女性 57 骨 GLB 完整性、113 項分段塑形架構（`3.0=22 / 3.1=70 / 3.2=113`）、水平封閉截面圍度於 1005.3mm 解析圓柱上誤差 `< 1.2%`、確定性種子隨機生成與參數鎖定保護、`.jmodel` v1 獨立匯出匯入與 v2 專案往返相容。
 
 ---
 
-## 一之一、Phase 1.2 / Phase 2 / Phase 2.1 自動化端對端驗收
+## 一之一、Phase 2.2 / Phase 3 自動化端對端驗收
 
-- **Phase 1.2 頂部帶狀功能列（`npm.cmd run test:phase1.2`）**：檢查 17 項頂部功能於桌機／平板／手機直橫式與 `100%–200%` 字級皆嚴格單行不換行、不隱藏任何按鈕、零整頁水平溢出、邊緣漸層提示與 8px 滑動防誤觸守衛正常。
-- **Phase 2 全身骨架 30 項驗收（`npm.cmd run test:phase2`）**：實測 01～30 全部項目（頭／頸／脊椎／骨盆／雙肩／雙肘／前臂旋前旋後／手腕／五指獨立／雙手握拳／拇指對掌／髖／膝／踝／手掌 IK 誤差 `0.0000 m`／腳掌 IK 誤差 `0.0000 m`／不可達 IK 穩定性／三段關節限制／L↔R 鏡像／關節鎖定／姿勢復原重做／儲存重載／跨角色套用不變原體型／服裝 57 骨連動／手機與平板模擬／全螢幕姿勢操作／骨架顯示隱藏／舊版 v1 相容），並產出 16 張實際 WebGL2 渲染截圖（`evidence/phase2/01..16`）與 FPS 數據（姿勢動態 `50.34 FPS`，開啟 57 骨透視＋3D 旋轉環 `39.72 FPS`）。
-- **Phase 2.1 姿勢資料庫 8 項驗收（`npm.cmd run test:phase2.1`）**：實測 20 組全身預設、10 組左右手獨立手勢、IndexedDB 自訂姿勢自動縮圖／收藏／複製／重載持久性、`.jpose` 純姿勢四元數匯出、跨角色（57 骨→53 骨）套用與不相容骨架阻擋，產出 `17_pose_library_ui.png` 與 `18_cross_character_pose.png`。
-- **GitHub Pages 線上實測（`node scripts/verify-live-pages.mjs`）**：對 `https://jimmy-508.github.io/J-Genesis/` 實際驗證 `v0.2.1` 上線版本、57 骨男性與 53 骨中性切換、0 個 404 與 0 個主控台錯誤。
+- **Phase 2.2 手部碰撞與姿勢校正驗收（`npm.cmd run test:phase2.2`）**：實測指尖至掌面距離、掌面穿模深度 `0.00 mm`、相鄰手指間距、叉腰／抱胸／摸頭真實部位接觸座標與腳底貼地，產出 `evidence/phase2.2/` 13 張截圖與 `PHASE_2_2_REPORT.md`。
+- **Phase 3 人體參數化塑形與 `.jmodel` 驗收（`npm.cmd run test:phase3`）**：實測 4 原型、113 項參數、10 組體型預設截面圍度、肌肉×體脂四象限、身高公分精度、大小手握拳 0.00 mm 碰撞、膚色與服裝隔離、`.jmodel` 匯入保留姿勢、鎖定隨機保護、手機與平板視窗零水平溢出，產出 18 張實機渲染截圖（`evidence/phase3/01..18`）與 `PHASE_3_REPORT.md`。
+- **GitHub Pages 線上實測（`node scripts/verify-live-pages.mjs`）**：對 `https://jimmy-508.github.io/J-Genesis/` 實際驗證 `v0.3.3` 上線版本、全部原型與資產無 404 及 0 個主控台錯誤。
 
 ---
 

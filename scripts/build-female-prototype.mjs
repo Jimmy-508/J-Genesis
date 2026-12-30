@@ -1407,14 +1407,20 @@ function main() {
     rimInset: 0.01,
   });
 
-  // ---------- 6. Standalone Sculpted 3D Layered Male Short Hair ----------
+  // ---------- 6. Standalone Sculpted 3D Layered Hair (Calibrated exactly to 1.63m female cranium!) ----------
+  const femaleCrownY = verts.reduce((m, v) => (v[1] > m ? v[1] : m), -Infinity);
+  const hairHeadShiftY = 9.213 - femaleCrownY;
+  const shiftedVertsForHair = verts.map((v) => [v[0], v[1] + hairHeadShiftY, v[2]]);
   const hairMesh = buildSculptedMaleHair({
-    verts,
+    verts: shiftedVertsForHair,
     bodyNormals,
     bodyFaces,
     headBoneIdx,
     materialIndex: 6,
   });
+  for (const hv of hairMesh.vertices) {
+    hv.posDm = [hv.posDm[0], hv.posDm[1] - hairHeadShiftY, hv.posDm[2]];
+  }
   console.log(
     `[build-female] Hair built with ${hairMesh.lockCount} 3D layered volumetric locks (${hairMesh.vertices.length}v / ${hairMesh.indices.length / 3}t)`
   );

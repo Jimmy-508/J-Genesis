@@ -1,0 +1,388 @@
+{
+  "version": "v0.3.3",
+  "timestamp": "2026-12-30T09:44:26.678Z",
+  "environmentNote": "Chrome Headless WebGL2 (SwiftShader software rendering / viewport emulation — not physical mobile hardware)",
+  "checks": {
+    "buildInfo": {
+      "build": {
+        "appName": "J-Genesis",
+        "version": "v0.3.3",
+        "phase": "Phase 3.3",
+        "buildDate": "2026-12-30",
+        "gitCommit": "dde0644"
+      },
+      "paramCount": 113,
+      "bindings": {
+        "ok": true,
+        "missingMeshes": [],
+        "missingTargets": [],
+        "missingBones": [],
+        "meshCount": 7,
+        "boneCount": 57,
+        "targetCount": 10
+      }
+    },
+    "skinClothingDecoupled": true,
+    "jmodelRoundTrip": {
+      "savedCount": 1,
+      "importOk": true,
+      "posePreservedOnCharacterApply": true
+    },
+    "variedHandFist": {
+      "小手掌窄指 (15%) 100%握拳": {
+        "l": {
+          "side": "l",
+          "minTipToPalmClearanceMm": 4.11,
+          "maxPalmPenetrationMm": 0,
+          "minAdjacentFingerClearanceMm": 0.5,
+          "minThumbToFingerClearanceMm": -3.92,
+          "thumbOutsideIndex": true,
+          "fingerClearancesMm": {
+            "index": 4.11,
+            "middle": 4.62,
+            "ring": 5.94,
+            "pinky": 4.82
+          }
+        },
+        "r": {
+          "side": "r",
+          "minTipToPalmClearanceMm": 4.11,
+          "maxPalmPenetrationMm": 0,
+          "minAdjacentFingerClearanceMm": 0.5,
+          "minThumbToFingerClearanceMm": -3.92,
+          "thumbOutsideIndex": true,
+          "fingerClearancesMm": {
+            "index": 4.11,
+            "middle": 4.62,
+            "ring": 5.94,
+            "pinky": 4.82
+          }
+        }
+      },
+      "大手掌厚指 (92%) 100%握拳": {
+        "l": {
+          "side": "l",
+          "minTipToPalmClearanceMm": 0.66,
+          "maxPalmPenetrationMm": 0,
+          "minAdjacentFingerClearanceMm": 0.68,
+          "minThumbToFingerClearanceMm": 2.9,
+          "thumbOutsideIndex": true,
+          "fingerClearancesMm": {
+            "index": 2.37,
+            "middle": 4.11,
+            "ring": 2.09,
+            "pinky": 0.66
+          }
+        },
+        "r": {
+          "side": "r",
+          "minTipToPalmClearanceMm": 0.66,
+          "maxPalmPenetrationMm": 0,
+          "minAdjacentFingerClearanceMm": 0.68,
+          "minThumbToFingerClearanceMm": 2.9,
+          "thumbOutsideIndex": true,
+          "fingerClearancesMm": {
+            "index": 2.37,
+            "middle": 4.11,
+            "ring": 2.09,
+            "pinky": 0.66
+          }
+        }
+      }
+    },
+    "lockProtectedRandomizer": {
+      "before": 174,
+      "after": 174,
+      "lockPreserved": true
+    },
+    "mobileHorizontalOverflow": {
+      "portrait": false,
+      "landscape": false
+    }
+  },
+  "measurements": {
+    "adultMale": {
+      "meas": {
+        "shoulderWidthMm": 534.9,
+        "upperArmWidthMm": 104.1,
+        "eyeSpacingMm": 58.8,
+        "noseProjectionMm": 118.3,
+        "heightMm": 1740,
+        "chestCircumferenceMm": 1161,
+        "waistCircumferenceMm": 742,
+        "hipCircumferenceMm": 868.2,
+        "armLengthMm": 524.1,
+        "legLengthMm": 937,
+        "handLengthMm": 208.7,
+        "footLengthMm": 271.5,
+        "headBodyRatio": 7.87
+      },
+      "soleL": 0,
+      "soleR": 0
+    },
+    "adultFemale": {
+      "bindings": {
+        "ok": true,
+        "missingMeshes": [],
+        "missingTargets": [],
+        "missingBones": [],
+        "meshCount": 7,
+        "boneCount": 57,
+        "targetCount": 10
+      },
+      "meas": {
+        "shoulderWidthMm": 462.3,
+        "upperArmWidthMm": 85.4,
+        "eyeSpacingMm": 57.7,
+        "noseProjectionMm": 107.3,
+        "heightMm": 1630,
+        "chestCircumferenceMm": 1108,
+        "waistCircumferenceMm": 741.7,
+        "hipCircumferenceMm": 915.4,
+        "armLengthMm": 458.3,
+        "legLengthMm": 852.1,
+        "handLengthMm": 169.4,
+        "footLengthMm": 235.2,
+        "headBodyRatio": 7.2
+      },
+      "soleL": 0,
+      "soleR": 0
+    },
+    "neutralDemo": {
+      "bindings": {
+        "ok": true,
+        "missingMeshes": [],
+        "missingTargets": [],
+        "missingBones": [],
+        "meshCount": 7,
+        "boneCount": 53,
+        "targetCount": 10
+      },
+      "meas": {
+        "shoulderWidthMm": 445.2,
+        "upperArmWidthMm": 91.4,
+        "eyeSpacingMm": 61.6,
+        "noseProjectionMm": 113.5,
+        "heightMm": 1665.9,
+        "chestCircumferenceMm": 817.8,
+        "waistCircumferenceMm": 839.3,
+        "hipCircumferenceMm": 969.3,
+        "armLengthMm": 453.9,
+        "legLengthMm": 875,
+        "handLengthMm": 180,
+        "footLengthMm": 265.3,
+        "headBodyRatio": 7.09
+      }
+    },
+    "presets": {
+      "standard": {
+        "meas": {
+          "shoulderWidthMm": 534.9,
+          "upperArmWidthMm": 104.1,
+          "eyeSpacingMm": 58.8,
+          "noseProjectionMm": 118.3,
+          "heightMm": 1740,
+          "chestCircumferenceMm": 1161,
+          "waistCircumferenceMm": 742,
+          "hipCircumferenceMm": 868.2,
+          "armLengthMm": 524.1,
+          "legLengthMm": 937,
+          "handLengthMm": 208.7,
+          "footLengthMm": 271.5,
+          "headBodyRatio": 7.87
+        },
+        "soleL": 0
+      },
+      "slim": {
+        "meas": {
+          "shoulderWidthMm": 487.8,
+          "upperArmWidthMm": 74.3,
+          "eyeSpacingMm": 57.5,
+          "noseProjectionMm": 112.5,
+          "heightMm": 1740,
+          "chestCircumferenceMm": 833,
+          "waistCircumferenceMm": 489.4,
+          "hipCircumferenceMm": 583.2,
+          "armLengthMm": 524.1,
+          "legLengthMm": 941.8,
+          "handLengthMm": 208.7,
+          "footLengthMm": 271.5,
+          "headBodyRatio": 7.88
+        },
+        "soleL": 0
+      },
+      "lean": {
+        "meas": {
+          "shoulderWidthMm": 558.6,
+          "upperArmWidthMm": 107.1,
+          "eyeSpacingMm": 57.4,
+          "noseProjectionMm": 115.3,
+          "heightMm": 1740,
+          "chestCircumferenceMm": 1193.7,
+          "waistCircumferenceMm": 528.8,
+          "hipCircumferenceMm": 689.9,
+          "armLengthMm": 524.1,
+          "legLengthMm": 940,
+          "handLengthMm": 208.7,
+          "footLengthMm": 271.5,
+          "headBodyRatio": 7.88
+        },
+        "soleL": 0
+      },
+      "athletic": {
+        "meas": {
+          "shoulderWidthMm": 586,
+          "upperArmWidthMm": 122.2,
+          "eyeSpacingMm": 58.1,
+          "noseProjectionMm": 117.8,
+          "heightMm": 1740,
+          "chestCircumferenceMm": 1287.9,
+          "waistCircumferenceMm": 652.4,
+          "hipCircumferenceMm": 839.8,
+          "armLengthMm": 524.1,
+          "legLengthMm": 938.5,
+          "handLengthMm": 208.7,
+          "footLengthMm": 271.5,
+          "headBodyRatio": 7.89
+        },
+        "soleL": 0
+      },
+      "gymnast": {
+        "meas": {
+          "shoulderWidthMm": 601.6,
+          "upperArmWidthMm": 134.5,
+          "eyeSpacingMm": 58.6,
+          "noseProjectionMm": 118.9,
+          "heightMm": 1715.7,
+          "chestCircumferenceMm": 1363.7,
+          "waistCircumferenceMm": 605.6,
+          "hipCircumferenceMm": 776.5,
+          "armLengthMm": 524.1,
+          "legLengthMm": 921.2,
+          "handLengthMm": 208.7,
+          "footLengthMm": 271.5,
+          "headBodyRatio": 7.72
+        },
+        "soleL": 0
+      },
+      "swimmer": {
+        "meas": {
+          "shoulderWidthMm": 595.7,
+          "upperArmWidthMm": 109.1,
+          "eyeSpacingMm": 56.2,
+          "noseProjectionMm": 113.6,
+          "heightMm": 1752.6,
+          "chestCircumferenceMm": 1236.4,
+          "waistCircumferenceMm": 614.8,
+          "hipCircumferenceMm": 751.9,
+          "armLengthMm": 561,
+          "legLengthMm": 951,
+          "handLengthMm": 217.7,
+          "footLengthMm": 284.3,
+          "headBodyRatio": 8.04
+        },
+        "soleL": 0
+      },
+      "bodybuilder": {
+        "meas": {
+          "shoulderWidthMm": 666.5,
+          "upperArmWidthMm": 151.6,
+          "eyeSpacingMm": 57.1,
+          "noseProjectionMm": 119.4,
+          "heightMm": 1740,
+          "chestCircumferenceMm": 1561.3,
+          "waistCircumferenceMm": 538.4,
+          "hipCircumferenceMm": 777.1,
+          "armLengthMm": 524.1,
+          "legLengthMm": 940,
+          "handLengthMm": 208.7,
+          "footLengthMm": 271.5,
+          "headBodyRatio": 7.89
+        },
+        "soleL": 0
+      },
+      "powerlifter": {
+        "meas": {
+          "shoulderWidthMm": 681,
+          "upperArmWidthMm": 147.4,
+          "eyeSpacingMm": 59.4,
+          "noseProjectionMm": 126.3,
+          "heightMm": 1740,
+          "chestCircumferenceMm": 1614.3,
+          "waistCircumferenceMm": 1052.2,
+          "hipCircumferenceMm": 1248.6,
+          "armLengthMm": 524.1,
+          "legLengthMm": 936.2,
+          "handLengthMm": 208.7,
+          "footLengthMm": 271.5,
+          "headBodyRatio": 7.89
+        },
+        "soleL": 0
+      },
+      "stocky": {
+        "meas": {
+          "shoulderWidthMm": 610.5,
+          "upperArmWidthMm": 127.2,
+          "eyeSpacingMm": 59.1,
+          "noseProjectionMm": 122.7,
+          "heightMm": 1740,
+          "chestCircumferenceMm": 1358.7,
+          "waistCircumferenceMm": 895,
+          "hipCircumferenceMm": 1079.1,
+          "armLengthMm": 524.1,
+          "legLengthMm": 935.9,
+          "handLengthMm": 208.7,
+          "footLengthMm": 271.5,
+          "headBodyRatio": 7.88
+        },
+        "soleL": 0
+      },
+      "curvyRound": {
+        "meas": {
+          "shoulderWidthMm": 553.4,
+          "upperArmWidthMm": 126.8,
+          "eyeSpacingMm": 60.4,
+          "noseProjectionMm": 123.5,
+          "heightMm": 1740,
+          "chestCircumferenceMm": 1298.9,
+          "waistCircumferenceMm": 1296,
+          "hipCircumferenceMm": 1408.2,
+          "armLengthMm": 524.1,
+          "legLengthMm": 936.9,
+          "handLengthMm": 208.7,
+          "footLengthMm": 271.5,
+          "headBodyRatio": 7.88
+        },
+        "soleL": 0
+      }
+    }
+  },
+  "fps": {
+    "renderer": "ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "desktop1440x900": 39,
+    "mobile440x956Sim": 52,
+    "swiftShaderSoftwareDesktop": 10
+  },
+  "screenshots": [
+    "01-adult-male-prototype.png",
+    "02-adult-female-prototype.png",
+    "03-neutral-prototype.png",
+    "04-ten-body-presets.png",
+    "05-muscle-min-mid-max.png",
+    "06-bodyfat-min-mid-max.png",
+    "07-height-and-head-ratio.png",
+    "08-varied-faces.png",
+    "09-skin-tones-appearance.png",
+    "10-same-char-diff-poses.png",
+    "11-diff-bodies-same-pose.png",
+    "12-varied-hand-fist-closeup.png",
+    "13-corrected-arms-crossed.png",
+    "14-corrected-hands-on-hips.png",
+    "15-corrected-combat-stance.png",
+    "16-full-param-data-table.png",
+    "17-mobile-portrait-landscape.png",
+    "18-tablet-portrait-landscape.png"
+  ],
+  "consoleErrors": [],
+  "passed": true
+}
