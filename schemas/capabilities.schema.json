@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jimmy-508.github.io/J-Genesis/schemas/capabilities.schema.json",
+  "title": "J-Genesis Exchange Capabilities",
+  "type": "object",
+  "required": ["format", "version", "characterId", "capabilities"],
+  "properties": {
+    "format": { "const": "jgenesis-capabilities" },
+    "version": { "type": "integer", "minimum": 1 },
+    "characterId": { "type": "string" },
+    "grade": { "enum": ["A", "B", "C", "D"] },
+    "triangleCount": { "type": "integer", "minimum": 0 },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "status"],
+        "properties": {
+          "id": {
+            "enum": ["mesh", "skeleton", "pose", "proportions", "localSculpt", "morphTargets", "materials", "animation", "exchangeData"]
+          },
+          "status": { "enum": ["full", "partial", "calibration", "unsupported"] },
+          "note": { "type": "string" }
+        }
+      }
+    }
+  }
+}

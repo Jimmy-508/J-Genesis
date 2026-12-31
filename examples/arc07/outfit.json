@@ -1,0 +1,7 @@
+{
+  "format": "jgenesis-outfit",
+  "version": 1,
+  "characterId": "JG-EXT-ARC07-EXAMPLE",
+  "slots": [],
+  "note": "ARC-07 為單一蒙皮網格、無獨立服裝件；服裝應以 Body/Head/Hair/Top/Bottom/Shoes/Accessories 等槽位交付獨立網格與綁定骨架名稱。"
+}

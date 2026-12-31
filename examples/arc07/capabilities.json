@@ -1,0 +1,48 @@
+{
+  "format": "jgenesis-capabilities",
+  "version": 1,
+  "characterId": "JG-EXT-ARC07-EXAMPLE",
+  "grade": "A",
+  "triangleCount": 123900,
+  "capabilities": [
+    {
+      "id": "mesh",
+      "status": "full"
+    },
+    {
+      "id": "skeleton",
+      "status": "full"
+    },
+    {
+      "id": "pose",
+      "status": "full"
+    },
+    {
+      "id": "proportions",
+      "status": "full"
+    },
+    {
+      "id": "localSculpt",
+      "status": "full"
+    },
+    {
+      "id": "morphTargets",
+      "status": "partial",
+      "note": "模型不含 morph targets"
+    },
+    {
+      "id": "materials",
+      "status": "full"
+    },
+    {
+      "id": "animation",
+      "status": "unsupported",
+      "note": "模型不含動畫片段；播放器列後續階段"
+    },
+    {
+      "id": "exchangeData",
+      "status": "full",
+      "note": "本範例包即交換資料"
+    }
+  ]
+}

@@ -1,0 +1,151 @@
+{
+  "format": "jgenesis-materials",
+  "version": 1,
+  "characterId": "JG-EXT-ARC07-EXAMPLE",
+  "materials": [
+    {
+      "index": 0,
+      "name": "Porcelain",
+      "baseColorFactor": [
+        0.8591735696585323,
+        0.8199637053235279,
+        0.7011695015314021,
+        1
+      ],
+      "metallicFactor": 0.24,
+      "roughnessFactor": 0.29,
+      "emissiveFactor": [
+        0,
+        0,
+        0
+      ],
+      "hasBaseColorTexture": false
+    },
+    {
+      "index": 1,
+      "name": "Thermal",
+      "baseColorFactor": [
+        0.006040593654849813,
+        0.009696328701658229,
+        0.017936433339950233,
+        1
+      ],
+      "metallicFactor": 0.09,
+      "roughnessFactor": 0.63,
+      "emissiveFactor": [
+        0,
+        0,
+        0
+      ],
+      "hasBaseColorTexture": false
+    },
+    {
+      "index": 2,
+      "name": "Titanium",
+      "baseColorFactor": [
+        0.06381487094867724,
+        0.08464151072542946,
+        0.12198571316961948,
+        1
+      ],
+      "metallicFactor": 0.8,
+      "roughnessFactor": 0.32,
+      "emissiveFactor": [
+        0,
+        0,
+        0
+      ],
+      "hasBaseColorTexture": false
+    },
+    {
+      "index": 3,
+      "name": "Signal",
+      "baseColorFactor": [
+        1,
+        0.08464151072542946,
+        0.005028203456855535,
+        1
+      ],
+      "metallicFactor": 0.28,
+      "roughnessFactor": 0.26,
+      "emissiveFactor": [
+        0,
+        0,
+        0
+      ],
+      "hasBaseColorTexture": false
+    },
+    {
+      "index": 4,
+      "name": "Eclipse",
+      "baseColorFactor": [
+        0.0003671362698159426,
+        0.00455975492252602,
+        0.017936433339950233,
+        1
+      ],
+      "metallicFactor": 0.65,
+      "roughnessFactor": 0.13,
+      "emissiveFactor": [
+        0,
+        0,
+        0
+      ],
+      "hasBaseColorTexture": false
+    },
+    {
+      "index": 5,
+      "name": "Beacon",
+      "baseColorFactor": [
+        0.1390224537347025,
+        1,
+        1,
+        1
+      ],
+      "metallicFactor": 0.16,
+      "roughnessFactor": 0.18,
+      "emissiveFactor": [
+        0.09,
+        0.94,
+        1
+      ],
+      "hasBaseColorTexture": false
+    },
+    {
+      "index": 6,
+      "name": "Brass",
+      "baseColorFactor": [
+        0.6186857274987796,
+        0.3157627437363971,
+        0.09626612306333969,
+        1
+      ],
+      "metallicFactor": 0.84,
+      "roughnessFactor": 0.26,
+      "emissiveFactor": [
+        0,
+        0,
+        0
+      ],
+      "hasBaseColorTexture": false
+    },
+    {
+      "index": 7,
+      "name": "Carbon",
+      "baseColorFactor": [
+        0.013473396940142641,
+        0.02422294206753424,
+        0.04777575355617064,
+        1
+      ],
+      "metallicFactor": 0.53,
+      "roughnessFactor": 0.34,
+      "emissiveFactor": [
+        0,
+        0,
+        0
+      ],
+      "hasBaseColorTexture": false
+    }
+  ]
+}

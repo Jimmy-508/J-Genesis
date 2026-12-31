@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jimmy-508.github.io/J-Genesis/schemas/landmarks.schema.json",
+  "title": "J-Genesis Exchange Landmarks",
+  "type": "object",
+  "required": ["format", "version", "characterId", "landmarks"],
+  "properties": {
+    "format": { "const": "jgenesis-landmarks" },
+    "version": { "type": "integer", "minimum": 1 },
+    "characterId": { "type": "string" },
+    "space": { "enum": ["model-rest-world", "bind"] },
+    "landmarks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "source", "position"],
+        "properties": {
+          "id": { "type": "string" },
+          "source": { "enum": ["joint", "mesh-extreme", "manual", "estimated"] },
+          "position": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+        }
+      }
+    }
+  }
+}

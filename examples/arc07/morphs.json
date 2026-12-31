@@ -1,0 +1,7 @@
+{
+  "format": "jgenesis-morphs",
+  "version": 1,
+  "characterId": "JG-EXT-ARC07-EXAMPLE",
+  "targets": [],
+  "note": "ARC-07 不含 morph targets；表情與塑形 morph 應以具名 target 陣列交付，權重範圍 0..1，頂點 delta 與 character.binding 的頂點順序綁定。"
+}

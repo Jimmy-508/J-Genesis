@@ -1,0 +1,807 @@
+{
+  "format": "jgenesis-skeleton",
+  "version": 1,
+  "characterId": "JG-EXT-ARC07-EXAMPLE",
+  "rigFamily": "mpfb-game-rig-57",
+  "boneCount": 57,
+  "bones": [
+    {
+      "name": "Root",
+      "parent": "HumanRoot",
+      "restLocalPosition": [
+        0,
+        0.0003990533812750386,
+        0
+      ],
+      "restWorldPosition": [
+        0,
+        0.0004,
+        0
+      ]
+    },
+    {
+      "name": "pelvis",
+      "parent": "Root",
+      "restLocalPosition": [
+        4.336808689942018e-20,
+        0.9386181591757705,
+        0.004343947171898766
+      ],
+      "restWorldPosition": [
+        0,
+        0.939,
+        0.0043
+      ]
+    },
+    {
+      "name": "thigh_l",
+      "parent": "pelvis",
+      "restLocalPosition": [
+        0.10293579620730187,
+        -0.010488842189877001,
+        -0.010741077617203705
+      ],
+      "restWorldPosition": [
+        0.1029,
+        0.9285,
+        -0.0064
+      ]
+    },
+    {
+      "name": "calf_l",
+      "parent": "thigh_l",
+      "restLocalPosition": [
+        0.04136180638915776,
+        -0.4244970001555798,
+        0.03235874524616235
+      ],
+      "restWorldPosition": [
+        0.1443,
+        0.504,
+        0.026
+      ]
+    },
+    {
+      "name": "foot_l",
+      "parent": "calf_l",
+      "restLocalPosition": [
+        0.05215085323606691,
+        -0.43238661716913274,
+        -0.012091033397870246
+      ],
+      "restWorldPosition": [
+        0.1964,
+        0.0716,
+        0.0139
+      ]
+    },
+    {
+      "name": "ball_l",
+      "parent": "foot_l",
+      "restLocalPosition": [
+        0.003881779957820519,
+        -0.06337193304867927,
+        0.12547340912391086
+      ],
+      "restWorldPosition": [
+        0.2003,
+        0.0083,
+        0.1393
+      ]
+    },
+    {
+      "name": "thigh_r",
+      "parent": "pelvis",
+      "restLocalPosition": [
+        -0.10293579620730187,
+        -0.010488842189877001,
+        -0.010741077617203705
+      ],
+      "restWorldPosition": [
+        -0.1029,
+        0.9285,
+        -0.0064
+      ]
+    },
+    {
+      "name": "calf_r",
+      "parent": "thigh_r",
+      "restLocalPosition": [
+        -0.04136180638915776,
+        -0.4244970001555798,
+        0.03235874524616235
+      ],
+      "restWorldPosition": [
+        -0.1443,
+        0.504,
+        0.026
+      ]
+    },
+    {
+      "name": "foot_r",
+      "parent": "calf_r",
+      "restLocalPosition": [
+        -0.05215085323606691,
+        -0.43238661716913274,
+        -0.012091033397870246
+      ],
+      "restWorldPosition": [
+        -0.1964,
+        0.0716,
+        0.0139
+      ]
+    },
+    {
+      "name": "ball_r",
+      "parent": "foot_r",
+      "restLocalPosition": [
+        -0.003881779957820519,
+        -0.06337193304867927,
+        0.12547340912391086
+      ],
+      "restWorldPosition": [
+        -0.2003,
+        0.0083,
+        0.1393
+      ]
+    },
+    {
+      "name": "spine_01",
+      "parent": "pelvis",
+      "restLocalPosition": [
+        -2.168404344971009e-19,
+        0.07773707519706807,
+        -0.031764164500069136
+      ],
+      "restWorldPosition": [
+        0,
+        1.0168,
+        -0.0274
+      ]
+    },
+    {
+      "name": "spine_02",
+      "parent": "spine_01",
+      "restLocalPosition": [
+        3.4694469519536144e-19,
+        0.05946467324713045,
+        0.008364936281288895
+      ],
+      "restWorldPosition": [
+        0,
+        1.0762,
+        -0.0191
+      ]
+    },
+    {
+      "name": "spine_03",
+      "parent": "spine_02",
+      "restLocalPosition": [
+        -1.7347234759768072e-19,
+        0.055438038998755435,
+        -0.009558285403125429
+      ],
+      "restWorldPosition": [
+        0,
+        1.1317,
+        -0.0286
+      ]
+    },
+    {
+      "name": "clavicle_l",
+      "parent": "spine_03",
+      "restLocalPosition": [
+        0.02274426948209099,
+        0.2827811458304521,
+        0.05000072524547086
+      ],
+      "restWorldPosition": [
+        0.0227,
+        1.4144,
+        0.0214
+      ]
+    },
+    {
+      "name": "clavicle_r",
+      "parent": "spine_03",
+      "restLocalPosition": [
+        -0.02274426948209099,
+        0.2827811458304521,
+        0.05000072524547086
+      ],
+      "restWorldPosition": [
+        -0.0227,
+        1.4144,
+        0.0214
+      ]
+    },
+    {
+      "name": "upperarm_l",
+      "parent": "clavicle_l",
+      "restLocalPosition": [
+        0.18274304636288197,
+        -0.0296368577133177,
+        -0.00430299457198173
+      ],
+      "restWorldPosition": [
+        0.2055,
+        1.3848,
+        0.0171
+      ]
+    },
+    {
+      "name": "lowerarm_l",
+      "parent": "upperarm_l",
+      "restLocalPosition": [
+        0.17004861288203563,
+        -0.19104914844074106,
+        -0.0018918625881620965
+      ],
+      "restWorldPosition": [
+        0.3755,
+        1.1938,
+        0.0152
+      ]
+    },
+    {
+      "name": "hand_l",
+      "parent": "lowerarm_l",
+      "restLocalPosition": [
+        0.13431410518946196,
+        -0.12788260206057256,
+        0.19110092957405603
+      ],
+      "restWorldPosition": [
+        0.5099,
+        1.0659,
+        0.2063
+      ]
+    },
+    {
+      "name": "upperarm_r",
+      "parent": "clavicle_r",
+      "restLocalPosition": [
+        -0.18274304636288197,
+        -0.0296368577133177,
+        -0.00430299457198173
+      ],
+      "restWorldPosition": [
+        -0.2055,
+        1.3848,
+        0.0171
+      ]
+    },
+    {
+      "name": "lowerarm_r",
+      "parent": "upperarm_r",
+      "restLocalPosition": [
+        -0.17004861288203563,
+        -0.19104914844074106,
+        -0.0018918625881620965
+      ],
+      "restWorldPosition": [
+        -0.3755,
+        1.1938,
+        0.0152
+      ]
+    },
+    {
+      "name": "hand_r",
+      "parent": "lowerarm_r",
+      "restLocalPosition": [
+        -0.13431410518946196,
+        -0.12788260206057256,
+        0.19110092957405603
+      ],
+      "restWorldPosition": [
+        -0.5099,
+        1.0659,
+        0.2063
+      ]
+    },
+    {
+      "name": "neck_01",
+      "parent": "spine_03",
+      "restLocalPosition": [
+        0,
+        0.3572286235306319,
+        0.03927633225003456
+      ],
+      "restWorldPosition": [
+        0,
+        1.4889,
+        0.0107
+      ]
+    },
+    {
+      "name": "head",
+      "parent": "neck_01",
+      "restLocalPosition": [
+        0,
+        0.09658327292214075,
+        0.036874035403125435
+      ],
+      "restWorldPosition": [
+        0,
+        1.5855,
+        0.0475
+      ]
+    },
+    {
+      "name": "index_01_l",
+      "parent": "hand_l",
+      "restLocalPosition": [
+        0.03020468669616916,
+        -0.04082016424076884,
+        0.1055351098050063
+      ],
+      "restWorldPosition": [
+        0.5401,
+        1.025,
+        0.3118
+      ]
+    },
+    {
+      "name": "index_01_r",
+      "parent": "hand_r",
+      "restLocalPosition": [
+        -0.03020468669616916,
+        -0.04082016424076884,
+        0.1055351098050063
+      ],
+      "restWorldPosition": [
+        -0.5401,
+        1.025,
+        0.3118
+      ]
+    },
+    {
+      "name": "index_02_l",
+      "parent": "index_01_l",
+      "restLocalPosition": [
+        0.003638526690637578,
+        -0.015719707388328175,
+        0.02341057272507252
+      ],
+      "restWorldPosition": [
+        0.5437,
+        1.0093,
+        0.3352
+      ]
+    },
+    {
+      "name": "index_02_r",
+      "parent": "index_01_r",
+      "restLocalPosition": [
+        -0.003638526690637578,
+        -0.015719707388328175,
+        0.02341057272507252
+      ],
+      "restWorldPosition": [
+        -0.5437,
+        1.0093,
+        0.3352
+      ]
+    },
+    {
+      "name": "index_03_l",
+      "parent": "index_02_l",
+      "restLocalPosition": [
+        -0.0005684468953118804,
+        -0.017234989524270383,
+        0.018752082526621472
+      ],
+      "restWorldPosition": [
+        0.5431,
+        0.9921,
+        0.354
+      ]
+    },
+    {
+      "name": "index_03_r",
+      "parent": "index_02_r",
+      "restLocalPosition": [
+        0.0005684468953118804,
+        -0.017234989524270383,
+        0.018752082526621472
+      ],
+      "restWorldPosition": [
+        -0.5431,
+        0.9921,
+        0.354
+      ]
+    },
+    {
+      "name": "middle_01_l",
+      "parent": "hand_l",
+      "restLocalPosition": [
+        0.04813951567902075,
+        -0.053671476749412195,
+        0.08669116889088646
+      ],
+      "restWorldPosition": [
+        0.558,
+        1.0122,
+        0.293
+      ]
+    },
+    {
+      "name": "middle_01_r",
+      "parent": "hand_r",
+      "restLocalPosition": [
+        -0.04813951567902075,
+        -0.053671476749412195,
+        0.08669116889088646
+      ],
+      "restWorldPosition": [
+        -0.558,
+        1.0122,
+        0.293
+      ]
+    },
+    {
+      "name": "middle_02_l",
+      "parent": "middle_01_l",
+      "restLocalPosition": [
+        0.008021447310192276,
+        -0.027549464337574436,
+        0.023466768531323456
+      ],
+      "restWorldPosition": [
+        0.566,
+        0.9846,
+        0.3165
+      ]
+    },
+    {
+      "name": "middle_02_r",
+      "parent": "middle_01_r",
+      "restLocalPosition": [
+        -0.008021447310192276,
+        -0.027549464337574436,
+        0.023466768531323456
+      ],
+      "restWorldPosition": [
+        -0.566,
+        0.9846,
+        0.3165
+      ]
+    },
+    {
+      "name": "middle_03_l",
+      "parent": "middle_02_l",
+      "restLocalPosition": [
+        0.0029597412875120854,
+        -0.02273973966256393,
+        0.01957544091411978
+      ],
+      "restWorldPosition": [
+        0.569,
+        0.9619,
+        0.336
+      ]
+    },
+    {
+      "name": "middle_03_r",
+      "parent": "middle_02_r",
+      "restLocalPosition": [
+        -0.0029597412875120854,
+        -0.02273973966256393,
+        0.01957544091411978
+      ],
+      "restWorldPosition": [
+        -0.569,
+        0.9619,
+        0.336
+      ]
+    },
+    {
+      "name": "pinky_01_l",
+      "parent": "hand_l",
+      "restLocalPosition": [
+        0.05816216002281838,
+        -0.07297398165883007,
+        0.046972204000138296
+      ],
+      "restWorldPosition": [
+        0.568,
+        0.9929,
+        0.2533
+      ]
+    },
+    {
+      "name": "pinky_01_r",
+      "parent": "hand_r",
+      "restLocalPosition": [
+        -0.05816216002281838,
+        -0.07297398165883007,
+        0.046972204000138296
+      ],
+      "restWorldPosition": [
+        -0.568,
+        0.9929,
+        0.2533
+      ]
+    },
+    {
+      "name": "pinky_02_l",
+      "parent": "pinky_01_l",
+      "restLocalPosition": [
+        0.006510511305490296,
+        -0.02056877615475028,
+        0.009115761443783732
+      ],
+      "restWorldPosition": [
+        0.5745,
+        0.9723,
+        0.2624
+      ]
+    },
+    {
+      "name": "pinky_02_r",
+      "parent": "pinky_01_r",
+      "restLocalPosition": [
+        -0.006510511305490296,
+        -0.02056877615475028,
+        0.009115761443783732
+      ],
+      "restWorldPosition": [
+        -0.5745,
+        0.9723,
+        0.2624
+      ]
+    },
+    {
+      "name": "pinky_03_l",
+      "parent": "pinky_02_l",
+      "restLocalPosition": [
+        0.0018483872562576886,
+        -0.01560411111879434,
+        0.006790967051583441
+      ],
+      "restWorldPosition": [
+        0.5764,
+        0.9567,
+        0.2692
+      ]
+    },
+    {
+      "name": "pinky_03_r",
+      "parent": "pinky_02_r",
+      "restLocalPosition": [
+        -0.0018483872562576886,
+        -0.01560411111879434,
+        0.006790967051583441
+      ],
+      "restWorldPosition": [
+        -0.5764,
+        0.9567,
+        0.2692
+      ]
+    },
+    {
+      "name": "ring_01_l",
+      "parent": "hand_l",
+      "restLocalPosition": [
+        0.05654077045014505,
+        -0.06259537190568398,
+        0.06805260406582775
+      ],
+      "restWorldPosition": [
+        0.5664,
+        1.0033,
+        0.2743
+      ]
+    },
+    {
+      "name": "ring_01_r",
+      "parent": "hand_r",
+      "restLocalPosition": [
+        -0.05654077045014505,
+        -0.06259537190568398,
+        0.06805260406582775
+      ],
+      "restWorldPosition": [
+        -0.5664,
+        1.0033,
+        0.2743
+      ]
+    },
+    {
+      "name": "ring_02_l",
+      "parent": "ring_01_l",
+      "restLocalPosition": [
+        0.010298515938321096,
+        -0.026263394620384406,
+        0.01644816762895862
+      ],
+      "restWorldPosition": [
+        0.5767,
+        0.977,
+        0.2908
+      ]
+    },
+    {
+      "name": "ring_02_r",
+      "parent": "ring_01_r",
+      "restLocalPosition": [
+        -0.010298515938321096,
+        -0.026263394620384406,
+        0.01644816762895862
+      ],
+      "restWorldPosition": [
+        -0.5767,
+        0.977,
+        0.2908
+      ]
+    },
+    {
+      "name": "ring_03_l",
+      "parent": "ring_02_l",
+      "restLocalPosition": [
+        0.0047706218711106585,
+        -0.022410309379753857,
+        0.014782351178951658
+      ],
+      "restWorldPosition": [
+        0.5815,
+        0.9546,
+        0.3056
+      ]
+    },
+    {
+      "name": "ring_03_r",
+      "parent": "ring_02_r",
+      "restLocalPosition": [
+        -0.0047706218711106585,
+        -0.022410309379753857,
+        0.014782351178951658
+      ],
+      "restWorldPosition": [
+        -0.5815,
+        0.9546,
+        0.3056
+      ]
+    },
+    {
+      "name": "thumb_01_l",
+      "parent": "hand_l",
+      "restLocalPosition": [
+        0.0010946913117133583,
+        -0.006733107713317921,
+        0.04883445413843174
+      ],
+      "restWorldPosition": [
+        0.5109,
+        1.0591,
+        0.2551
+      ]
+    },
+    {
+      "name": "thumb_01_r",
+      "parent": "hand_r",
+      "restLocalPosition": [
+        -0.0010946913117133583,
+        -0.006733107713317921,
+        0.04883445413843174
+      ],
+      "restWorldPosition": [
+        -0.5109,
+        1.0591,
+        0.2551
+      ]
+    },
+    {
+      "name": "thumb_02_l",
+      "parent": "thumb_01_l",
+      "restLocalPosition": [
+        -0.022793636720370603,
+        -0.008553782412529243,
+        0.023379696636011582
+      ],
+      "restWorldPosition": [
+        0.4882,
+        1.0506,
+        0.2785
+      ]
+    },
+    {
+      "name": "thumb_02_r",
+      "parent": "thumb_01_r",
+      "restLocalPosition": [
+        0.022793636720370603,
+        -0.008553782412529243,
+        0.023379696636011582
+      ],
+      "restWorldPosition": [
+        -0.4882,
+        1.0506,
+        0.2785
+      ]
+    },
+    {
+      "name": "thumb_03_l",
+      "parent": "thumb_02_l",
+      "restLocalPosition": [
+        -0.013657150878163438,
+        -0.013990508314894123,
+        0.03490841382588861
+      ],
+      "restWorldPosition": [
+        0.4745,
+        1.0366,
+        0.3134
+      ]
+    },
+    {
+      "name": "thumb_03_r",
+      "parent": "thumb_02_r",
+      "restLocalPosition": [
+        0.013657150878163438,
+        -0.013990508314894123,
+        0.03490841382588861
+      ],
+      "restWorldPosition": [
+        -0.4745,
+        1.0366,
+        0.3134
+      ]
+    },
+    {
+      "name": "upperarm_twist_l",
+      "parent": "upperarm_l",
+      "restLocalPosition": [
+        0.0850243064410178,
+        -0.09552457422037053,
+        -0.0009459312940810483
+      ],
+      "restWorldPosition": [
+        0.2905,
+        1.2893,
+        0.0161
+      ]
+    },
+    {
+      "name": "upperarm_twist_r",
+      "parent": "upperarm_r",
+      "restLocalPosition": [
+        -0.0850243064410178,
+        -0.09552457422037053,
+        -0.0009459312940810483
+      ],
+      "restWorldPosition": [
+        -0.2905,
+        1.2893,
+        0.0161
+      ]
+    },
+    {
+      "name": "lowerarm_twist_l",
+      "parent": "lowerarm_l",
+      "restLocalPosition": [
+        0.06715705259473098,
+        -0.06394130103028628,
+        0.09555046478702803
+      ],
+      "restWorldPosition": [
+        0.4427,
+        1.1298,
+        0.1107
+      ]
+    },
+    {
+      "name": "lowerarm_twist_r",
+      "parent": "lowerarm_r",
+      "restLocalPosition": [
+        -0.06715705259473098,
+        -0.06394130103028628,
+        0.09555046478702803
+      ],
+      "restWorldPosition": [
+        -0.4427,
+        1.1298,
+        0.1107
+      ]
+    }
+  ]
+}

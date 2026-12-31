@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jimmy-508.github.io/J-Genesis/schemas/materials.schema.json",
+  "title": "J-Genesis Exchange Materials",
+  "type": "object",
+  "required": ["format", "version", "characterId", "materials"],
+  "properties": {
+    "format": { "const": "jgenesis-materials" },
+    "version": { "type": "integer", "minimum": 1 },
+    "characterId": { "type": "string" },
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "name"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "name": { "type": "string" },
+          "baseColorFactor": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+          "metallicFactor": { "type": "number", "minimum": 0, "maximum": 1 },
+          "roughnessFactor": { "type": "number", "minimum": 0, "maximum": 1 },
+          "emissiveFactor": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "hasBaseColorTexture": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

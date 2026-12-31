@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jimmy-508.github.io/J-Genesis/schemas/skeleton.schema.json",
+  "title": "J-Genesis Exchange Skeleton",
+  "type": "object",
+  "required": ["format", "version", "characterId", "boneCount", "bones"],
+  "properties": {
+    "format": { "const": "jgenesis-skeleton" },
+    "version": { "type": "integer", "minimum": 1 },
+    "characterId": { "type": "string" },
+    "rigFamily": { "type": "string" },
+    "boneCount": { "type": "integer", "minimum": 0 },
+    "bones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "parent", "restLocalPosition", "restWorldPosition"],
+        "properties": {
+          "name": { "type": "string" },
+          "parent": { "type": ["string", "null"] },
+          "restLocalPosition": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "restWorldPosition": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+        }
+      }
+    }
+  }
+}

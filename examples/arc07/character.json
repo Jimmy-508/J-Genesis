@@ -1,0 +1,54 @@
+{
+  "format": "jgenesis-character",
+  "version": 1,
+  "characterId": "JG-EXT-ARC07-EXAMPLE",
+  "name": "ARC-07（交換規格範例）",
+  "source": {
+    "kind": "external",
+    "fileName": "ARC-07.glb",
+    "format": "GLB",
+    "byteLength": 4512868,
+    "sha256": "07a1c20f72befd0a3561fdfaf3b94906529780be50d96725b70b9ee9e08bbd22",
+    "generator": "ARC / 07",
+    "gltfVersion": "2.0"
+  },
+  "binding": {
+    "meshIndex": 0,
+    "primitives": [
+      {
+        "primitiveIndex": 0,
+        "vertexCount": 3200
+      },
+      {
+        "primitiveIndex": 1,
+        "vertexCount": 36384
+      },
+      {
+        "primitiveIndex": 2,
+        "vertexCount": 9472
+      },
+      {
+        "primitiveIndex": 3,
+        "vertexCount": 2528
+      },
+      {
+        "primitiveIndex": 4,
+        "vertexCount": 288
+      },
+      {
+        "primitiveIndex": 5,
+        "vertexCount": 2400
+      },
+      {
+        "primitiveIndex": 6,
+        "vertexCount": 800
+      },
+      {
+        "primitiveIndex": 7,
+        "vertexCount": 7552
+      }
+    ],
+    "vertexCount": 62624,
+    "note": "頂點層資料（regions/morphs/masks）以 mesh/primitive 索引與各 primitive 內的頂點順序綁定，並以模型 SHA-256 與逐 primitive 頂點數驗證一致性。"
+  }
+}

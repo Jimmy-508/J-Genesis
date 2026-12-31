@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jimmy-508.github.io/J-Genesis/schemas/morphs.schema.json",
+  "title": "J-Genesis Exchange Morphs",
+  "type": "object",
+  "required": ["format", "version", "characterId", "targets"],
+  "properties": {
+    "format": { "const": "jgenesis-morphs" },
+    "version": { "type": "integer", "minimum": 1 },
+    "characterId": { "type": "string" },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string" },
+          "category": { "enum": ["shape", "expression", "viseme", "other"] },
+          "weightRange": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "note": { "type": "string" }
+  }
+}

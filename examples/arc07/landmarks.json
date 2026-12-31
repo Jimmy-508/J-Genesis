@@ -1,0 +1,89 @@
+{
+  "format": "jgenesis-landmarks",
+  "version": 1,
+  "characterId": "JG-EXT-ARC07-EXAMPLE",
+  "space": "model-rest-world",
+  "landmarks": [
+    {
+      "id": "crown",
+      "source": "mesh-extreme",
+      "position": [
+        0.018,
+        1.727,
+        0.029
+      ]
+    },
+    {
+      "id": "headJoint",
+      "source": "joint",
+      "position": [
+        0,
+        1.5855,
+        0.0475
+      ]
+    },
+    {
+      "id": "pelvis",
+      "source": "joint",
+      "position": [
+        0,
+        0.939,
+        0.0043
+      ]
+    },
+    {
+      "id": "shoulder_l",
+      "source": "joint",
+      "position": [
+        0.2055,
+        1.3848,
+        0.0171
+      ]
+    },
+    {
+      "id": "shoulder_r",
+      "source": "joint",
+      "position": [
+        -0.2055,
+        1.3848,
+        0.0171
+      ]
+    },
+    {
+      "id": "handTip_l",
+      "source": "joint",
+      "position": [
+        0.569,
+        0.9619,
+        0.336
+      ]
+    },
+    {
+      "id": "handTip_r",
+      "source": "joint",
+      "position": [
+        -0.569,
+        0.9619,
+        0.336
+      ]
+    },
+    {
+      "id": "footBall_l",
+      "source": "joint",
+      "position": [
+        0.2003,
+        0.0083,
+        0.1393
+      ]
+    },
+    {
+      "id": "footBall_r",
+      "source": "joint",
+      "position": [
+        -0.2003,
+        0.0083,
+        0.1393
+      ]
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jimmy-508.github.io/J-Genesis/schemas/regions.schema.json",
+  "title": "J-Genesis Exchange Regions",
+  "type": "object",
+  "required": ["format", "version", "characterId", "method", "regions"],
+  "properties": {
+    "format": { "const": "jgenesis-regions" },
+    "version": { "type": "integer", "minimum": 1 },
+    "characterId": { "type": "string" },
+    "method": { "enum": ["skin-weight-dominant-influence", "manual", "hybrid"] },
+    "space": { "enum": ["bind", "rest-world"] },
+    "regions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "vertexCount", "centroid", "bounds"],
+        "properties": {
+          "id": { "type": "string" },
+          "vertexCount": { "type": "integer", "minimum": 0 },
+          "centroid": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "bounds": {
+            "type": "object",
+            "required": ["min", "max"],
+            "properties": {
+              "min": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "max": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

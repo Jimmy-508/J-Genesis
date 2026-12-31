@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jimmy-508.github.io/J-Genesis/schemas/outfit.schema.json",
+  "title": "J-Genesis Exchange Outfit",
+  "type": "object",
+  "required": ["format", "version", "characterId", "slots"],
+  "properties": {
+    "format": { "const": "jgenesis-outfit" },
+    "version": { "type": "integer", "minimum": 1 },
+    "characterId": { "type": "string" },
+    "slots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slot", "meshName"],
+        "properties": {
+          "slot": {
+            "enum": ["Body", "Head", "Eyes", "Hair", "Eyebrows", "Beard", "Top", "Bottom", "Coat", "Underwear", "Gloves", "Shoes", "Accessories"]
+          },
+          "meshName": { "type": "string" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "note": { "type": "string" }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jimmy-508.github.io/J-Genesis/schemas/character.schema.json",
+  "title": "J-Genesis Exchange Character",
+  "type": "object",
+  "required": ["format", "version", "characterId", "name", "source", "binding"],
+  "properties": {
+    "format": { "const": "jgenesis-character" },
+    "version": { "type": "integer", "minimum": 1 },
+    "characterId": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "source": {
+      "type": "object",
+      "required": ["kind", "fileName", "format", "byteLength", "sha256"],
+      "properties": {
+        "kind": { "enum": ["external", "native"] },
+        "fileName": { "type": "string" },
+        "format": { "enum": ["GLB", "GLTF", "VRM", "FBX", "OBJ"] },
+        "byteLength": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "generator": { "type": ["string", "null"] },
+        "gltfVersion": { "type": "string" }
+      }
+    },
+    "binding": {
+      "type": "object",
+      "required": ["meshIndex", "primitives", "vertexCount"],
+      "properties": {
+        "meshIndex": { "type": "integer", "minimum": 0 },
+        "primitives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["primitiveIndex", "vertexCount"],
+            "properties": {
+              "primitiveIndex": { "type": "integer", "minimum": 0 },
+              "vertexCount": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "vertexCount": { "type": "integer", "minimum": 0 },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}
