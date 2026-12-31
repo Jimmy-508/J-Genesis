@@ -2577,3 +2577,149 @@ html:-webkit-full-screen,
   line-height: 1.5;
   margin: 4px 0;
 }
+
+/* ================= External Model Import (Phase 1) ================= */
+.external-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ext-section {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  padding: 10px 12px;
+}
+
+.ext-title {
+  margin: 0 0 8px;
+  font-size: 0.92em;
+  color: var(--text-primary);
+}
+
+.ext-info-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86em;
+}
+
+.ext-info-table th {
+  text-align: left;
+  color: var(--text-muted);
+  font-weight: 500;
+  padding: 3px 8px 3px 0;
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.ext-info-table td {
+  color: var(--text-primary);
+  padding: 3px 0;
+  word-break: break-all;
+}
+
+.ext-reasons {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: 0.84em;
+  line-height: 1.55;
+}
+
+.ext-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ext-seg .chip-btn {
+  flex: 1 1 auto;
+  min-height: 34px;
+}
+
+.ext-note {
+  color: var(--text-muted);
+  font-size: 0.82em;
+  line-height: 1.5;
+  margin: 6px 0 0;
+}
+
+.ext-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ext-lib-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ext-lib-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  background: var(--bg-input);
+}
+
+.ext-lib-card.active {
+  border-color: var(--border-strong);
+}
+
+.ext-pose-badge {
+  align-self: center;
+  color: var(--text-secondary);
+  font-size: 0.8em;
+  white-space: nowrap;
+}
+
+.import-progress {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 13, 20, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.import-progress.drag-over {
+  background: rgba(38, 68, 140, 0.45);
+  outline: 2px dashed var(--border-strong);
+  outline-offset: -10px;
+}
+
+.import-progress-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 30px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}
+
+.import-spinner {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid var(--border-subtle);
+  border-top-color: var(--text-primary);
+  animation: ext-spin 0.8s linear infinite;
+}
+
+@keyframes ext-spin {
+  to { transform: rotate(360deg); }
+}
+
+.import-progress-text {
+  font-size: 0.92em;
+}

@@ -5,6 +5,10 @@ import { ViewportScene } from './viewer';
 import { SkeletonVisualizer } from './skeletonVisualizer';
 import { PoseEditorController } from './poseEditorUi';
 import { SculptEditorController, type HumanSubTab } from './sculptUi';
+import { ExternalModelController } from './externalRig';
+import { createExternalPoseDomain } from './externalModel';
+import { ExternalInfoPanel, ExternalPosePanel } from './externalUi';
+import { createDefaultAppearance } from './sculptSchema';
 import type { RandomizeScope } from './sculptSchema';
 import { buildCollisionSafeHandPose, type HandCollisionMetrics, type HandSide } from './handSolver';
 import { clampJointEulerDeg, getDefaultIkChains, JOINT_SPEC_BY_BONE } from './rigSchema';
@@ -44,6 +48,9 @@ import type {
   CameraPreset,
   CelStepMode,
   ControlKey,
+  ExternalCharacterData,
+  ExternalRootTransform,
+  ExternalViewMode,
   FontScalePercent,
   IkChainId,
   JModelDocument,
@@ -187,6 +194,22 @@ declare global {
       listCharacters: () => Promise<JModelDocument[]>;
       exportJModelText: (name?: string) => string;
       importJModelText: (raw: string) => Promise<{ ok: boolean; error?: string }>;
+      // External Model Import & Shared Skeleton System (Phase 1) verification API
+      importExternalModelFromUrl: (
+        url: string,
+        fileName: string
+      ) => Promise<{ ok: boolean; error?: string; grade?: string }>;
+      getExternalInfo: () => import('./externalModel').ExternalModelInfo | null;
+      isExternalActive: () => boolean;
+      setExternalViewMode: (mode: ExternalViewMode) => void;
+      applyExternalPosePreset: (presetId: string) => boolean;
+      applyExternalHandPreset: (side: 'l' | 'r', presetId: string) => boolean;
+      setExternalBoneRotation: (boneName: string, deg: [number, number, number]) => void;
+      getExternalBoneWorldPosition: (boneName: string) => [number, number, number] | null;
+      getExternalPose: () => PoseDomain | null;
+      exitExternalMode: () => void;
+      listExternalCharacters: () => Promise<JModelDocument[]>;
+      loadExternalCharacter: (characterId: string) => Promise<boolean>;
     };
   }
 }
@@ -264,6 +287,12 @@ async function bootstrap(): Promise<void> {
   const sculptExtraPanelEl = document.getElementById('sculpt-extra-panel')!;
   const controlsContainer = document.getElementById('controls-container')!;
   const poseEditorPanelEl = document.getElementById('pose-editor-panel')!;
+  const externalPanelEl = document.getElementById('external-panel')!;
+  const externalPosePanelEl = document.getElementById('external-pose-panel')!;
+  const menuImportModelBtn = document.getElementById('menu-import-model') as HTMLButtonElement;
+  const importModelInput = document.getElementById('import-model-input') as HTMLInputElement;
+  const importProgressEl = document.getElementById('import-progress')!;
+  const importProgressTextEl = document.getElementById('import-progress-text')!;
   const modifiedCountBadge = document.getElementById('modified-count-badge')!;
   const lockedCountBadge = document.getElementById('locked-count-badge')!;
   const paramSearchInput = document.getElementById('param-search') as HTMLInputElement;
@@ -416,6 +445,26 @@ async function bootstrap(): Promise<void> {
     noseProjectionMm: 0,
   };
   const controlRefs = new Map<ControlKey, ControlDomRefs>();
+
+  // ==================== EXTERNAL MODEL SESSION STATE (Phase 1) ====================
+  interface ExternalSession {
+    controller: ExternalModelController;
+    characterId: string;
+    assetId: string;
+    characterName: string;
+    createdAt: string;
+    thumbnailDataUrl?: string;
+    pose: PoseDomain;
+    viewMode: ExternalViewMode;
+    rootTransform: ExternalRootTransform;
+    undoStack: string[];
+    redoStack: string[];
+  }
+  let extSession: ExternalSession | null = null;
+  let extInfoPanel: ExternalInfoPanel | null = null;
+  let extPosePanel: ExternalPosePanel | null = null;
+  let extSaveTimer: number | null = null;
+  let extTxnSnapshot: string | null = null;
 
   // Initialize 3D Viewport & Non-destructive Skeleton Visualizer (Phase 2)
   const viewport = new ViewportScene(canvasHost);
@@ -1234,6 +1283,7 @@ async function bootstrap(): Promise<void> {
   });
 
   function handleViewportPick(ndcX: number, ndcY: number, isDouble: boolean): AnatomicalPartId | null {
+    if (extSession) return null; // Part picking is a native-rig feature; disabled for external models.
     flushApply();
     const raycaster = viewport.makeRaycaster(ndcX, ndcY);
     const hit = activeRig.pickPart(raycaster);
@@ -1282,6 +1332,7 @@ async function bootstrap(): Promise<void> {
     preserveCamera = false,
     resetHistory = true
   ): Promise<boolean> {
+    if (extSession) exitExternalMode();
     try {
       let rig = rigCache.get(entry.templateId);
       if (!rig) {
@@ -1432,6 +1483,7 @@ async function bootstrap(): Promise<void> {
   }
 
   function performUndo(): boolean {
+    if (extSession && workMode === 'pose') return extUndo();
     const entry = history.undo();
     if (!entry) return false;
     void applyHistorySnapshot(entry.snapshot);
@@ -1439,6 +1491,7 @@ async function bootstrap(): Promise<void> {
   }
 
   function performRedo(): boolean {
+    if (extSession && workMode === 'pose') return extRedo();
     const entry = history.redo();
     if (!entry) return false;
     void applyHistorySnapshot(entry.snapshot);
@@ -1635,9 +1688,18 @@ async function bootstrap(): Promise<void> {
     studioDoc.camera.projection = next;
     updateControlVisibilityAndValues();
   });
-  btToon.addEventListener('click', () => setStyle('toon3'));
-  btClay.addEventListener('click', () => setStyle('clay'));
-  btWireframe.addEventListener('click', () => setWireframe(!studioDoc.rendering.wireframe));
+  btToon.addEventListener('click', () => {
+    if (extSession) return setExternalViewMode('original');
+    setStyle('toon3');
+  });
+  btClay.addEventListener('click', () => {
+    if (extSession) return setExternalViewMode('clay');
+    setStyle('clay');
+  });
+  btWireframe.addEventListener('click', () => {
+    if (extSession) return setExternalViewMode(extSession.viewMode === 'wireframe' ? 'original' : 'wireframe');
+    setWireframe(!studioDoc.rendering.wireframe);
+  });
   btOutline.addEventListener('click', () => setOutline(!studioDoc.rendering.outlineEnabled));
   sliderOutlineWidth.addEventListener('input', () => {
     setOutline(studioDoc.rendering.outlineEnabled, Number(sliderOutlineWidth.value));
@@ -1653,6 +1715,10 @@ async function bootstrap(): Promise<void> {
     scheduleAutosave();
   });
   btSkeleton.addEventListener('click', () => {
+    if (extSession) {
+      setExternalViewMode(extSession.viewMode === 'skeleton' ? 'original' : 'skeleton');
+      return;
+    }
     if (workMode === 'pose' && poseEditor) {
       const next = !poseEditor.getVisualOptions().showSkeleton;
       poseEditor.setVisualOptions({ showSkeleton: next });
@@ -1779,6 +1845,48 @@ async function bootstrap(): Promise<void> {
     if (!performUndo()) showBanner('目前已在最初狀態，可使用 Ctrl+Z／Ctrl+Y 復原與重做。', false);
   });
   function setWorkMode(nextMode: StudioWorkMode): void {
+    // External model subject: sculpt/expression stay disabled with a stated
+    // reason; pose is available only for grade A/B skeletons.
+    if (extSession) {
+      if (nextMode === 'pose' && !extSession.controller.info.poseCapable) {
+        showBanner(
+          `此模型骨架相容等級為 ${extSession.controller.info.grade}，姿勢控制不可用：${extSession.controller.info.gradeReasons[0] ?? '骨架不相容。'}`,
+          true
+        );
+        return;
+      }
+      workMode = nextMode;
+      const isPoseExt = nextMode === 'pose';
+      menuHumanBtn.classList.toggle('active', !isPoseExt);
+      menuPoseBtn.classList.toggle('active', isPoseExt);
+      if (!isPoseExt) {
+        menuHumanBtn.setAttribute('aria-current', 'page');
+        menuPoseBtn.removeAttribute('aria-current');
+      } else {
+        menuPoseBtn.setAttribute('aria-current', 'page');
+        menuHumanBtn.removeAttribute('aria-current');
+      }
+      inspectorToolsEl.classList.add('hidden');
+      sculptSubtabsEl.classList.add('hidden');
+      sculptControlsEl.classList.add('hidden');
+      sculptExtraPanelEl.classList.add('hidden');
+      controlsContainer.classList.add('hidden');
+      partNoticeEl.classList.add('hidden');
+      poseEditorPanelEl.classList.add('hidden');
+      externalPanelEl.classList.remove('hidden');
+      externalPosePanelEl.classList.toggle('hidden', !isPoseExt);
+      skeletonVis.setVisible(false);
+      skeletonVis.setGizmoMode(false, 'local');
+      if (isPoseExt) {
+        viewState.isRightPanelOpen = true;
+        applyUiPreferences();
+        extPosePanel?.render();
+      }
+      viewport.requestFrames(8);
+      return;
+    }
+    externalPanelEl.classList.add('hidden');
+    externalPosePanelEl.classList.add('hidden');
     workMode = nextMode;
     const isPose = nextMode === 'pose';
     menuHumanBtn.classList.toggle('active', !isPose);
@@ -1826,6 +1934,11 @@ async function bootstrap(): Promise<void> {
   }
 
   menuHumanBtn.addEventListener('click', () => {
+    if (extSession) {
+      showBanner('外部模型沒有 J-Genesis 塑形資料，人體塑形已停用；可使用「姿勢」（等級 A/B）或模型資訊面板的檢視與位置控制。', false);
+      setWorkMode('human');
+      return;
+    }
     setWorkMode('human');
     selectPart('human', false);
     setFilterTab('all');
@@ -1899,7 +2012,15 @@ async function bootstrap(): Promise<void> {
     showBanner(`已${asNewCopy ? '另存新檔' : '儲存專案'}「${studioDoc.projectName}」至本機 IndexedDB。`, false);
   }
 
-  btnSave.addEventListener('click', () => void saveCurrentProject(false));
+  btnSave.addEventListener('click', () => {
+    if (extSession) {
+      void persistExternalCharacter(extSession, true).then(() =>
+        showBanner(`已儲存外部角色「${extSession!.characterName}」（姿勢與檢視設定已更新，模型二進位未重寫）。`, false)
+      );
+      return;
+    }
+    void saveCurrentProject(false);
+  });
   document.getElementById('pm-save')!.addEventListener('click', () => void saveCurrentProject(false));
   document.getElementById('pm-save-as')!.addEventListener('click', () => void saveCurrentProject(true));
   document.getElementById('btn-rename-project')!.addEventListener('click', () => {
@@ -2222,6 +2343,630 @@ async function bootstrap(): Promise<void> {
   );
   void poseEditor.refreshCustomPoses();
 
+  // ==================== EXTERNAL MODEL IMPORT & SHARED SKELETON (Phase 1) ====================
+  let extImportInFlight = false;
+
+  function showImportProgress(text: string): void {
+    importProgressTextEl.textContent = text;
+    importProgressEl.classList.remove('hidden');
+  }
+  function hideImportProgress(): void {
+    importProgressEl.classList.add('hidden');
+    importProgressEl.classList.remove('drag-over');
+  }
+
+  function captureExtThumbnail(): string {
+    try {
+      viewport.renderOnce();
+      return viewport.captureThumbnailDataUrl(180, 180);
+    } catch {
+      return '';
+    }
+  }
+
+  function snapshotExtState(): string {
+    return JSON.stringify({
+      pose: extSession!.pose,
+      viewMode: extSession!.viewMode,
+      rootTransform: extSession!.rootTransform,
+    });
+  }
+
+  function applyExtSnapshot(json: string): void {
+    if (!extSession) return;
+    const s = JSON.parse(json) as {
+      pose: PoseDomain;
+      viewMode: ExternalViewMode;
+      rootTransform: ExternalRootTransform;
+    };
+    extSession.pose = s.pose;
+    extSession.viewMode = s.viewMode;
+    extSession.rootTransform = s.rootTransform;
+    extSession.controller.applyPose(extSession.pose);
+    extSession.controller.setViewMode(extSession.viewMode);
+    extSession.controller.setRootTransform(extSession.rootTransform);
+    syncExternalBarButtons();
+    extInfoPanel?.render();
+    extPosePanel?.render();
+    viewport.requestFrames(8);
+    scheduleExternalSave();
+  }
+
+  function syncExtHistoryButtons(): void {
+    if (!extSession) return;
+    btnUndo.disabled = extSession.undoStack.length === 0;
+    btnRedo.disabled = extSession.redoStack.length === 0;
+  }
+
+  function pushExtUndo(): void {
+    if (!extSession) return;
+    extSession.undoStack.push(snapshotExtState());
+    if (extSession.undoStack.length > 120) extSession.undoStack.shift();
+    extSession.redoStack.length = 0;
+    syncExtHistoryButtons();
+  }
+
+  function extUndo(): boolean {
+    if (!extSession || extSession.undoStack.length === 0) return false;
+    extSession.redoStack.push(snapshotExtState());
+    applyExtSnapshot(extSession.undoStack.pop()!);
+    syncExtHistoryButtons();
+    return true;
+  }
+
+  function extRedo(): boolean {
+    if (!extSession || extSession.redoStack.length === 0) return false;
+    extSession.undoStack.push(snapshotExtState());
+    applyExtSnapshot(extSession.redoStack.pop()!);
+    syncExtHistoryButtons();
+    return true;
+  }
+
+  function mutateExternalPose(
+    mutator: (pose: PoseDomain) => void,
+    recordHistory = true,
+    _label?: string
+  ): void {
+    if (!extSession) return;
+    if (recordHistory) pushExtUndo();
+    mutator(extSession.pose);
+    extSession.controller.applyPose(extSession.pose);
+    viewport.requestFrames(6);
+    scheduleExternalSave();
+  }
+
+  function beginExternalTransaction(_label: string): void {
+    if (!extSession || extTxnSnapshot) return;
+    extTxnSnapshot = snapshotExtState();
+  }
+
+  function commitExternalTransaction(): void {
+    if (!extSession || !extTxnSnapshot) return;
+    extSession.undoStack.push(extTxnSnapshot);
+    if (extSession.undoStack.length > 120) extSession.undoStack.shift();
+    extSession.redoStack.length = 0;
+    extTxnSnapshot = null;
+    syncExtHistoryButtons();
+    scheduleExternalSave();
+  }
+
+  function syncExternalBarButtons(): void {
+    if (!extSession) return;
+    const m = extSession.viewMode;
+    btToon.classList.toggle('active', m === 'original');
+    btToon.setAttribute('aria-pressed', String(m === 'original'));
+    btClay.classList.toggle('active', m === 'clay');
+    btClay.setAttribute('aria-pressed', String(m === 'clay'));
+    btWireframe.classList.toggle('active', m === 'wireframe');
+    btWireframe.setAttribute('aria-pressed', String(m === 'wireframe'));
+    btSkeleton.classList.toggle('active', m === 'skeleton');
+    btSkeleton.setAttribute('aria-pressed', String(m === 'skeleton'));
+  }
+
+  function setExternalViewMode(mode: ExternalViewMode): void {
+    if (!extSession) return;
+    if (extSession.viewMode !== mode) pushExtUndo();
+    extSession.viewMode = mode;
+    extSession.controller.setViewMode(mode);
+    syncExternalBarButtons();
+    extInfoPanel?.render();
+    viewport.requestFrames(8);
+    scheduleExternalSave();
+  }
+
+  function scheduleExternalSave(): void {
+    if (!extSession) return;
+    if (extSaveTimer !== null) window.clearTimeout(extSaveTimer);
+    extSaveTimer = window.setTimeout(() => {
+      extSaveTimer = null;
+      if (extSession) void persistExternalCharacter(extSession, false);
+    }, 700);
+  }
+
+  async function persistExternalCharacter(s: ExternalSession, refreshThumbnail = false): Promise<void> {
+    if (refreshThumbnail || !s.thumbnailDataUrl) {
+      const thumb = captureExtThumbnail();
+      if (thumb) s.thumbnailDataUrl = thumb;
+    }
+    const info = s.controller.info;
+    const existing = (await storage.listCharacters()).find((c) => c.characterId === s.characterId);
+    const externalData: ExternalCharacterData = {
+      pose: JSON.parse(JSON.stringify(s.pose)) as PoseDomain,
+      viewMode: s.viewMode,
+      rootTransform: JSON.parse(JSON.stringify(s.rootTransform)) as ExternalRootTransform,
+    };
+    const doc: JModelDocument = {
+      formatVersion: 1,
+      characterId: s.characterId,
+      characterName: s.characterName,
+      templateId: 'external-model',
+      templateVersion: '1.0.0',
+      rigId: 'jg-human-rig',
+      rigVersion: '2.0.0',
+      locked: false,
+      shape: {
+        version: 1,
+        params: { shoulderWidth: 50, upperArm: 50, eyeSpacing: 50, noseProjection: 50 },
+      },
+      appearance: createDefaultAppearance('male'),
+      assetDependencies: { baseAssetPath: s.assetId, license: 'user-provided' },
+      createdAt: existing?.createdAt ?? s.createdAt,
+      updatedAt: new Date().toISOString(),
+      thumbnailDataUrl: s.thumbnailDataUrl,
+      source: {
+        kind: 'external',
+        assetId: s.assetId,
+        fileName: info.fileName,
+        format: info.format,
+        byteLength: info.byteLength,
+        grade: info.grade,
+        boneCount: info.boneCount,
+        triangleCount: info.triangleCount,
+      },
+      external: externalData,
+    };
+    await storage.saveCharacter(doc);
+    if (extSession === s) {
+      await storage.writeExternalSession({
+        assetId: s.assetId,
+        characterId: s.characterId,
+        characterName: s.characterName,
+        data: externalData,
+        savedAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  function setExternalTargetProviders(session: ExternalSession): void {
+    const c = session.controller;
+    const target = (bone: string, dy = 0): THREE.Vector3 => {
+      const v = c.getBoneWorldPosition(bone);
+      if (v) {
+        v.y += dy;
+        return v;
+      }
+      return c.getWorldBox().getCenter(new THREE.Vector3());
+    };
+    viewport.setTargetProviders({
+      getHeadTarget: () => target('head', 0.1),
+      getRightHandTarget: () => target('hand_r'),
+      getLeftHandTarget: () => target('hand_l'),
+      getRightElbowTarget: () => target('lowerarm_r'),
+      getShoulderCenterTarget: () => {
+        const l = c.getBoneWorldPosition('clavicle_l');
+        const r = c.getBoneWorldPosition('clavicle_r');
+        if (l && r) return l.add(r).multiplyScalar(0.5);
+        return target('spine_03');
+      },
+      getHeightMeters: () => c.info.heightMeters * session.rootTransform.scale,
+    });
+  }
+
+  function enterExternalMode(session: ExternalSession, frameCamera: boolean): void {
+    if (extSession) teardownExternalStage();
+    extSession = session;
+    const c = session.controller;
+    viewport.scene.remove(activeRig.root);
+    skeletonVis.setVisible(false);
+    skeletonVis.setGizmoMode(false, 'local');
+    selectionPill.classList.add('hidden');
+    viewport.scene.add(c.root);
+    c.setRootTransform(session.rootTransform);
+    c.setViewMode(session.viewMode);
+    c.applyPose(session.pose);
+    setExternalTargetProviders(session);
+    projectNameLabel.textContent = session.characterName;
+    inspectorTitleEl.textContent = `外部模型：${session.characterName}`;
+    inspectorCountEl.textContent = `等級 ${c.info.grade}`;
+    extInfoPanel = new ExternalInfoPanel(externalPanelEl, externalInfoHost);
+    extPosePanel = c.info.poseCapable ? new ExternalPosePanel(externalPosePanelEl, externalPoseHost) : null;
+    if (!c.info.poseCapable) externalPosePanelEl.innerHTML = '';
+    syncExternalBarButtons();
+    syncExtHistoryButtons();
+    setWorkMode(workMode === 'pose' && c.info.poseCapable ? 'pose' : 'human');
+    if (frameCamera) viewport.setCameraPreset('front', false);
+    viewport.requestFrames(10);
+    scheduleExternalSave();
+  }
+
+  function teardownExternalStage(): void {
+    if (!extSession) return;
+    const s = extSession;
+    extSession = null;
+    if (extSaveTimer !== null) {
+      window.clearTimeout(extSaveTimer);
+      extSaveTimer = null;
+    }
+    viewport.scene.remove(s.controller.root);
+    s.controller.dispose();
+    extInfoPanel = null;
+    extPosePanel = null;
+    externalPanelEl.innerHTML = '';
+    externalPosePanelEl.innerHTML = '';
+  }
+
+  function exitExternalMode(): void {
+    if (!extSession) return;
+    const s = extSession;
+    void persistExternalCharacter(s, false);
+    void storage.clearExternalSession();
+    teardownExternalStage();
+    if (!viewport.scene.children.includes(activeRig.root)) viewport.scene.add(activeRig.root);
+    viewport.setTargetProviders({
+      getHeadTarget: () => activeRig.getHeadWorldPosition(),
+      getRightHandTarget: () => activeRig.getRightHandWorldPosition(),
+      getLeftHandTarget: () => activeRig.getLeftHandWorldPosition(),
+      getRightElbowTarget: () => activeRig.getRightElbowWorldPosition(),
+      getShoulderCenterTarget: () => activeRig.getShoulderCenterWorldPosition(),
+      getHeightMeters: () => activeRig.getCurrentHeightMeters(),
+    });
+    projectNameLabel.textContent = studioDoc.projectName;
+    setWorkMode(workMode);
+    applyAndSync(true, true);
+    showBanner('已回到內建角色。外部模型與姿勢已保存在外部角色庫。', false);
+  }
+
+  async function loadExternalCharacterById(characterId: string): Promise<boolean> {
+    const record = (await storage.listCharacters()).find(
+      (c) => c.characterId === characterId && c.source?.kind === 'external'
+    );
+    if (!record || !record.source) {
+      showBanner('找不到該外部角色記錄。', true);
+      return false;
+    }
+    if (extSession?.characterId === characterId) return true;
+    showImportProgress(`正在載入 ${record.characterName}…`);
+    try {
+      const asset = await storage.loadModelAsset(record.source.assetId);
+      if (!asset) {
+        showBanner('外部模型二進位遺失，無法載入此角色。', true);
+        return false;
+      }
+      const controller = await ExternalModelController.loadFromBuffer(asset.data, {
+        displayName: record.characterName,
+        fileName: asset.fileName,
+        format: asset.format,
+        byteLength: asset.byteLength,
+      });
+      const data = record.external;
+      const session: ExternalSession = {
+        controller,
+        characterId: record.characterId,
+        assetId: record.source.assetId,
+        characterName: record.characterName,
+        createdAt: record.createdAt,
+        thumbnailDataUrl: record.thumbnailDataUrl,
+        pose: data?.pose ? (JSON.parse(JSON.stringify(data.pose)) as PoseDomain) : createExternalPoseDomain(),
+        viewMode: data?.viewMode ?? 'original',
+        rootTransform: data?.rootTransform
+          ? (JSON.parse(JSON.stringify(data.rootTransform)) as ExternalRootTransform)
+          : { position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: 1 },
+        undoStack: [],
+        redoStack: [],
+      };
+      enterExternalMode(session, false);
+      showBanner(`已載入外部角色「${record.characterName}」。`, false);
+      return true;
+    } catch (err) {
+      showBanner(`外部角色載入失敗：${err instanceof Error ? err.message : String(err)}`, true);
+      return false;
+    } finally {
+      hideImportProgress();
+    }
+  }
+
+  async function duplicateExternalCharacter(characterId: string): Promise<void> {
+    const chars = await storage.listCharacters();
+    const record = chars.find((c) => c.characterId === characterId && c.source?.kind === 'external');
+    if (!record?.source) return;
+    const asset = await storage.loadModelAsset(record.source.assetId);
+    if (!asset) {
+      showBanner('原始模型遺失，無法複製。', true);
+      return;
+    }
+    const stamp = Date.now().toString(36);
+    const suffix = Math.random().toString(36).slice(2, 7);
+    const newAssetId = `asset-${stamp}-${suffix}`;
+    const copy: JModelDocument = JSON.parse(JSON.stringify(record)) as JModelDocument;
+    copy.characterId = `char-ext-${stamp}-${suffix}`;
+    copy.characterName = `${record.characterName}（副本）`.slice(0, 80);
+    copy.source = { ...record.source, assetId: newAssetId };
+    copy.assetDependencies = { ...record.assetDependencies, baseAssetPath: newAssetId };
+    copy.createdAt = new Date().toISOString();
+    copy.updatedAt = copy.createdAt;
+    await storage.saveModelAsset({ ...asset, assetId: newAssetId, createdAt: copy.createdAt });
+    await storage.saveCharacter(copy);
+    showBanner(`已複製外部角色「${copy.characterName}」。`, false);
+  }
+
+  async function deleteExternalCharacter(characterId: string): Promise<void> {
+    const chars = await storage.listCharacters();
+    const record = chars.find((c) => c.characterId === characterId);
+    if (!record) return;
+    if (extSession?.characterId === characterId) exitExternalMode();
+    await storage.deleteCharacter(characterId);
+    const assetId = record.source?.assetId;
+    if (assetId && !chars.some((c) => c.characterId !== characterId && c.source?.assetId === assetId)) {
+      await storage.deleteModelAsset(assetId);
+    }
+    showBanner(`已刪除外部角色「${record.characterName}」。`, false);
+  }
+
+  async function renameExternalCharacter(characterId: string, name: string): Promise<void> {
+    const record = (await storage.listCharacters()).find((c) => c.characterId === characterId);
+    if (!record) return;
+    record.characterName = name;
+    await storage.saveCharacter(record);
+    if (extSession?.characterId === characterId) {
+      extSession.characterName = name;
+      projectNameLabel.textContent = name;
+      inspectorTitleEl.textContent = `外部模型：${name}`;
+      scheduleExternalSave();
+    }
+    showBanner(`已更名為「${name}」。`, false);
+  }
+
+  async function exportExternalBackup(): Promise<void> {
+    if (!extSession) return;
+    const asset = await storage.loadModelAsset(extSession.assetId);
+    if (!asset) {
+      showBanner('找不到原始模型二進位。', true);
+      return;
+    }
+    const blob = new Blob([asset.data], { type: 'model/gltf-binary' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = asset.fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  const externalInfoHost = {
+    getCharacterName: () => extSession?.characterName ?? '',
+    getInfo: () => extSession!.controller.info,
+    getViewMode: () => extSession?.viewMode ?? ('original' as ExternalViewMode),
+    setViewMode: (mode: ExternalViewMode) => setExternalViewMode(mode),
+    getRootTransform: () =>
+      extSession
+        ? (JSON.parse(JSON.stringify(extSession.rootTransform)) as ExternalRootTransform)
+        : { position: [0, 0, 0] as [number, number, number], rotationDeg: [0, 0, 0] as [number, number, number], scale: 1 },
+    setRootTransform: (t: ExternalRootTransform) => {
+      if (!extSession) return;
+      extSession.rootTransform = t;
+      extSession.controller.setRootTransform(t);
+      viewport.requestFrames(6);
+      scheduleExternalSave();
+    },
+    exportBackup: () => void exportExternalBackup(),
+    exitToNative: () => exitExternalMode(),
+    listExternalCharacters: async () =>
+      (await storage.listCharacters()).filter((c) => c.source?.kind === 'external'),
+    getActiveCharacterId: () => extSession?.characterId ?? '',
+    loadCharacter: async (id: string) => {
+      await loadExternalCharacterById(id);
+    },
+    duplicateCharacter: async (id: string) => {
+      await duplicateExternalCharacter(id);
+    },
+    deleteCharacter: async (id: string) => {
+      await deleteExternalCharacter(id);
+    },
+    renameCharacter: async (id: string, name: string) => {
+      await renameExternalCharacter(id, name);
+    },
+    showBanner: (msg: string, isErr: boolean) => showBanner(msg, isErr),
+  };
+
+  const externalPoseHost = {
+    getPose: () => extSession!.pose,
+    getInfo: () => extSession!.controller.info,
+    getVirtualManifest: () => extSession!.controller.virtualManifest,
+    getCharacterName: () => extSession?.characterName ?? '',
+    mutate: (m: (pose: PoseDomain) => void, record: boolean, label?: string) =>
+      mutateExternalPose(m, record, label),
+    beginTransaction: (label: string) => beginExternalTransaction(label),
+    commitTransaction: () => commitExternalTransaction(),
+    undo: () => extUndo(),
+    redo: () => extRedo(),
+    canUndo: () => (extSession?.undoStack.length ?? 0) > 0,
+    canRedo: () => (extSession?.redoStack.length ?? 0) > 0,
+    captureThumbnail: () => captureExtThumbnail(),
+    saveCustomPose: (pose: JPoseDocument) => storage.saveCustomPose(pose),
+    listCustomPoses: () => storage.listCustomPoses(),
+    deleteCustomPose: (poseId: string) => storage.deleteCustomPose(poseId),
+    showBanner: (msg: string, isErr: boolean) => showBanner(msg, isErr),
+  };
+
+  async function importExternalBuffer(
+    buffer: ArrayBuffer,
+    fileName: string,
+    resourceUrls?: Map<string, string>
+  ): Promise<{ ok: boolean; error?: string; grade?: string }> {
+    const isGltf = /\.gltf$/i.test(fileName);
+    extImportInFlight = true;
+    showImportProgress(`正在解析 ${fileName}…`);
+    try {
+      const controller = await ExternalModelController.loadFromBuffer(
+        buffer,
+        {
+          displayName: fileName.replace(/\.(glb|gltf)$/i, ''),
+          fileName,
+          format: isGltf ? 'GLTF' : 'GLB',
+          byteLength: buffer.byteLength,
+        },
+        resourceUrls
+      );
+      const info = controller.info;
+      const stamp = Date.now().toString(36);
+      const suffix = Math.random().toString(36).slice(2, 7);
+      const assetId = `asset-${stamp}-${suffix}`;
+      const characterId = `char-ext-${stamp}-${suffix}`;
+      await storage.saveModelAsset({
+        assetId,
+        fileName,
+        format: info.format,
+        byteLength: buffer.byteLength,
+        data: buffer,
+        createdAt: new Date().toISOString(),
+      });
+      const session: ExternalSession = {
+        controller,
+        characterId,
+        assetId,
+        characterName: info.displayName,
+        createdAt: new Date().toISOString(),
+        pose: createExternalPoseDomain(),
+        viewMode: 'original',
+        rootTransform: { position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: 1 },
+        undoStack: [],
+        redoStack: [],
+      };
+      enterExternalMode(session, true);
+      showBanner(
+        `已匯入「${info.displayName}」：${info.triangleCount.toLocaleString('en-US')} 三角面、${info.boneCount} 根骨骼、相容等級 ${info.grade}。全程本機處理，未上傳任何資料。`,
+        false
+      );
+      return { ok: true, grade: info.grade };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showBanner(`模型匯入失敗：${msg}（原有角色與未儲存資料未受影響）`, true);
+      return { ok: false, error: msg };
+    } finally {
+      extImportInFlight = false;
+      hideImportProgress();
+    }
+  }
+
+  async function importExternalFiles(files: File[]): Promise<void> {
+    const mainFile =
+      files.find((f) => /\.glb$/i.test(f.name)) ?? files.find((f) => /\.gltf$/i.test(f.name));
+    if (!mainFile) {
+      showBanner('請選擇 .glb 或 .gltf 模型檔案。', true);
+      return;
+    }
+    showImportProgress(`正在讀取 ${mainFile.name}…`);
+    try {
+      const buffer = await mainFile.arrayBuffer();
+      const resourceUrls = new Map<string, string>();
+      if (/\.gltf$/i.test(mainFile.name)) {
+        type GltfJsonShape = { buffers?: Array<{ uri?: string }>; images?: Array<{ uri?: string }> };
+        let json: GltfJsonShape | null = null;
+        try {
+          json = JSON.parse(new TextDecoder().decode(buffer)) as GltfJsonShape;
+        } catch {
+          // GLTFLoader will surface the real parse error downstream.
+        }
+        if (json) {
+          const refs = new Set<string>();
+          for (const b of json.buffers ?? []) if (b.uri && !b.uri.startsWith('data:')) refs.add(b.uri);
+          for (const im of json.images ?? []) if (im.uri && !im.uri.startsWith('data:')) refs.add(im.uri);
+          if (refs.size > 0) {
+            const byName = new Map(files.map((f) => [f.name, f]));
+            const missing: string[] = [];
+            for (const ref of refs) {
+              const base = decodeURIComponent(ref.split(/[\\/]/).pop() ?? ref);
+              const f = byName.get(base);
+              if (f) resourceUrls.set(base, URL.createObjectURL(f));
+              else missing.push(ref);
+            }
+            if (missing.length > 0) {
+              throw new Error(
+                `此 .gltf 需要外部資源檔（${missing.join('、')}）。請將這些檔案與 .gltf 一起選取或拖入；資料夾整包匯入將於二期支援。`
+              );
+            }
+          }
+        }
+      }
+      await importExternalBuffer(buffer, mainFile.name, resourceUrls);
+      for (const u of resourceUrls.values()) URL.revokeObjectURL(u);
+    } catch (err) {
+      showBanner(`模型匯入失敗：${err instanceof Error ? err.message : String(err)}`, true);
+      hideImportProgress();
+    }
+  }
+
+  async function restoreExternalSession(record: {
+    assetId: string;
+    characterId: string;
+    characterName: string;
+    data: ExternalCharacterData;
+  }): Promise<void> {
+    const asset = await storage.loadModelAsset(record.assetId);
+    if (!asset) {
+      await storage.clearExternalSession();
+      return;
+    }
+    const controller = await ExternalModelController.loadFromBuffer(asset.data, {
+      displayName: record.characterName,
+      fileName: asset.fileName,
+      format: asset.format,
+      byteLength: asset.byteLength,
+    });
+    const session: ExternalSession = {
+      controller,
+      characterId: record.characterId,
+      assetId: record.assetId,
+      characterName: record.characterName,
+      createdAt: new Date().toISOString(),
+      pose: record.data?.pose
+        ? (JSON.parse(JSON.stringify(record.data.pose)) as PoseDomain)
+        : createExternalPoseDomain(),
+      viewMode: record.data?.viewMode ?? 'original',
+      rootTransform: record.data?.rootTransform
+        ? (JSON.parse(JSON.stringify(record.data.rootTransform)) as ExternalRootTransform)
+        : { position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: 1 },
+      undoStack: [],
+      redoStack: [],
+    };
+    enterExternalMode(session, false);
+    showBanner(`已還原上次的外部模型「${record.characterName}」與其姿勢。`, false);
+  }
+
+  menuImportModelBtn.addEventListener('click', () => importModelInput.click());
+  importModelInput.addEventListener('change', () => {
+    const files = importModelInput.files ? [...importModelInput.files] : [];
+    importModelInput.value = '';
+    if (files.length > 0) void importExternalFiles(files);
+  });
+  canvasHost.addEventListener('dragover', (ev) => {
+    ev.preventDefault();
+    importProgressEl.classList.remove('hidden');
+    importProgressEl.classList.add('drag-over');
+    importProgressTextEl.textContent = '放開以匯入模型（GLB / glTF）';
+  });
+  canvasHost.addEventListener('dragleave', () => {
+    if (!extImportInFlight) hideImportProgress();
+  });
+  canvasHost.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    hideImportProgress();
+    const files = ev.dataTransfer ? [...ev.dataTransfer.files] : [];
+    if (files.length > 0) void importExternalFiles(files);
+  });
+  window.addEventListener('dragover', (ev) => ev.preventDefault());
+  window.addEventListener('drop', (ev) => ev.preventDefault());
+
   applyUiPreferences();
 
   // Check IndexedDB autosave draft and offer non-destructive recovery (or auto-restore unfinished work)
@@ -2252,6 +2997,17 @@ async function bootstrap(): Promise<void> {
           },
         ]
       );
+    }
+  }
+
+  // Restore the last external-model session (subject + pose + view settings)
+  // when one was active at last unload. The native autosave draft is untouched.
+  const extStored = await storage.readExternalSession();
+  if (extStored) {
+    try {
+      await restoreExternalSession(extStored);
+    } catch {
+      await storage.clearExternalSession();
     }
   }
 
@@ -2532,6 +3288,46 @@ async function bootstrap(): Promise<void> {
       applyAndSync(true, true, true);
       return res;
     },
+    // External Model Import & Shared Skeleton System (Phase 1)
+    importExternalModelFromUrl: async (url, fileName) => {
+      const res = await fetch(url);
+      if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+      const buf = await res.arrayBuffer();
+      return importExternalBuffer(buf, fileName);
+    },
+    getExternalInfo: () => extSession?.controller.info ?? null,
+    isExternalActive: () => Boolean(extSession),
+    setExternalViewMode: (mode) => setExternalViewMode(mode),
+    applyExternalPosePreset: (presetId) => (extPosePanel ? extPosePanel.applyBuiltinPoseById(presetId) : false),
+    applyExternalHandPreset: (side, presetId) =>
+      extPosePanel ? extPosePanel.applyHandPresetById(side, presetId) : false,
+    setExternalBoneRotation: (boneName, deg) => {
+      if (!extSession) return;
+      mutateExternalPose(
+        (pose) => {
+          const clamped = clampJointEulerDeg(boneName, deg, pose.mode);
+          if (boneName === 'Root') {
+            pose.rootRotation = clamped;
+          } else {
+            if (!pose.boneRotations) pose.boneRotations = {};
+            pose.boneRotations[boneName] = clamped;
+          }
+        },
+        true,
+        `QA 旋轉關節 ${boneName}`
+      );
+      extPosePanel?.render();
+    },
+    getExternalBoneWorldPosition: (boneName) => {
+      if (!extSession) return null;
+      const v = extSession.controller.getBoneWorldPosition(boneName);
+      return v ? [+v.x.toFixed(4), +v.y.toFixed(4), +v.z.toFixed(4)] : null;
+    },
+    getExternalPose: () => (extSession ? (JSON.parse(JSON.stringify(extSession.pose)) as PoseDomain) : null),
+    exitExternalMode: () => exitExternalMode(),
+    listExternalCharacters: async () =>
+      (await storage.listCharacters()).filter((c) => c.source?.kind === 'external'),
+    loadExternalCharacter: (characterId) => loadExternalCharacterById(characterId),
   };
 }
 

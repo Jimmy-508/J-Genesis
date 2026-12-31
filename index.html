@@ -31,6 +31,8 @@
             <button id="menu-edit" type="button" class="menu-btn">編輯</button>
             <button id="menu-human" type="button" class="menu-btn active" aria-current="page">人體</button>
             <button id="menu-pose" type="button" class="menu-btn">姿勢</button>
+            <button id="menu-import-model" type="button" class="menu-btn" title="匯入外部 3D 模型（GLB / glTF，全本機運算）">匯入模型</button>
+            <input id="import-model-input" type="file" accept=".glb,.gltf" multiple hidden>
             <button type="button" class="menu-btn menu-disabled" disabled title="Phase 4 開發中（請見 EXPRESSION_EDITOR.md）">
               表情 <span class="dev-badge">開發中</span>
             </button>
@@ -92,6 +94,14 @@
         <!-- Center 3D Viewport (Highest Priority Area) -->
         <section id="viewport-pane" class="viewport-pane" aria-label="中央 3D 建模工作區">
           <div id="canvas-host" class="canvas-host" tabindex="0" aria-label="3D 模型互動畫布（按 Tab 切換純展示模式）"></div>
+
+          <!-- External model import progress / drag-drop overlay -->
+          <div id="import-progress" class="import-progress hidden" role="status" aria-live="polite">
+            <div class="import-progress-card">
+              <div class="import-spinner" aria-hidden="true"></div>
+              <div id="import-progress-text" class="import-progress-text">正在載入模型…</div>
+            </div>
+          </div>
 
           <!-- Floating Restore Bar shown ONLY in Presentation Mode (touch & desktop accessible) -->
           <div id="presentation-bar" class="presentation-bar hidden" role="region" aria-label="純展示模式控制">
@@ -209,6 +219,8 @@
             <div id="sculpt-extra-panel" class="sculpt-extra-panel hidden"></div>
             <div id="controls-container" class="controls-list"></div>
             <div id="pose-editor-panel" class="pose-editor-panel hidden" aria-label="全身骨架姿勢編輯器"></div>
+            <div id="external-panel" class="external-panel hidden" aria-label="外部模型資訊面板"></div>
+            <div id="external-pose-panel" class="pose-editor-panel hidden" aria-label="外部模型姿勢編輯器"></div>
 
           </div>
         </aside>
