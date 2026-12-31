@@ -488,7 +488,12 @@ export class ParametricSculptEngine {
     // JG original definition morphs (procedurally authored — scripts/build-jg-custom-morphs.py).
     // Single signed targets: negative weights honestly soften the definition (same
     // signed pattern as 'eyebrow-fwd' below), so no fake counterpart target is needed.
-    const pecSepAmt = d('pecSeparation') * fatSoftenFactor;
+    // EXCEPTION — the two groove keys (abs/pec separation) are ONE-SIDED: groove
+    // depth is meaningless below neutral, and an inverted valley delta carves
+    // ridges + moats that the crease system reads as folds, so groove lines
+    // would appear at LOW settings. Jimmy's spec: separation 0..50 flattens
+    // to nothing, depth grows only above neutral.
+    const pecSepAmt = Math.max(0, d('pecSeparation')) * fatSoftenFactor;
     if (Math.abs(pecSepAmt) > 1e-4) w['jg-pec-define'] = (w['jg-pec-define'] ?? 0) + pecSepAmt * 1.10;
     addBi('dorsi-muscle-incr', 'dorsi-muscle-decr', (d('latissimus') * 0.7 + d('backThickness') * 0.65) * fatSoftenFactor, 0.90);
     addBi('waist-circ-incr', 'waist-circ-decr', d('waistWidth') * 0.75 + d('waistDepth') * 0.45 - d('waistCurve') * 0.55 + d('bellySize') * 0.45, 0.82);
@@ -499,7 +504,7 @@ export class ParametricSculptEngine {
     addBi('stomach-tone-incr', 'stomach-tone-decr', (d('absDefinition') * 0.75 + d('muscleDefinition') * 0.35) * fatSoftenFactor - d('bellySize') * 0.45, 0.88);
     if (d('bellyProtrusion') > 0.01) w['stomach-protrude-incr'] = d('bellyProtrusion') * 0.48;
     addBi('pelvis-tone-incr', 'pelvis-tone-decr', (d('obliques') * 0.6 + d('absDefinition') * 0.35) * fatSoftenFactor, 0.75);
-    const absSepAmt = d('absSeparation') * fatSoftenFactor;
+    const absSepAmt = Math.max(0, d('absSeparation')) * fatSoftenFactor;
     if (Math.abs(absSepAmt) > 1e-4) w['jg-abs-define'] = (w['jg-abs-define'] ?? 0) + absSepAmt * 1.10;
 
     // Breast controls (real official CC0 MPFB2 breast targets!)

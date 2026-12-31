@@ -72,6 +72,25 @@ def gauss(d, sigma):
     return np.exp(-((d / sigma) ** 2))
 
 
+def valley_profile(d, width, depth, rim):
+    """Groove cross-section with real relief: a smooth cos^2 valley whose
+    floor sits `depth` below the surface, flanked by raised lips (`rim`)
+    just outside the valley walls. The old abs/pec keys used narrow
+    gaussian notches (sigma ~5mm, ~2mm deep) on a tessellation whose
+    groove-band vertex spacing is 7-13mm — most groove vertices sampled
+    near-zero displacement, the cross-section stayed smooth, and the
+    inverted-hull interior lines (which only cross the surface at real
+    folds) measured 0px wide. A valley ~20mm wide and ~3.5mm deep puts
+    whole vertex rows on its slopes, so the tessellated cross-section
+    genuinely folds (slope angles ~20 deg) and the crease system bites.
+    """
+    ad = np.abs(d)
+    half = width / 2.0
+    core = np.where(ad < half, -depth * np.cos(np.pi * d / width) ** 2, 0.0)
+    lip = rim * gauss(ad - (half + 0.02), 0.045)
+    return core + lip
+
+
 def smoothstep(e0, e1, x):
     t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
     return t * t * (3 - 2 * t)
@@ -149,36 +168,40 @@ def main():
     keys["jg-jawline-define"] = D
 
     # ---- 4. jg-abs-define -----------------------------------------------------------
-    # Rectus grooves on the front abdomen. Density check: ~192 verts in the box,
-    # mean spacing ~0.15 dm -> groove sigma 0.05 dm is the finest honest groove.
+    # Rectus grooves as REAL valleys (see valley_profile): the groove centres
+    # sit on actual vertex rows/columns of the base tessellation (rows at
+    # y ~= 3.93/4.28/4.62, centre column x = 0, semilunar columns |x| ~= 0.56),
+    # so a ~0.20 dm wide, ~3.5mm deep valley folds the surface for the
+    # interior-line system instead of merely shading it. Displacements are
+    # clamped so crossings (alba x tendinous) never over-dig.
     ywin = smoothstep(3.50, 3.66, y) * smoothstep(5.02, 4.88, y)
     front_w = np.clip(N[:, 2], 0.0, 1.0) * smoothstep(0.80, 1.05, z) * smoothstep(0.70, 0.58, ax)
-    alba = 0.016 * gauss(x, 0.050)
-    horiz = np.zeros(nV)
-    for gy in (4.62, 4.28, 3.94):
-        horiz += 0.013 * gauss(y - gy, 0.045) * smoothstep(0.56, 0.44, ax)
-    semi = 0.010 * gauss(ax - 0.55, 0.050)
-    belly = 0.006 * smoothstep(0.58, 0.40, ax)
-    groove = np.minimum(alba + horiz + semi, 0.021)
-    amp = (belly * (1.0 - groove / 0.021) - groove) * ywin * front_w
-    keys["jg-abs-define"] = amp[:, None] * N
+    disp = np.zeros(nV)
+    disp += valley_profile(x, 0.20, 0.034, 0.016)  # linea alba
+    for gy in (4.62, 4.28, 3.94):  # tendinous intersections
+        disp += valley_profile(y - gy, 0.21, 0.036, 0.017) * smoothstep(0.58, 0.46, ax)
+    disp += valley_profile(ax - 0.55, 0.20, 0.028, 0.013)  # semilunar lines
+    disp += 0.011 * smoothstep(0.58, 0.40, ax)  # rectus bellies between grooves
+    disp = np.clip(disp, -0.042, 0.034)
+    keys["jg-abs-define"] = (disp * ywin * front_w)[:, None] * N
 
     # ---- 5. jg-pec-define -------------------------------------------------------------
+    # Same valley treatment: sternum groove on the x=0 column and the lower
+    # pec edge as a curved valley with raised lips, over a lifted pec plate.
     ywin = smoothstep(4.80, 4.95, y) * smoothstep(5.80, 5.66, y)
     front_w = np.clip(N[:, 2], 0.0, 1.0) * smoothstep(0.75, 1.00, z) * smoothstep(1.35, 1.15, ax)
-    sternum = 0.014 * gauss(x, 0.055) * smoothstep(4.92, 5.05, y) * smoothstep(5.70, 5.58, y)
+    sternum = valley_profile(x, 0.20, 0.030, 0.014) * smoothstep(4.92, 5.05, y) * smoothstep(5.70, 5.58, y)
     edge_y = 5.02 + 0.35 * np.clip((ax - 0.15) / 0.95, 0.0, 1.0) ** 2
-    lower = 0.013 * gauss(y - edge_y, 0.050) * smoothstep(0.06, 0.16, ax) * smoothstep(1.22, 1.05, ax)
+    lower = valley_profile(y - edge_y, 0.22, 0.032, 0.015) * smoothstep(0.06, 0.16, ax) * smoothstep(1.22, 1.05, ax)
     belly = (
-        0.007
+        0.013
         * smoothstep(0.18, 0.30, ax)
         * smoothstep(1.08, 0.92, ax)
         * smoothstep(5.02, 5.16, y)
         * smoothstep(5.68, 5.54, y)
     )
-    groove = np.minimum(sternum + lower, 0.019)
-    amp = (belly * (1.0 - groove / 0.019) - groove) * ywin * front_w
-    keys["jg-pec-define"] = amp[:, None] * N
+    disp = np.clip(belly + sternum + lower, -0.040, 0.032)
+    keys["jg-pec-define"] = (disp * ywin * front_w)[:, None] * N
 
     # ---- symmetrization ---------------------------------------------------------------
     # Mirror-average every field: fields defined from |x| are already symmetric, but
