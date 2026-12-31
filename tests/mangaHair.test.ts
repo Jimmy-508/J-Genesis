@@ -24,6 +24,17 @@ const bodyLm: BodyHairLandmarksPx = {
   waistY: 1.02,
   pelvisY: 0.86,
   shoulderY: 1.46,
+  kneeY: 0.49,
+  // Geometry-measured anchors for the male base (GLB survey): pec front-
+  // cluster centroid u +94 px at 1.275 m; shin & forearm bands u +176 px.
+  anchors: {
+    pecU: 512 + 94,
+    pecY: 1.275,
+    shinU: 512 + 176,
+    shinHalfU: 49,
+    forearmU: 512 + 176,
+    forearmHalfU: 53,
+  },
   yToPx: (ym) => (1 - ym / 1.74) * 1024,
 };
 
@@ -98,11 +109,72 @@ describe('manga solid-line hair fields', () => {
       expect(s.y).toBeGreaterThan(bodyLm.yToPx(bodyLm.pelvisY - 0.05));
     }
     const arms = generateBodyHairStrokes('arms', bodyLm);
+    const fa = bodyLm.anchors!;
     for (const s of arms) {
-      const u = s.x / S;
-      expect(Math.abs(u - 0.5)).toBeGreaterThan(0.15);
-      expect(Math.abs(u - 0.5)).toBeLessThan(0.36);
+      const centre = s.x > S / 2 ? fa.forearmU : S - fa.forearmU;
+      expect(Math.abs(s.x - centre)).toBeLessThan(fa.forearmHalfU + S * 0.012);
     }
+  });
+
+  it('body hair is anchored to the anatomy, not landmark guesses', () => {
+    const S = bodyLm.size;
+    const a = bodyLm.anchors!;
+    const yOf = (py: number) => 1.74 * (1 - py / S);
+    // Chest: per-side centroid sits on the measured pec centroid, and the
+    // field stays on the pec mound vertically (old version centred 4.7 cm
+    // too high and merged into a sternum blob).
+    const chest = generateBodyHairStrokes('chest', bodyLm);
+    for (const side of [1, -1] as const) {
+      const xs = chest.filter((s) => (side > 0 ? s.x > S / 2 : s.x < S / 2));
+      const meanX = xs.reduce((acc, s) => acc + s.x, 0) / xs.length;
+      expect(Math.abs(meanX - (side > 0 ? a.pecU : S - a.pecU))).toBeLessThan(26);
+    }
+    for (const s of chest) {
+      expect(yOf(s.y)).toBeGreaterThan(a.pecY - 0.082);
+      expect(yOf(s.y)).toBeLessThan(a.pecY + 0.082);
+    }
+    // Abdomen: a narrow trail from the navel UP (old column ran down to
+    // the pelvis at ±53 px wide).
+    const navelY = bodyLm.waistY - 0.035;
+    const abdomen = generateBodyHairStrokes('abdomen', bodyLm);
+    for (const s of abdomen) {
+      expect(Math.abs(s.x - S / 2)).toBeLessThanOrEqual(S * 0.024);
+      expect(yOf(s.y)).toBeGreaterThan(navelY - 0.012);
+      expect(yOf(s.y)).toBeLessThan(bodyLm.chestY - 0.1);
+    }
+    // Arms: forearm-dominant — most strokes below the elbow line.
+    const elbowY = bodyLm.pelvisY + (bodyLm.shoulderY - bodyLm.pelvisY) * 0.45;
+    const arms = generateBodyHairStrokes('arms', bodyLm);
+    const forearmShare = arms.filter((s) => yOf(s.y) < elbowY + 0.01).length / arms.length;
+    expect(forearmShare).toBeGreaterThanOrEqual(0.55);
+    // Legs: shin-dominant — most strokes in the shin band under the knee.
+    const legs = generateBodyHairStrokes('legs', bodyLm);
+    const shinShare = legs.filter((s) => {
+      if (yOf(s.y) > bodyLm.kneeY! + 0.04) return false;
+      const centre = s.x > S / 2 ? a.shinU : S - a.shinU;
+      return Math.abs(s.x - centre) <= a.shinHalfU + S * 0.012;
+    }).length / legs.length;
+    expect(shinShare).toBeGreaterThanOrEqual(0.55);
+  });
+
+  it('body hair strokes are sparse Hiroshi-style short curves, not marker scribbles', () => {
+    const S = bodyLm.size;
+    const zones = ['chest', 'abdomen', 'arms', 'legs'] as const;
+    for (const z of zones) {
+      const all = generateBodyHairStrokes(z, bodyLm);
+      // Sparse: the full-density fields stay in the low hundreds total.
+      expect(all.length).toBeLessThan(z === 'legs' ? 190 : 150);
+      for (const s of all) {
+        expect(s.len).toBeLessThanOrEqual(S * 0.0125); // ≤ ~13 px @1024
+        expect(s.wid).toBeLessThanOrEqual(S * 0.0015);
+        expect(s.alpha).toBeLessThanOrEqual(0.86);
+        expect(Math.abs(s.bow)).toBeGreaterThanOrEqual(S * 0.0014); // always gently curved
+        expect(Math.hypot(s.dx, s.dy)).toBeCloseTo(1, 5);
+      }
+    }
+    // Density grows the tuft COUNT (subsets stay stable), it never packs.
+    const chest = generateBodyHairStrokes('chest', bodyLm);
+    expect(activateStrokes(chest, 0.76).length).toBeGreaterThan(activateStrokes(chest, 0.3).length);
   });
 
   it('body hair density activates monotonically per zone', () => {

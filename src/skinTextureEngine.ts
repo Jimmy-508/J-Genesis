@@ -11,7 +11,77 @@ import {
   generateBeardStrokes,
   generateBodyHairStrokes,
   paintHairStrokes,
+  type BodyHairAnchorsPx,
 } from './mangaHair';
+
+/**
+ * Measures body-hair anchor bands from the actual Body geometry (rest
+ * pose): pec-mound centroid, shin front band and forearm band for the +x
+ * side. The first body-hair pass guessed these in cylindrical space and
+ * missed (sternum blob instead of pecs, arm band on the arm's side/back,
+ * leg field wrapped 360°) — anchors are measured so chest hair lands on
+ * the pecs, arm hair on the forearm front and leg hair on the shins.
+ * Returns undefined when the geometry is unavailable (callers fall back
+ * to the male-measured ratios in mangaHair.ts).
+ */
+function computeBodyHairAnchors(
+  mesh: THREE.SkinnedMesh,
+  lm: SkinLandmarks,
+  S: number
+): BodyHairAnchorsPx | undefined {
+  const pos = mesh.geometry.getAttribute('position');
+  const nor = mesh.geometry.getAttribute('normal');
+  if (!pos || !nor) return undefined;
+  const H = lm.height;
+  interface Acc { sx: number; sy: number; sz: number; n: number; angles: number[] }
+  const pick = (test: (x: number, y: number, z: number, nz: number) => boolean): Acc => {
+    const acc: Acc = { sx: 0, sy: 0, sz: 0, n: 0, angles: [] };
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      if (!test(x, y, z, nor.getZ(i))) continue;
+      acc.sx += x;
+      acc.sy += y;
+      acc.sz += z;
+      acc.n += 1;
+      acc.angles.push(Math.atan2(x, z));
+    }
+    return acc;
+  };
+  const uOf = (x: number, z: number) => (0.5 + Math.atan2(x, z) / (Math.PI * 2)) * S;
+  const bandOf = (acc: Acc): { u: number; half: number } | null => {
+    if (acc.n < 12) return null;
+    const sorted = acc.angles.slice().sort((a, b) => a - b);
+    const q = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
+    const halfAng = Math.max(0.1, ((q(0.8) - q(0.2)) / 2) * 1.5);
+    return { u: uOf(acc.sx / acc.n, acc.sz / acc.n), half: (halfAng / (Math.PI * 2)) * S };
+  };
+  // Pec: restrict to the FRONT cluster of the chest band (within 25 mm of
+  // the band's foremost surface). Without this the centroid slides to the
+  // outer chest wall (measured 42° / u+120 px — hair landed on the ribs);
+  // with it the centroid sits on the pec mound (33° / u+94 px, y 1.275 m).
+  const pecBand = (x: number, y: number, z: number, nz: number) =>
+    x > 0.02 && y > lm.chestY - 0.15 && y < lm.chestY + 0.11 && z >= 0.08 && nz >= 0.25;
+  let pecZMax = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    if (pecBand(pos.getX(i), pos.getY(i), pos.getZ(i), nor.getZ(i))) {
+      pecZMax = Math.max(pecZMax, pos.getZ(i));
+    }
+  }
+  const pec = pick((x, y, z, nz) => pecBand(x, y, z, nz) && z >= pecZMax - 0.025);
+  const shin = bandOf(pick((x, y, z, nz) => x > 0.03 && y > 0.09 && y < lm.kneeY + 0.03 && z >= 0.015 && nz >= 0.25));
+  const fore = bandOf(pick((x, y, _z, nz) => x >= 0.18 && y > H * 0.54 && y < H * 0.66 && nz >= 0.12));
+  if (pec.n < 12 || !shin || !fore) return undefined;
+  return {
+    pecU: uOf(pec.sx / pec.n, pec.sz / pec.n),
+    pecY: pec.sy / pec.n,
+    shinU: shin.u,
+    shinHalfU: Math.min(S * 0.075, Math.max(S * 0.03, shin.half)),
+    forearmU: fore.u,
+    forearmHalfU: Math.min(S * 0.08, Math.max(S * 0.035, fore.half)),
+  };
+}
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -67,6 +137,8 @@ export class SkinTextureEngine {
   /** Exact angular positions of key facial landmarks in cylindrical face space */
   private readonly eyeAngleAbs: number;
   private readonly headRadiusApprox: number;
+  /** Geometry-measured body-hair anchors (see computeBodyHairAnchors). */
+  private readonly bodyAnchors: BodyHairAnchorsPx | undefined;
 
   private faceCanvas: HTMLCanvasElement | null = null;
   private faceTex: THREE.CanvasTexture | null = null;
@@ -96,6 +168,7 @@ export class SkinTextureEngine {
     const eyeDz = Math.max(0.055, ((lm.eyeL.z + lm.eyeR.z) * 0.5) - this.headCenterZ);
     this.eyeAngleAbs = Math.atan2(eyeX, eyeDz);
     this.headRadiusApprox = Math.hypot(eyeX, eyeDz);
+    this.bodyAnchors = computeBodyHairAnchors(_bodyMesh, lm, this.bodySize);
   }
 
   getProjectionBounds(): THREE.Vector4 {
@@ -441,29 +514,53 @@ export class SkinTextureEngine {
           b *= 1 - ao * 0.92;
         }
 
-        // 4 Body Hair Zones — mass-shadow masks beneath the manga stroke fields
+        // 4 Body Hair Zones — faint mass-shadow masks beneath the manga
+        // stroke fields, shaped by the SAME geometry-measured anchors as
+        // the strokes (mangaHair.ts): chest on the pec mounds, abdomen as
+        // a navel-up trail, arms on the forearm band, legs on the shin
+        // band. (The previous masks were landmark guesses that disagreed
+        // with the strokes and with the anatomy.)
         let bhMask = 0;
-        if (bh.chest > 1 && isFront > 0.35 && y > lm.chestY - 0.13 && y < lm.shoulderY - 0.02) {
-          const cm = gauss(y - (lm.chestY - 0.02), 0.075) * (1 - smoothstep(0.55, 1.05, aAng)) * isFront;
-          bhMask = Math.max(bhMask, cm * (bh.chest / 100));
-        }
-        if (bh.abdomen > 1 && isFront > 0.55 && y > lm.pelvisY - 0.04 && y < lm.chestY - 0.06) {
-          const am = gauss(aAng, 0.22) * smoothstep(lm.pelvisY - 0.04, lm.waistY, y) * (1 - smoothstep(lm.waistY + 0.10, lm.chestY - 0.04, y));
-          bhMask = Math.max(bhMask, am * (bh.abdomen / 100));
-        }
-        if (bh.arms > 1 && aAng > 1.0 && aAng < 2.2 && y > lm.pelvisY - 0.12 && y < lm.shoulderY - 0.04) {
-          const armM = smoothstep(1.0, 1.25, aAng) * (1 - smoothstep(1.95, 2.2, aAng));
-          bhMask = Math.max(bhMask, armM * (bh.arms / 100) * 0.65);
-        }
-        if (bh.legs > 1 && y > 0.08 && y < lm.pelvisY - 0.15) {
-          const legM = smoothstep(0.08, 0.18, y) * (1 - smoothstep(lm.pelvisY - 0.22, lm.pelvisY - 0.12, y));
-          bhMask = Math.max(bhMask, legM * (bh.legs / 100) * 0.65);
+        {
+          const anch = this.bodyAnchors ?? {
+            pecU: S / 2 + S * 0.0918, pecY: lm.chestY - 0.045,
+            shinU: S / 2 + S * 0.172, shinHalfU: S * 0.048,
+            forearmU: S / 2 + S * 0.172, forearmHalfU: S * 0.052,
+          };
+          const uPx = u * S;
+          const sideU = (bandU: number) => (ang >= 0 ? bandU : S - bandU);
+          const navelY = lm.waistY - 0.035;
+          const elbowY = lm.pelvisY + (lm.shoulderY - lm.pelvisY) * 0.45;
+          if (bh.chest > 1 && isFront > 0.2) {
+            const cm = gauss(uPx - sideU(anch.pecU), S * 0.038) * gauss(y - anch.pecY, 0.062);
+            bhMask = Math.max(bhMask, cm * (bh.chest / 100));
+          }
+          if (bh.abdomen > 1 && isFront > 0.4) {
+            const am = gauss(uPx - S / 2, S * 0.016) *
+              smoothstep(navelY - 0.03, navelY + 0.02, y) *
+              (1 - smoothstep(lm.chestY - 0.135, lm.chestY - 0.095, y));
+            bhMask = Math.max(bhMask, am * (bh.abdomen / 100));
+          }
+          if (bh.arms > 1) {
+            const armM = gauss(uPx - sideU(anch.forearmU), anch.forearmHalfU * 0.95) *
+              (1 - 0.65 * smoothstep(elbowY, elbowY + 0.06, y)) *
+              smoothstep(lm.pelvisY - 0.03, lm.pelvisY + 0.04, y) *
+              (1 - smoothstep(lm.shoulderY - 0.08, lm.shoulderY - 0.03, y));
+            bhMask = Math.max(bhMask, armM * (bh.arms / 100) * 0.8);
+          }
+          if (bh.legs > 1) {
+            const legM = gauss(uPx - sideU(anch.shinU), anch.shinHalfU) *
+              (1 - 0.7 * smoothstep(lm.kneeY + 0.02, lm.kneeY + 0.09, y)) *
+              (1 - smoothstep(lm.pelvisY - 0.2, lm.pelvisY - 0.12, y)) *
+              smoothstep(0.05, 0.1, y);
+            bhMask = Math.max(bhMask, legM * (bh.legs / 100) * 0.8);
+          }
         }
         if (bhMask > 0.03) {
           // Manga redesign: faint mass shadow only — the visible hair is the
-          // solid-line stroke field painted after putImageData. The old hash
-          // speckle (photographic noise) is removed.
-          const alpha = clamp(bhMask * 0.16, 0, 0.20);
+          // sparse solid-line stroke field painted after putImageData. The
+          // old hash speckle (photographic noise) is removed.
+          const alpha = clamp(bhMask * 0.13, 0, 0.16);
           r += (bHairC.r - r) * alpha;
           g += (bHairC.g - g) * alpha;
           b += (bHairC.b - b) * alpha;
@@ -488,6 +585,8 @@ export class SkinTextureEngine {
         waistY: lm.waistY,
         pelvisY: lm.pelvisY,
         shoulderY: lm.shoulderY,
+        kneeY: lm.kneeY,
+        anchors: this.bodyAnchors,
         yToPx: (ym: number) => (1 - ym / H) * S,
       };
       const rgb = { r: bHairC.r, g: bHairC.g, b: bHairC.b };
