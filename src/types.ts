@@ -312,6 +312,52 @@ export interface ExternalCharacterData {
   pose: PoseDomain;
   viewMode: ExternalViewMode;
   rootTransform: ExternalRootTransform;
+  /**
+   * V2.0 non-destructive edit state (proportions / local sculpt / material
+   * overrides / region calibration). Absent = model in its original state.
+   * Everything is recomputed from the original bind data on every apply;
+   * the imported binary is never modified.
+   */
+  edit?: ExternalEditState;
+}
+
+/**
+ * Per-material appearance override (Phase D). Only fields present are
+ * overridden; restoring removes the override and writes back the exact
+ * snapshotted original property values.
+ */
+export interface ExternalMaterialOverride {
+  color?: string;
+  roughness?: number;
+  metalness?: number;
+  emissiveIntensity?: number;
+  visible?: boolean;
+}
+
+/**
+ * Region calibration (Phase C v1): bone -> region reassignment plus a
+ * per-region strength multiplier consumed by the local sculpt engine.
+ */
+export interface ExternalCalibration {
+  boneRegionOverrides: Record<string, string>;
+  regionStrength: Record<string, number>;
+}
+
+/**
+ * Full non-destructive edit state of an external character (V2.0 A–D).
+ * `proportions.values` maps proportion keys (see externalProportions.ts)
+ * to multiplicative factors where 1 = neutral. `localSculpt` maps sculpt
+ * keys to -50..50 values where 0 = neutral.
+ */
+export interface ExternalEditState {
+  version: 1;
+  proportions: {
+    symmetry: boolean;
+    values: Record<string, number>;
+  };
+  localSculpt: Record<string, number>;
+  materials: Record<string, ExternalMaterialOverride>;
+  calibration: ExternalCalibration;
 }
 
 export interface RenderingDomain {

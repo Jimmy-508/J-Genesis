@@ -231,9 +231,122 @@ export interface ExternalModelInfo {
   ibmPresent: boolean;
   ibmMaxDeviationMm: number | null;
   poseCapable: boolean;
-  /** External models never carry J-Genesis sculpt data in Phase 1. */
-  sculptCapable: false;
+  /** True only when the model carries native J-Genesis (MPFB) morph sculpt data. */
+  sculptCapable: boolean;
+  /** Per-capability verdicts (V2.0 §5); replaces any blanket editability label. */
+  capabilities: CapabilityEntry[];
   loadTimeMs: number;
+}
+
+export type CapabilityStatus = 'full' | 'partial' | 'calibration' | 'unsupported';
+
+export interface CapabilityEntry {
+  id: string;
+  label: string;
+  status: CapabilityStatus;
+  note: string;
+}
+
+export const CAPABILITY_STATUS_LABELS: Record<CapabilityStatus, string> = {
+  full: '完整支援',
+  partial: '部分支援',
+  calibration: '需要校準',
+  unsupported: '尚未支援',
+};
+
+/**
+ * Per-capability analysis (V2.0 §5). Every capability is judged on its own
+ * evidence — an external model is never blanket-labelled "not sculptable":
+ * skeleton-proportion sculpting (Phase A) and weight-based local sculpting
+ * (Phase B) work on the model's own skeleton even without native morph data.
+ */
+export function analyzeCapabilities(input: {
+  grade: ExternalCompatGrade;
+  boneCount: number;
+  hasSkinnedMesh: boolean;
+  morphTargetCount: number;
+  animationClipCount: number;
+  materialCount: number;
+  ibmConsistent: boolean;
+}): CapabilityEntry[] {
+  const poseGrade = input.grade === 'A' || input.grade === 'B';
+  const hetero = input.grade === 'C';
+  return [
+    {
+      id: 'mesh',
+      label: '網格資料',
+      status: 'full',
+      note: '原始幾何完整保留，不合併、不降面數。',
+    },
+    {
+      id: 'skeleton',
+      label: '骨架辨識',
+      status: poseGrade ? 'full' : hetero ? 'calibration' : 'unsupported',
+      note: poseGrade
+        ? '骨骼名稱、階層與綁定矩陣通過檢核。'
+        : hetero
+          ? '骨架存在但與標準骨架有差異，需手動映射後才能完整控制。'
+          : '未偵測到可用骨架。',
+    },
+    {
+      id: 'pose',
+      label: '姿勢控制',
+      status: poseGrade ? 'full' : hetero ? 'calibration' : 'unsupported',
+      note: poseGrade
+        ? 'FK、姿勢庫、.jpose、鏡像皆可驅動模型自身骨骼。'
+        : hetero
+          ? '完成骨骼映射校準後可啟用（映射 UI 列後續階段）。'
+          : '無可用骨架，僅靜態展示。',
+    },
+    {
+      id: 'proportions',
+      label: '骨架比例塑形',
+      status: poseGrade ? 'full' : hetero ? 'calibration' : 'unsupported',
+      note: poseGrade
+        ? '依規格 §7.1 開放全部位比例調整，自原始綁定重算。'
+        : hetero
+          ? '需先完成骨骼映射校準。'
+          : '無骨架可供比例調整。',
+    },
+    {
+      id: 'localSculpt',
+      label: '局部網格塑形',
+      status: input.hasSkinnedMesh ? (poseGrade ? 'full' : 'partial') : 'unsupported',
+      note: input.hasSkinnedMesh
+        ? '以模型自身 Skin Weight 自動分區做徑向形變（外觀模擬）。'
+        : '無蒙皮網格，無法以權重分區形變。',
+    },
+    {
+      id: 'morphTargets',
+      label: 'Morph 表情資料',
+      status: input.morphTargetCount > 0 ? 'partial' : 'unsupported',
+      note:
+        input.morphTargetCount > 0
+          ? `偵測到 ${input.morphTargetCount} 組 Morph Target，資料保留；表情編輯 UI 列後續階段（H）。`
+          : '模型未攜帶 Morph Target。',
+    },
+    {
+      id: 'materials',
+      label: '材質編輯',
+      status: input.materialCount > 0 ? 'full' : 'unsupported',
+      note: '可逐材質調整顏色、粗糙度、金屬度、發光與顯隱，並一鍵還原原始值。',
+    },
+    {
+      id: 'animation',
+      label: '動畫播放',
+      status: 'unsupported',
+      note:
+        input.animationClipCount > 0
+          ? `偵測到 ${input.animationClipCount} 段內嵌動畫，資料保留；播放功能列後續階段（I）。`
+          : '模型未攜帶內嵌動畫；播放功能列後續階段（I）。',
+    },
+    {
+      id: 'exchangeData',
+      label: 'J-Genesis 交換資料',
+      status: 'unsupported',
+      note: '未偵測到 JGENESIS_MODEL_SPEC 交換資料；通用編輯與手動校準仍可使用。',
+    },
+  ];
 }
 
 export interface ExternalModelMeta {
@@ -420,6 +533,15 @@ export function analyzeExternalModel(sceneRoot: THREE.Object3D, meta: ExternalMo
     ibmMaxDeviationMm: ibmMaxDeviationMm !== null ? +ibmMaxDeviationMm.toFixed(3) : null,
     poseCapable: graded.grade === 'A' || graded.grade === 'B',
     sculptCapable: false,
+    capabilities: analyzeCapabilities({
+      grade: graded.grade,
+      boneCount: joints.length,
+      hasSkinnedMesh,
+      morphTargetCount,
+      animationClipCount: (meta.animationClips ?? []).length,
+      materialCount: materials.size,
+      ibmConsistent: ibmPresent && ibmMaxDeviationMm !== null && ibmMaxDeviationMm <= IBM_TOLERANCE_MM,
+    }),
     loadTimeMs: Math.round(meta.loadTimeMs ?? 0),
   };
 }
