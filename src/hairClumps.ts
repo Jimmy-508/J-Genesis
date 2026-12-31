@@ -520,7 +520,12 @@ export function buildClumpHair(
         const part = recipe.part;
         const reach = Math.abs(u - part);
         const dirS = u < part ? -1 : 1;
-        theta0 = part * 0.85 + (u - part) * 0.38 + (rng() - 0.5) * F.thetaJitter;
+        // Root spread 0.55 (was 0.38): with no base shell, 0.38 left the
+        // forehead corner (theta 0.6..1.16) rootless and the crown tips
+        // (phi ~0.74) could not cover it — a skin wedge showed at the
+        // temple on side-part styles. 0.55 puts the outermost root at
+        // theta ~0.69 so the fringe band reaches the corner.
+        theta0 = part * 0.85 + (u - part) * 0.55 + (rng() - 0.5) * F.thetaJitter;
         const tipTheta = u * 1.1 + dirS * F.sweepBase * (0.3 + 0.7 * reach);
         dTheta = tipTheta - theta0;
         tipBase =

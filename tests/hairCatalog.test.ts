@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { buildClumpHairstyle } from '../src/hairClumps';
 import {
   buildSculptedHairstyleGeometry,
   HAIR_STYLE_CATALOG,
@@ -7,14 +8,11 @@ import {
 } from '../src/hairLibrary';
 import type { HairStyleId } from '../src/types';
 
-const NEW_STYLES: HairStyleId[] = [
-  'urban-crisp',
-  'deep-side-part',
-  'tousled-volume',
-  'curtain-medium',
-  'shoulder-bob',
-  'long-straight',
-  'long-wave',
+const ALL_STYLES: HairStyleId[] = [
+  'short-crisp', 'short-natural', 'side-part', 'textured-fluffy',
+  'medium-layered', 'long-flowing', 'ren-layered', 'ren-clump',
+  'urban-crisp', 'deep-side-part', 'tousled-volume', 'curtain-medium',
+  'shoulder-bob', 'long-straight', 'long-wave',
 ];
 
 const maleFit: SkullFitMetrics = {
@@ -34,19 +32,25 @@ function ellRadius(p: THREE.Vector3, fit: SkullFitMetrics): number {
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-describe('catalog redesign strand styles (Task G)', () => {
-  it('registers all 7 new styles in the catalog alongside the old ones', () => {
+describe('catalog hairstyles on the solid-clump engine (2026-12-31 全款重做)', () => {
+  it('registers all 15 styles in the catalog (ids unchanged from the ribbon era)', () => {
     const ids = HAIR_STYLE_CATALOG.map((h) => h.id);
-    for (const id of NEW_STYLES) expect(ids).toContain(id);
-    // Old catalog untouched (retirement awaits Jimmy's pick).
-    for (const id of ['short-crisp', 'short-natural', 'side-part', 'textured-fluffy', 'medium-layered', 'long-flowing', 'ren-layered'] as HairStyleId[]) {
-      expect(ids).toContain(id);
-    }
     expect(HAIR_STYLE_CATALOG.length).toBe(15);
+    for (const id of ALL_STYLES) expect(ids).toContain(id);
   });
 
-  it('builds deterministically for every new style (fixed seeds)', () => {
-    for (const id of NEW_STYLES) {
+  it('every style has a clump recipe and builds a chunky clump count', () => {
+    for (const id of ALL_STYLES) {
+      const { clumps, geometry } = buildClumpHairstyle(id, maleFit);
+      expect(clumps).toBeGreaterThanOrEqual(55);
+      expect(clumps).toBeLessThanOrEqual(120);
+      const verts = geometry.getAttribute('position').count;
+      expect(verts).toBe(clumps * 43); // 7 rings x 6 + apex per clump
+    }
+  });
+
+  it('builds deterministically for every style (fixed seeds)', () => {
+    for (const id of ALL_STYLES) {
       const a = buildSculptedHairstyleGeometry(id, maleFit);
       const b = buildSculptedHairstyleGeometry(id, maleFit);
       expect(Array.from(a.getAttribute('position').array)).toEqual(
@@ -55,19 +59,9 @@ describe('catalog redesign strand styles (Task G)', () => {
     }
   });
 
-  it('produces ren-grade strand density (vertex counts in the same league)', () => {
-    const ren = buildSculptedHairstyleGeometry('ren-layered', maleFit);
-    const renCount = ren.getAttribute('position').count;
-    for (const id of NEW_STYLES) {
-      const n = buildSculptedHairstyleGeometry(id, maleFit).getAttribute('position').count;
-      expect(n).toBeGreaterThan(renCount * 0.55);
-      expect(n).toBeLessThan(renCount * 1.8);
-    }
-  });
-
   it('conforms to both male and female skulls: no NaN, no interior collapse, no explosion', () => {
     for (const fit of [maleFit, femaleFit]) {
-      for (const id of NEW_STYLES) {
+      for (const id of ALL_STYLES) {
         const geo = buildSculptedHairstyleGeometry(id, fit);
         const arr = geo.getAttribute('position');
         const v = new THREE.Vector3();
@@ -83,40 +77,38 @@ describe('catalog redesign strand styles (Task G)', () => {
           maxHoriz = Math.max(maxHoriz, Math.hypot(v.x - fit.center.x, v.z - fit.center.z));
         }
         expect(finite).toBe(true);
-        // Interior collapse (normalised radius << 1) would mean strands
-        // inside the skull. The outer bound is checked in absolute meters:
-        // drop length is an absolute design value (<= ~0.36m of fall), so it
-        // must not scale with head size.
-        expect(minR).toBeGreaterThan(0.88);
+        // Clump roots plant at 0.992 loft with a flattened inner face
+        // (0.78 scale), so a small interior dip is by design — but nothing
+        // may collapse deep into the skull. Drop length is absolute
+        // (<= ~0.36m of fall), so the outer bound is in metres.
+        expect(minR).toBeGreaterThan(0.8);
         expect(maxDy).toBeLessThan(0.46);
         expect(maxHoriz).toBeLessThan(0.34);
       }
     }
   });
 
-  it('every new style covers the back of the head down to the nape (no cap look)', () => {
-    for (const id of NEW_STYLES) {
+  it('every style covers the back of the head down to the nape (no cap look)', () => {
+    for (const id of ALL_STYLES) {
       const geo = buildSculptedHairstyleGeometry(id, maleFit);
       const arr = geo.getAttribute('position');
       const v = new THREE.Vector3();
       let lowBack = 0;
       for (let i = 0; i < arr.count; i++) {
         v.fromBufferAttribute(arr, i);
-        // Nape rim geometry: at phi ~1.9 on the ellipsoid, y is only ~0.3*ry
-        // below centre — the thresholds match that anatomy, not a sphere cap.
         const behind = v.z < maleFit.center.z - maleFit.rz * 0.72;
         const low = v.y < maleFit.center.y - maleFit.ry * 0.22;
         if (behind && low) lowBack++;
       }
-      expect(lowBack).toBeGreaterThan(120);
+      expect(lowBack).toBeGreaterThan(40);
     }
   });
 
-  it('curtain / long-front fringe never sheets down over the face front', () => {
-    // Regression: long front strands must part to the SIDES of the face.
-    // A vertex counts as "sheeting" when it is in front of the face plane,
-    // within the face's central width, and below mid-face height.
-    for (const id of ['curtain-medium', 'shoulder-bob', 'long-straight', 'long-wave'] as HairStyleId[]) {
+  it('curtain-family fringe never sheets down over the face front', () => {
+    // Long front hair must part to the SIDES of the face: a vertex counts
+    // as "sheeting" when it is in front of the face plane, within the
+    // face's central width, and below mid-face height.
+    for (const id of ['medium-layered', 'long-flowing', 'curtain-medium', 'shoulder-bob', 'long-straight', 'long-wave'] as HairStyleId[]) {
       const geo = buildSculptedHairstyleGeometry(id, maleFit);
       const arr = geo.getAttribute('position');
       const v = new THREE.Vector3();
@@ -143,8 +135,11 @@ describe('catalog redesign strand styles (Task G)', () => {
     const jawY = maleFit.center.y - maleFit.ry * 1.15;
     expect(minY('long-straight')).toBeLessThan(jawY);
     expect(minY('long-wave')).toBeLessThan(jawY);
+    expect(minY('long-flowing')).toBeLessThan(jawY);
     expect(minY('shoulder-bob')).toBeLessThan(jawY);
+    expect(minY('medium-layered')).toBeLessThan(jawY);
     expect(minY('urban-crisp')).toBeGreaterThan(jawY);
     expect(minY('tousled-volume')).toBeGreaterThan(jawY);
+    expect(minY('short-crisp')).toBeGreaterThan(jawY);
   });
 });
