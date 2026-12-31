@@ -173,6 +173,16 @@ declare global {
       applyRandomize: (scope: RandomizeScope | 'poseOnly', seed?: number) => number;
       toggleBeforeAfterCompare: () => boolean;
       setHumanSubTab: (tab: HumanSubTab) => void;
+      // P5 Expression System verification API
+      setExpressionState: (
+        state: {
+          presets?: Record<string, number>;
+          weights?: Record<string, number>;
+          symmetryLocked?: boolean;
+        },
+        recordHistory?: boolean
+      ) => void;
+      getExpressionState: () => ReturnType<SculptEditorController['getExpressionState']>;
       saveCharacter: (name: string, locked?: boolean) => Promise<JModelDocument>;
       listCharacters: () => Promise<JModelDocument[]>;
       exportJModelText: (name?: string) => string;
@@ -2509,6 +2519,11 @@ async function bootstrap(): Promise<void> {
       controlsContainer.classList.toggle('hidden', tab !== 'sculpt');
       updateControlVisibilityAndValues();
     },
+    setExpressionState: (state, recordHistory = false) => {
+      sculptEditor.setExpressionState(state, recordHistory);
+      applyAndSync(true, true, true);
+    },
+    getExpressionState: () => sculptEditor.getExpressionState(),
     saveCharacter: (name, locked = false) => sculptEditor.saveCurrentAsCharacter(name, locked),
     listCharacters: () => storage.listCharacters(),
     exportJModelText: (name) => sculptEditor.exportCurrentJModelText(name),

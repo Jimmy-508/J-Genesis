@@ -16,6 +16,7 @@ import {
   type SculptParamDef,
 } from './sculptSchema';
 import { HAIR_STYLE_CATALOG } from './hairLibrary';
+import { EXPRESSION_PRESETS, resolveExpressionAuWeights } from './expressionPresets';
 import { BACKGROUND_MODES, LIGHTING_PRESETS } from './celShader';
 import { ANATOMY_NODES } from './anatomyMap';
 import { SHAPE_KEYS } from './projectSchema';
@@ -60,7 +61,7 @@ export const PHASE3_FEATURES: Phase3FeatureFlags = {
   enablePresetsAndLibrary: true,
 };
 
-export type HumanSubTab = 'sculpt' | 'appearance' | 'presets' | 'table' | 'characters';
+export type HumanSubTab = 'sculpt' | 'appearance' | 'expression' | 'presets' | 'table' | 'characters';
 
 export interface SculptUiHost {
   getDoc: () => StudioProjectDocument;
@@ -417,6 +418,104 @@ export class SculptEditorController {
     );
   }
 
+  // ---- P5 expression controls ------------------------------------------
+  // Expression lives in its own document domain and is layered
+  // incrementally over the sculpted shape by the engine; these methods
+  // only ever write doc.expression, never doc.shape.
+
+  private syncExpressionPresetField(doc: StudioProjectDocument): void {
+    const presets = doc.expression.presets ?? {};
+    let strongest = 'neutral';
+    let best = 0;
+    for (const [id, s] of Object.entries(presets)) {
+      if (typeof s === 'number' && s > best) {
+        best = s;
+        strongest = id;
+      }
+    }
+    doc.expression.preset = strongest;
+  }
+
+  setExpressionPresetStrength(presetId: string, strength: number, recordHistory = true): void {
+    if (!EXPRESSION_PRESETS.some((p) => p.id === presetId)) return;
+    const v = Math.max(0, Math.min(100, strength));
+    this.host.mutateDoc(
+      (doc) => {
+        const presets = { ...(doc.expression.presets ?? {}) };
+        if (presetId === 'neutral' || v <= 0.05) delete presets[presetId];
+        else presets[presetId] = v;
+        doc.expression.presets = presets;
+        this.syncExpressionPresetField(doc);
+      },
+      recordHistory,
+      '調整表情預設強度'
+    );
+    if (this.activeSubTab === 'expression' && recordHistory) this.renderExtraPanel();
+  }
+
+  setExpressionSymmetryLocked(locked: boolean, recordHistory = true): void {
+    this.host.mutateDoc(
+      (doc) => {
+        doc.expression.symmetryLocked = locked;
+      },
+      recordHistory,
+      '切換表情對稱鎖定'
+    );
+    if (this.activeSubTab === 'expression') this.renderExtraPanel();
+  }
+
+  resetExpression(recordHistory = true): void {
+    this.host.mutateDoc(
+      (doc) => {
+        doc.expression.presets = {};
+        doc.expression.weights = {};
+        doc.expression.preset = 'neutral';
+      },
+      recordHistory,
+      '表情全部歸零'
+    );
+    if (this.activeSubTab === 'expression') this.renderExtraPanel();
+  }
+
+  /** QA / automation entry: replace the whole expression state at once. */
+  setExpressionState(
+    state: {
+      presets?: Record<string, number>;
+      weights?: Record<string, number>;
+      symmetryLocked?: boolean;
+    },
+    recordHistory = false
+  ): void {
+    this.host.mutateDoc(
+      (doc) => {
+        if (state.presets !== undefined) doc.expression.presets = { ...state.presets };
+        if (state.weights !== undefined) doc.expression.weights = { ...state.weights };
+        if (state.symmetryLocked !== undefined) doc.expression.symmetryLocked = state.symmetryLocked;
+        this.syncExpressionPresetField(doc);
+      },
+      recordHistory,
+      '設定表情狀態'
+    );
+    if (this.activeSubTab === 'expression') this.renderExtraPanel();
+  }
+
+  getExpressionState(): {
+    preset: string;
+    symmetryLocked: boolean;
+    weights: Record<string, number>;
+    presets: Record<string, number>;
+    resolvedAu: Record<string, number>;
+  } {
+    const expr = this.host.getDoc().expression;
+    return {
+      preset: expr.preset,
+      symmetryLocked: expr.symmetryLocked,
+      weights: { ...expr.weights },
+      presets: { ...(expr.presets ?? {}) },
+      resolvedAu: resolveExpressionAuWeights(expr),
+    };
+  }
+
   async saveCurrentAsCharacter(name: string, locked = false): Promise<JModelDocument> {
     const doc = this.host.getDoc();
     const manifest = this.host.getManifest();
@@ -534,6 +633,7 @@ export class SculptEditorController {
     const tabs: Array<{ id: HumanSubTab; label: string; enabled: boolean }> = [
       { id: 'sculpt', label: `塑形 (${this.activeDefs.length})`, enabled: true },
       { id: 'appearance', label: '膚色外觀', enabled: PHASE3_FEATURES.enableAppearance || PHASE3_FEATURES.enableGarmentModes },
+      { id: 'expression', label: '表情', enabled: true },
       { id: 'presets', label: '預設隨機', enabled: PHASE3_FEATURES.enablePresetsAndLibrary },
       { id: 'table', label: '參數表', enabled: PHASE3_FEATURES.enablePresetsAndLibrary },
       { id: 'characters', label: '角色庫', enabled: PHASE3_FEATURES.enablePresetsAndLibrary },
@@ -1101,6 +1201,63 @@ export class SculptEditorController {
       this.extraPanel.querySelector('#btn-reset-appearance')?.addEventListener('click', () => {
         this.setAppearance(createDefaultAppearance(manifest.genderPreset), true);
         this.renderExtraPanel();
+      });
+      return;
+    }
+
+    if (this.activeSubTab === 'expression') {
+      const expr = doc.expression;
+      const strengths = expr.presets ?? {};
+      const resolved = resolveExpressionAuWeights(expr);
+      const resolvedEntries = Object.entries(resolved).sort((a, b) => b[1] - a[1]);
+      this.extraPanel.innerHTML = `
+        <div class="sculpt-extra-stack">
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">快速表情預設（16 組・可混合・各 0–100）</h4>
+            <div class="chip-group">
+              ${EXPRESSION_PRESETS.map((p) => `<button type="button" class="chip-btn${(strengths[p.id] ?? 0) > 0 ? ' active' : ''}" data-expr-preset="${p.id}">${p.name}</button>`).join('')}
+            </div>
+            <div class="mini-sliders-stack" style="margin-top:8px">
+              ${EXPRESSION_PRESETS.filter((p) => p.id !== 'neutral').map((p) => `<label class="mini-range-row"><span>${p.name} (${Math.round(strengths[p.id] ?? 0)}%)</span><input type="range" min="0" max="100" step="1" value="${Math.round(strengths[p.id] ?? 0)}" class="studio-slider" data-expr-slider="${p.id}" /></label>`).join('')}
+            </div>
+            <div class="btn-row-2" style="margin-top:10px">
+              <button id="btn-expr-symmetry" type="button" class="sub-btn${expr.symmetryLocked ? ' active' : ''}">對稱鎖定：${expr.symmetryLocked ? '開啟' : '關閉'}</button>
+              <button id="btn-expr-reset" type="button" class="sub-btn">全部表情歸零</button>
+            </div>
+            <p style="margin:8px 0 0;font-size:12px;opacity:.75">表情是疊加在塑形之上的增量層，歸零會精確回到原造型，不影響任何塑形參數。對稱鎖定只作用於精細 AU 權重層；冷笑、輕蔑、疑惑等不對稱預設不受影響。</p>
+          </section>
+          <section class="sculpt-card">
+            <h4 class="sculpt-card-title">目前生效 AU 權重（${resolvedEntries.length} 項）</h4>
+            ${resolvedEntries.length === 0
+              ? '<p style="margin:0;font-size:12px;opacity:.75">無表情（中性）。</p>'
+              : `<div style="font-size:12px;line-height:1.7">${resolvedEntries.map(([k, v]) => `${k}：${Math.round(v * 100)}%`).join('<br/>')}</div>`}
+          </section>
+        </div>
+      `;
+      this.wrapExtraSections();
+      this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-expr-preset]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const id = b.dataset.exprPreset!;
+          const cur = this.host.getDoc().expression.presets?.[id] ?? 0;
+          this.setExpressionPresetStrength(id, cur > 0 ? 0 : 100, true);
+        });
+      });
+      this.extraPanel.querySelectorAll<HTMLInputElement>('[data-expr-slider]').forEach((el) => {
+        el.addEventListener('input', () => {
+          const id = el.dataset.exprSlider!;
+          this.setExpressionPresetStrength(id, Number(el.value), false);
+          const lbl = el.previousElementSibling;
+          if (lbl) lbl.textContent = lbl.textContent!.replace(/\([^)]*\)/, `(${el.value}%)`);
+        });
+        el.addEventListener('change', () => {
+          this.setExpressionPresetStrength(el.dataset.exprSlider!, Number(el.value), true);
+        });
+      });
+      this.extraPanel.querySelector('#btn-expr-symmetry')?.addEventListener('click', () => {
+        this.setExpressionSymmetryLocked(!this.host.getDoc().expression.symmetryLocked, true);
+      });
+      this.extraPanel.querySelector('#btn-expr-reset')?.addEventListener('click', () => {
+        this.resetExpression(true);
       });
       return;
     }
