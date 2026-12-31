@@ -120,7 +120,7 @@ export class SkinTextureEngine {
    * - Natural multi-zone facial skin warmth (cheeks, nose bridge, ears, chin depth, eye sockets, philtrum)
    * - Crisp upper-eyelid lashline & soft lower-lid contour
    * - Sculpted cupid's bow lips with soft rosy lip parting line
-   * - 4 crisp hair-stroke Eyebrow Styles (natural / thick / thin / sword)
+   * - Eyebrows are NOT painted here any more — solid ink geometry (toonBrows.ts)
    * - 5 Facial Hair / Beard Styles (none / stubble / mustache / goatee / fullBeard) — manga solid-line strokes
    */
   updateFaceTexture(app: AppearanceSettings): THREE.CanvasTexture | null {
@@ -151,7 +151,6 @@ export class SkinTextureEngine {
     if (!ctx) return null;
 
     const { sr, sg, sb } = this.computeCalibratedSkinSrgb(app);
-    const browC = new THREE.Color(app.eyebrowColor).convertLinearToSRGB();
     const beardC = new THREE.Color(facialColor).convertLinearToSRGB();
 
     // Harmonized subsurface blush & natural lip tone
@@ -174,7 +173,6 @@ export class SkinTextureEngine {
     const eyeAng = this.eyeAngleAbs;
     const R = this.headRadiusApprox;
 
-    const browDen = clamp(browDensity / 100, 0, 1);
     const beardDen = clamp(facialDensity / 100, 0, 1);
     const beardLen = clamp(facialLength / 100, 0.1, 1);
 
@@ -289,36 +287,12 @@ export class SkinTextureEngine {
           }
         }
 
-        // ===== 2. 4 CRISP HAIR-STROKE EYEBROW STYLES (100% SYMMETRIC!) =====
-        const browInnerX = 0.0105;
-        const browOuterX = 0.056;
-        if (browDen > 0.02 && sx > browInnerX - 0.004 && sx < browOuterX + 0.006 && y > eyeY + 0.009 && y < eyeY + 0.036) {
-          const tB = clamp((sx - browInnerX) / (browOuterX - browInnerX), 0, 1);
-          let archY = eyeY + 0.0180 + 0.0052 * Math.sin(tB * Math.PI * 0.86);
-          let halfH = 0.0042 * (1 - 0.52 * Math.pow(tB, 1.7));
-          if (browStyle === 'thick') {
-            archY = eyeY + 0.0176 + 0.0044 * Math.sin(tB * Math.PI * 0.82);
-            halfH = 0.0058 * (1 - 0.38 * Math.pow(tB, 1.6));
-          } else if (browStyle === 'thin') {
-            archY = eyeY + 0.0195 + 0.0064 * Math.sin(tB * Math.PI * 0.88);
-            halfH = 0.0025 * (1 - 0.56 * Math.pow(tB, 1.5));
-          } else if (browStyle === 'sword') {
-            archY = eyeY + 0.0168 + 0.0078 * Math.pow(tB, 0.92);
-            halfH = 0.0046 * (1 - 0.44 * Math.pow(tB, 1.4));
-          }
-          const dyB = Math.abs(y - archY);
-          const innerFade = smoothstep(0.0, 0.14, tB);
-          const outerFade = 1 - smoothstep(0.76, 1.02, tB);
-          const core = (1 - smoothstep(halfH * 0.35, halfH, dyB)) * innerFade * outerFade;
-          if (core > 0.015) {
-            // Silky fine hair-stroke grain (smooth & natural even in close-up!)
-            const hairStroke = 0.88 + 0.12 * Math.sin((sx * 540 - y * 240) * Math.PI);
-            const alpha = clamp(core * browDen * hairStroke * 0.94, 0, 0.94);
-            r += (browC.r - r) * alpha;
-            g += (browC.g - g) * alpha;
-            b += (browC.b - b) * alpha;
-          }
-        }
+        // ===== 2. EYEBROWS — no longer painted here. =====
+        // The old per-pixel Gaussian band (flat, striped sine grain, anchored
+        // to rest landmarks so brow morphs never moved it) was replaced on
+        // 2026-12-31 by solid ink-geometry brows (src/toonBrows.ts) swept
+        // from the post-sculpt Body surface. Painting a band here as well
+        // would double the brow.
 
         // ===== 3. 5 FACIAL HAIR / BEARD STYLES (WRAPS CLEANLY AROUND JAW & SIDEBURNS!) =====
         if (facialStyle !== 'none' && beardDen > 0.02 && y > chinY - 0.028 && y < noseY + 0.005) {

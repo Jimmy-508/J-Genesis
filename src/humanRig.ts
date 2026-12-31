@@ -24,6 +24,7 @@ import {
 } from './celShader';
 import { refreshCreaseAttribute, type CreaseGuideGroove } from './creaseLines';
 import { buildToonLashGeometry } from './toonLashes';
+import { buildToonBrowGeometry } from './toonBrows';
 import {
   buildSculptedHairstyleGeometry,
   estimateSkullFitInHeadLocal,
@@ -170,6 +171,9 @@ export class HumanPrototypeController {
     creaseThreshold: 0.16,
   };
   private toonLashMesh: THREE.SkinnedMesh | null = null;
+  private toonBrowMesh: THREE.SkinnedMesh | null = null;
+  private toonBrowMat: THREE.MeshBasicMaterial | null = null;
+  private lastBrowSig = '';
   // Muscle grooves (muscleGrooves.ts): anatomical guide grooves stamped
   // into the Body crease attribute — rendered by the interior-line hull
   // system itself (same material / thickness / threshold as every other
@@ -307,6 +311,7 @@ export class HumanPrototypeController {
     this.setupMaterials();
     this.setupOutlines();
     this.setupToonLashes();
+    this.setupToonBrows();
     this.setupMuscleGrooves();
     this.setupModularHair();
     this.setupGarmentDisplayModes();
@@ -550,6 +555,7 @@ export class HumanPrototypeController {
     ].join('|');
     if (sig === this.lastAppearanceSig) return;
     this.lastAppearanceSig = sig;
+    this.updateBrowSettings(app);
 
     // 1. Seam-free 3D Rest-Projected Face (512px) + Body (384px) Albedo & Micro-Detail Uniforms
     const bodyPair = this.materialPairs.get(this.manifest.landmarks.bodyMesh);
@@ -954,6 +960,97 @@ export class HumanPrototypeController {
   }
 
   /**
+   * Cel eyebrows (2026-12-31 redo): solid ink-geometry brows swept along a
+   * spine sampled from the CURRENT Body surface, replacing the face-texture
+   * Gaussian band (which had no volume and never followed the brow morphs).
+   * The geometry is style-agnostic — there is no stock brow mesh to fall
+   * back to in clay — so it stays visible in both render styles.
+   */
+  private setupToonBrows(): void {
+    const bodyMesh = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
+    if (!bodyMesh || !bodyMesh.parent) return;
+    const geo = this.buildToonBrowBufferGeometry('natural', 0.85);
+    if (!geo) return;
+    this.toonBrowMat = new THREE.MeshBasicMaterial({
+      color: 0x251e1a,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+      transparent: true,
+    });
+    const mesh = new THREE.SkinnedMesh(geo, this.toonBrowMat);
+    mesh.name = 'ToonBrows';
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.bind(bodyMesh.skeleton, bodyMesh.bindMatrix);
+    bodyMesh.parent.add(mesh);
+    this.toonBrowMesh = mesh;
+  }
+
+  private buildToonBrowBufferGeometry(
+    style: Parameters<typeof buildToonBrowGeometry>[1]['style'],
+    density01: number
+  ): THREE.BufferGeometry | null {
+    const bodyMesh = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
+    if (!bodyMesh) return null;
+    const g = bodyMesh.geometry;
+    const skinIndexAttr = g.getAttribute('skinIndex');
+    const skinWeightAttr = g.getAttribute('skinWeight');
+    const lm = this.sculptEngine.getLandmarks();
+    const data = buildToonBrowGeometry(
+      {
+        positions: g.getAttribute('position').array as Float32Array,
+        normals: g.getAttribute('normal').array as Float32Array,
+        skinIndex: skinIndexAttr ? (skinIndexAttr.array as Uint16Array) : null,
+        skinWeight: skinWeightAttr ? (skinWeightAttr.array as Float32Array) : null,
+      },
+      {
+        style,
+        density01,
+        eyeY: (lm.eyeL.y + lm.eyeR.y) * 0.5,
+        headCenterZ: lm.headCenter.z,
+      }
+    );
+    if (!data) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    geo.setAttribute('skinIndex', new THREE.BufferAttribute(data.skinIndex, 4));
+    geo.setAttribute('skinWeight', new THREE.BufferAttribute(data.skinWeight, 4));
+    geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  private refreshToonBrows(): void {
+    if (!this.toonBrowMesh) return;
+    // Rebuild with the last applied style/density (kept in lastBrowSig).
+    const [style, density] = this.lastBrowSig.split('|');
+    const geo = this.buildToonBrowBufferGeometry(
+      (style as Parameters<typeof buildToonBrowGeometry>[1]['style']) || 'natural',
+      density ? Number(density) / 100 : 0.85
+    );
+    if (!geo) return;
+    this.toonBrowMesh.geometry.dispose();
+    this.toonBrowMesh.geometry = geo;
+  }
+
+  /** Appearance → brow ink: colour/opacity are free; style & density rebuild. */
+  private updateBrowSettings(app: AppearanceSettings): void {
+    if (!this.toonBrowMesh || !this.toonBrowMat) return;
+    const style = app.eyebrowStyleId ?? 'natural';
+    const density = Math.round(app.eyebrowDensity ?? 85);
+    this.toonBrowMat.color.set(app.eyebrowColor ?? '#251e1a');
+    const d01 = density / 100;
+    this.toonBrowMat.opacity = 0.3 + 0.7 * d01;
+    this.toonBrowMesh.visible = density >= 2;
+    const sig = `${style}|${density}`;
+    if (sig !== this.lastBrowSig) {
+      this.lastBrowSig = sig;
+      this.refreshToonBrows();
+    }
+  }
+
+  /**
    * Muscle groove setup: the anatomical paths are defined once from the
    * rest geometry. There is NO mesh or material for the grooves — they
    * live in the Body geometry's `aCrease` attribute and are drawn by the
@@ -1037,6 +1134,7 @@ export class HumanPrototypeController {
         }
       }
       this.refreshToonLashes();
+      this.refreshToonBrows();
     }
 
     if (this.hairContainer) {
