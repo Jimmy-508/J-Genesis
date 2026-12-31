@@ -147,9 +147,14 @@ export interface JPoseDocument {
 
 export interface ExpressionDomain {
   version: 1;
+  /** Strongest active quick preset id (display/legacy fallback; see presets). */
   preset: string;
   symmetryLocked: boolean;
+  /** Raw AU weights, 0..1 per AU key (fine layer; see expressionPresets.ts). */
   weights: Record<string, number>;
+  /** Quick-expression preset strengths, 0..100 per preset id. Optional for
+   *  backward compatibility: older documents only carry `preset`. */
+  presets?: Record<string, number>;
 }
 
 export interface GazeDomain {

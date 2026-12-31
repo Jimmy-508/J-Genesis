@@ -1,4 +1,5 @@
 import { ALLOWED_BONE_NAMES, getDefaultIkChains, STANDARD_RIG_ID, STANDARD_RIG_VERSION } from './rigSchema';
+import { EXPRESSION_AU_KEY_SET, EXPRESSION_PRESET_BY_ID } from './expressionPresets';
 import {
   clampSculptValue,
   createDefaultAppearance,
@@ -762,6 +763,30 @@ export function parseAndValidateStudioProjectJson(
     if (typeof parsed.expression.preset === 'string') base.expression.preset = parsed.expression.preset;
     if (typeof parsed.expression.symmetryLocked === 'boolean') {
       base.expression.symmetryLocked = parsed.expression.symmetryLocked;
+    }
+    // P5: AU weights and preset strengths are real data now — previously
+    // this branch silently dropped `weights`, losing every saved
+    // expression on load. Keys are validated against the known AU /
+    // preset catalogues and values clamped; unknown keys are dropped.
+    if (isPlainObject(parsed.expression.weights)) {
+      const weights: Record<string, number> = {};
+      for (const [k, v] of Object.entries(parsed.expression.weights)) {
+        if (!EXPRESSION_AU_KEY_SET.has(k)) continue;
+        if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+        const clamped = Math.max(0, Math.min(1, v));
+        if (clamped > 1e-4) weights[k] = clamped;
+      }
+      base.expression.weights = weights;
+    }
+    if (isPlainObject(parsed.expression.presets)) {
+      const presets: Record<string, number> = {};
+      for (const [k, v] of Object.entries(parsed.expression.presets)) {
+        if (!EXPRESSION_PRESET_BY_ID.has(k) || k === 'neutral') continue;
+        if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+        const clamped = Math.max(0, Math.min(100, v));
+        if (clamped > 0.05) presets[k] = clamped;
+      }
+      if (Object.keys(presets).length > 0) base.expression.presets = presets;
     }
   }
   if (isPlainObject(parsed.gaze) && parsed.gaze.version === 1) {
