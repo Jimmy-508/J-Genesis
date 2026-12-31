@@ -79,10 +79,12 @@ describe('catalog hairstyles on the solid-clump engine (2026-12-31 全款重做)
         expect(finite).toBe(true);
         // Clump roots plant at 0.992 loft with a flattened inner face
         // (0.78 scale), so a small interior dip is by design — but nothing
-        // may collapse deep into the skull. Drop length is absolute
-        // (<= ~0.36m of fall), so the outer bound is in metres.
+        // may collapse deep into the skull. Drop length is absolute, so
+        // the outer bound is in metres: after the 2026-12-31 back-length
+        // recalibration the longest authored drop is ~0.41m (long-straight
+        // 0.30 x 1.341) over a surface tip ~0.08 below centre -> 0.49 max.
         expect(minR).toBeGreaterThan(0.8);
-        expect(maxDy).toBeLessThan(0.46);
+        expect(maxDy).toBeLessThan(0.49);
         expect(maxHoriz).toBeLessThan(0.34);
       }
     }
@@ -101,6 +103,27 @@ describe('catalog hairstyles on the solid-clump engine (2026-12-31 全款重做)
         if (behind && low) lowBack++;
       }
       expect(lowBack).toBeGreaterThan(40);
+    }
+  });
+
+  it('every style seals the crown centre with the single crown layer (no whorl stack)', () => {
+    // Jimmy ruling 2026-12-31: the stacked whorl plug is removed from all
+    // styles; crown roots sit almost on the pole so the single layer's
+    // root bodies overlap across the centre (measured 24..56 per style).
+    for (const id of ALL_STYLES) {
+      const geo = buildSculptedHairstyleGeometry(id, maleFit);
+      const arr = geo.getAttribute('position');
+      const v = new THREE.Vector3();
+      let nearPole = 0;
+      for (let i = 0; i < arr.count; i++) {
+        v.fromBufferAttribute(arr, i);
+        const dx = v.x - maleFit.center.x;
+        const dz = v.z - maleFit.center.z;
+        const nearAxis = Math.sqrt(dx * dx + dz * dz) < 0.011;
+        const high = v.y > maleFit.center.y + maleFit.ry * 0.88;
+        if (nearAxis && high) nearPole++;
+      }
+      expect(nearPole).toBeGreaterThanOrEqual(8);
     }
   });
 

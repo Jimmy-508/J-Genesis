@@ -61,6 +61,21 @@ function minFrontY(params: HairParams): number {
   return m;
 }
 
+/** Lowest vertex Y within the eye span (centre fringe tips live here). */
+function minCentreY(params: HairParams): number {
+  const { geometry } = buildClumpHair(maleFit, renRecipe, params);
+  const arr = geometry.getAttribute('position');
+  const v = new THREE.Vector3();
+  let m = Infinity;
+  for (let i = 0; i < arr.count; i++) {
+    v.fromBufferAttribute(arr, i);
+    const inFront = v.z > maleFit.center.z + maleFit.rz * 0.45;
+    const eyeSpan = Math.abs(v.x - maleFit.center.x) < maleFit.rx * 0.45;
+    if (inFront && eyeSpan) m = Math.min(m, v.y);
+  }
+  return m;
+}
+
 /** Lowest vertex Y among back hair (nape hemline lives here). */
 function minBackY(params: HairParams): number {
   const { geometry } = buildClumpHair(maleFit, renRecipe, params);
@@ -214,28 +229,35 @@ describe('hair user parameters — engine behaviour (REN recipe)', () => {
     const y50 = minFrontY(withParams({ fringeLength: 50 }));
     const y100 = minFrontY(withParams({ fringeLength: 100 }));
     expect(y0).toBeGreaterThan(y50);
-    expect(y100).toBeLessThanOrEqual(y50);
-    // Even at 100, nothing crosses the eye line within the eye span
-    // (|x| < 0.45*rx covers both pupils): the brow cap holds and overflow
-    // drop is restricted to strands at the side of the face.
-    const { geometry } = buildClumpHair(maleFit, renRecipe, withParams({ fringeLength: 100 }));
-    const arr = geometry.getAttribute('position');
-    const v = new THREE.Vector3();
-    const eyeY = maleFit.center.y - 0.008;
-    let overEyes = 0;
-    for (let i = 0; i < arr.count; i++) {
-      v.fromBufferAttribute(arr, i);
-      const inFront = v.z > maleFit.center.z + maleFit.rz * 0.45;
-      const eyeSpan = Math.abs(v.x - maleFit.center.x) < maleFit.rx * 0.45;
-      if (inFront && eyeSpan && v.y < eyeY + 0.004) overEyes++;
-    }
-    expect(overEyes).toBe(0);
+    expect(y100).toBeLessThan(y50);
+    // Neutral is untouched by the reach change: REN fringe at 50 still
+    // lands on the brow band exactly as before the ruling (baseline
+    // measured 0.05932 on this fit).
+    expect(y50).toBeCloseTo(0.0593, 3);
   });
 
-  it('back length moves the nape hemline (100 reaches lower than 0)', () => {
+  it('fringe at 100 reaches the lower eyelid (Jimmy 2026-12-31: brow clamp abolished)', () => {
+    // Eye line = centre.y - 0.008; lower eyelid ~= eye line - 0.011.
+    const eyeLowerY = maleFit.center.y - 0.008 - 0.011;
+    const y100 = minCentreY(withParams({ fringeLength: 100 }));
+    // Tips land ON the lower-eyelid line (measured 0.03613 vs line 0.036):
+    // at or a hair past it, never sheeting further down the face.
+    expect(y100).toBeLessThanOrEqual(eyeLowerY + 0.002);
+    expect(y100).toBeGreaterThanOrEqual(eyeLowerY - 0.006);
+  });
+
+  it('back length: neutral 50 renders the pre-ruling 81% length (recalibration)', () => {
+    // Baselines measured on the pre-ruling code with this fit:
+    // backLength 81 -> minBackY -0.05966; 50 -> -0.01864; 0 -> +0.00232.
     const y0 = minBackY(withParams({ backLength: 0 }));
+    const y50 = minBackY(withParams({ backLength: 50 }));
     const y100 = minBackY(withParams({ backLength: 100 }));
-    expect(y100).toBeLessThan(y0 - 0.01);
+    // New neutral == old 81 (span recalibration is algebraically exact).
+    expect(y50).toBeCloseTo(-0.0597, 3);
+    // Range re-derived around the new neutral: 0 clearly short, 100
+    // clearly longer (measured +0.00484 / -0.15355).
+    expect(y0).toBeGreaterThan(y50 + 0.04);
+    expect(y100).toBeLessThan(y50 - 0.05);
   });
 
   it('volume changes clump count monotonically', () => {
@@ -244,7 +266,7 @@ describe('hair user parameters — engine behaviour (REN recipe)', () => {
     const c100 = buildClumpHair(maleFit, renRecipe, withParams({ volume: 100 })).clumps;
     expect(c0).toBeLessThan(c50);
     expect(c100).toBeGreaterThan(c50);
-    expect(c50).toBe(77); // REN recipe at neutral = the 定版 clump count
+    expect(c50).toBe(70); // REN at neutral: 77 minus the 7 whorl-plug clumps removed 2026-12-31 (single-layer crown)
   });
 
   it('builds deterministically for the same params, differently across params', () => {

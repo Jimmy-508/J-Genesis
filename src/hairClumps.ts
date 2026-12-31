@@ -15,13 +15,15 @@ import type { HairStyleId } from './types';
  * tips end in an equidistant row of teeth. The clump mechanism (figurine /
  * anime-figure approach) replaces it outright:
  *
- * - NO base shell, NO ribbons. A hairstyle is ~65–110 chunky SOLID clumps:
+ * - NO base shell, NO ribbons. A hairstyle is ~60–105 chunky SOLID clumps:
  *   each is a swept volume with a teardrop-hexagon cross-section — thick at
  *   the root, tapering along its length, ending in a true point.
  * - Coverage comes from the clumps themselves: wide roots are planted
- *   slightly inside the skull and overlap their neighbours; a dedicated
- *   whorl group roots almost at the pole so the crown centre shows no
- *   scalp from above.
+ *   slightly inside the skull and overlap their neighbours. The crown is a
+ *   SINGLE layer (Jimmy ruling 2026-12-31): the old stacked whorl plug
+ *   read as a coconut-tree / bun bump on top, so it is gone — crown clumps
+ *   root near the pole and their root bodies overlap across the centre to
+ *   seal it.
  * - Every clump differs in width, thickness, length, sweep and shade
  *   (fixed-seed PRNG per recipe): no repeated spacing, no teeth row, no
  *   seam ring — root polar angles are staggered per clump.
@@ -31,7 +33,7 @@ import type { HairStyleId } from './types';
  *   swept volume, never a separate pasted-on piece.
  *
  * A hairstyle = a RECIPE (see hairRecipes.ts): flow field per zone
- * (fringe / crown / whorl / side / rear-side / back rows / nape point),
+ * (fringe / crown / side / rear-side / back rows / nape point),
  * per-zone base lengths, parting position, clump width/density character.
  * On top of the recipe sit four USER parameters (appearance, 0..100,
  * 50 = neutral) — Jimmy's ruling: 瀏海、側髮、後髮 length and 髮量 must be
@@ -40,18 +42,22 @@ import type { HairStyleId } from './types';
  * - Length scale curve (per zone): s(p) = 0.45 + (p/100) * 1.10, so
  *   p=0 -> 0.45x (明顯短）, p=50 -> 1.00x (recipe base length),
  *   p=100 -> 1.55x （明顯長）. The scale multiplies the root->tip ARC of
- *   the zone's clumps. Each zone has a polar cap (fringe 1.53 rad — the
- *   brow band, hair must never sheet over the eyes; side 2.15; back
+ *   the zone's clumps. Each zone has a polar cap for the SCALED tip
+ *   (fringe FRINGE_PHI_CAP — the lower eyelid, see below; side 2.15; back
  *   2.42); arc length that would exceed the cap converts into drop length
  *   instead (x0.9 * skull ry), so "longer" on a long style means the hem
- *   falls further, and "longer fringe" stops at the brow and only the
- *   face-framing outer strands fall further.
+ *   falls further. A recipe's own phiCap only clamps the UNSCALED base
+ *   tip, so neutral (50) rendering is never changed by the slider caps.
+ * - Fringe reach (Jimmy ruling 2026-12-31): the old brow-line clamp
+ *   (1.53 rad, "never over the eyes") is abolished — at fringeLength=100
+ *   the tips must be able to fall to the LOWER EYELID. FRINGE_PHI_CAP
+ *   (1.75 rad) is that polar angle on the standard skull fit
+ *   (eyeLowerY = centre.y - 0.019 -> phi ~= 1.75).
  * - Volume: clump-count multiplier 0.72 + (v/100) * 0.56 (0 -> 0.72x,
  *   50 -> 1.00x, 100 -> 1.28x) and width multiplier
- *   0.85 + (v/100) * 0.30. The whorl plug count is NOT scaled — it seals
- *   the crown and must never thin out.
- * - Crown/whorl tips are not user-scaled: they are the top mass flow, not
- *   a hemline. The three length parameters govern the three hemlines
+ *   0.85 + (v/100) * 0.30.
+ * - Crown tips are not user-scaled: they are the top mass flow, not a
+ *   hemline. The three length parameters govern the three hemlines
  *   Jimmy named: fringe, sides, back.
  *
  * Deterministic: fixed seed per recipe, same (recipe, params, fit) ->
@@ -137,6 +143,16 @@ export function hairVolumeWidthMul(v: number): number {
   return 0.85 + (clamp(v, 0, 100) / 100) * 0.3;
 }
 
+/**
+ * Polar cap for the SCALED fringe tip = the lower eyelid (Jimmy ruling
+ * 2026-12-31: fringe at 100% reaches the lower edge of the eyes; the old
+ * brow-line avoidance clamp is abolished). On the standard skull fit the
+ * lower eyelid sits at centre.y - 0.019, which is phi ~= 1.75 at the tip
+ * loft. The recipe-level FringeRecipe.phiCap still clamps the unscaled
+ * base tip, so neutral-50 rendering is unaffected.
+ */
+export const FRINGE_PHI_CAP = 1.75;
+
 /* ================= Recipe types ================= */
 
 export type FringeMode = 'separated' | 'swept' | 'curtain' | 'tousled';
@@ -155,7 +171,8 @@ export interface FringeRecipe {
   tipEdge: number;
   tipPow: number;      // grading exponent across the distribution
   tipFloor: number;    // tips never shorter than this phi
-  phiCap: number;      // tips never longer than this phi (brow guard)
+  phiCap: number;      // ceiling for the UNSCALED base tip (recipe character);
+                       // the scaled slider reach is capped by FRINGE_PHI_CAP
   scatter: number;     // ± tip scatter (full (rng-0.5) range)
   sweepBase: number;   // azimuth drift at centre
   sweepSlope: number;  // azimuth drift change per unit u (or per reach)
@@ -181,17 +198,6 @@ export interface CrownRecipe {
   scatter: number;
   swirl: number;    // consistent tangential drift (whorl flow)
   swirlJitter: number;
-  width: number;
-  widthJitter: number;
-  thick: number;
-  loft: number;
-  shade: number;
-}
-
-export interface WhorlRecipe {
-  count: number;
-  rootPhi: number;
-  tip: number;
   width: number;
   widthJitter: number;
   thick: number;
@@ -281,7 +287,6 @@ export interface ClumpRecipe {
   part: number;
   fringe: FringeRecipe;
   crown: CrownRecipe;
-  whorl: WhorlRecipe;
   side: SideRecipe;
   rearSide: RearSideRecipe;
   back: BackRecipe;
@@ -564,23 +569,23 @@ export function buildClumpHair(
         dropFactor = clamp((absU - 0.5) / 0.5, 0, 1);
       }
       tipBase = clamp(tipBase, F.tipFloor, F.phiCap);
-      const scaled = scaleTip(phi0, tipBase, sF, F.phiCap);
+      const scaled = scaleTip(phi0, tipBase, sF, FRINGE_PHI_CAP);
       const spec = baseSpec();
       spec.theta0 = theta0;
       spec.phi0 = phi0;
       spec.dTheta = dTheta;
       spec.phi1 = scaled.tip;
-      // Overflow past the brow cap becomes drop ONLY on strands that have
-      // clearly reached the side of the face (|u| >= 0.6, capped at 20mm):
-      // centre fringe stops at the brow, it never slides down over the
-      // eyes no matter how far the length slider is pushed. Curtain styles
-      // carry their face-framing fall in sideDrop instead (dropFactor
-      // already grades it in from the part).
+      // Overflow past the lower-eyelid cap becomes drop ONLY on strands
+      // that have clearly reached the side of the face (|u| >= 0.6, capped
+      // at 20mm): centre fringe tips pin AT the cap (the lower eyelid at
+      // slider 100) instead of sliding further down the face. Curtain
+      // styles carry their face-framing fall in sideDrop instead
+      // (dropFactor already grades it in from the part).
       spec.dropLen =
         F.mode === 'curtain'
           ? (F.sideDrop * sF + scaled.overflow) * dropFactor
           : F.sideDrop * sF * dropFactor +
-            Math.min(scaled.overflow, 0.02) * clamp((absU - 0.6) / 0.4, 0, 1);
+            Math.min(scaled.overflow, 0.02) * clamp((absU - 0.75) / 0.25, 0, 1);
       spec.halfWidth =
         (F.width + (F.widthEdge - F.width) * absU + rng() * F.widthJitter) * widthMul;
       spec.halfThick = F.thick * thickMul;
@@ -612,24 +617,7 @@ export function buildClumpHair(
     }
   }
 
-  /* ---- 3) Whorl plug (count NOT volume-scaled: it seals the crown) ---- */
-  {
-    const W = recipe.whorl;
-    for (let k = 0; k < W.count; k++) {
-      const spec = baseSpec();
-      spec.theta0 = (k / W.count) * Math.PI * 2 + 0.55 + (rng() - 0.5) * 0.12;
-      spec.phi0 = W.rootPhi + rng() * 0.02;
-      spec.dTheta = (k % 2 === 0 ? 1 : -1) * (0.08 + rng() * 0.08);
-      spec.phi1 = W.tip + rng() * 0.09;
-      spec.halfWidth = (W.width + rng() * W.widthJitter) * widthMul;
-      spec.halfThick = W.thick * thickMul;
-      spec.peakLoft = W.loft;
-      spec.shadeMul = W.shade + rng() * recipe.shadeJitter;
-      push(spec);
-    }
-  }
-
-  /* ---- 4) Sides (per side, front -> back) ---- */
+  /* ---- 3) Sides (per side, front -> back) ---- */
   {
     const S = recipe.side;
     const n = Math.max(3, Math.round(S.count * countMul));
@@ -661,7 +649,7 @@ export function buildClumpHair(
     }
   }
 
-  /* ---- 5) Rear-side locks (behind the ear, bridging side -> back) ---- */
+  /* ---- 4) Rear-side locks (behind the ear, bridging side -> back) ---- */
   {
     const R = recipe.rearSide;
     const n = Math.max(0, Math.round(R.count * countMul));
@@ -685,7 +673,7 @@ export function buildClumpHair(
     }
   }
 
-  /* ---- 6) Back upper row ---- */
+  /* ---- 5) Back upper row ---- */
   {
     const B = recipe.back;
     const n = Math.max(3, Math.round(B.upCount * countMul));
@@ -709,7 +697,7 @@ export function buildClumpHair(
     }
   }
 
-  /* ---- 7) Back lower row (the nape hemline) ---- */
+  /* ---- 6) Back lower row (the nape hemline) ---- */
   {
     const B = recipe.back;
     const n = Math.max(3, Math.round(B.lowCount * countMul));
@@ -737,7 +725,7 @@ export function buildClumpHair(
     }
   }
 
-  /* ---- 8) Centre nape point ---- */
+  /* ---- 7) Centre nape point ---- */
   if (recipe.back.napePoint) {
     const B = recipe.back;
     const scaled = scaleTip(B.napeRootPhi, B.napeTip, sB, 2.45);

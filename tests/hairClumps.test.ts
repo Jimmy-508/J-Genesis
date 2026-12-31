@@ -65,7 +65,7 @@ describe('REN solid-clump hair (catalog style ren-clump, 定版)', () => {
     }
   });
 
-  it('seals the crown whorl centre (no scalp patch from above)', () => {
+  it('seals the crown centre with the single crown layer (no whorl stack)', () => {
     const { geometry } = buildRenClumpHair(maleFit);
     const arr = geometry.getAttribute('position');
     const v = new THREE.Vector3();
@@ -78,8 +78,12 @@ describe('REN solid-clump hair (catalog style ren-clump, 定版)', () => {
       const high = v.y > maleFit.center.y + maleFit.ry * 0.88;
       if (nearAxis && high) nearPole++;
     }
-    // The whorl plug roots converge on the pole: their root rings must put
-    // real geometry within 11mm of the crown axis near the top of the head.
+    // Jimmy ruling 2026-12-31: the stacked whorl plug (which read as a
+    // coconut-tree / bun bump) is removed. The single crown layer roots
+    // converge on the pole (rootPhi 0.02) so its root bodies overlap
+    // across the centre: real geometry must sit within 11mm of the crown
+    // axis near the top of the head (measured 37 for REN — better than
+    // the 15 the whorl plug managed).
     expect(nearPole).toBeGreaterThanOrEqual(8);
   });
 

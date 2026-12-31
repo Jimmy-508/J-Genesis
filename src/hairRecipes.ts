@@ -5,7 +5,6 @@ import type {
   FringeRecipe,
   RearSideRecipe,
   SideRecipe,
-  WhorlRecipe,
 } from './hairClumps';
 import type { HairStyleId } from './types';
 
@@ -13,13 +12,24 @@ import type { HairStyleId } from './types';
  * Hairstyle recipes for the solid-clump engine (hairClumps.ts).
  *
  * Every catalog style is ONE recipe: per-zone flow fields and base lengths
- * (fringe / crown / whorl / side / rear-side / back rows / nape point), a
+ * (fringe / crown / side / rear-side / back rows / nape point), a
  * parting position, and a clump width/density character. The 15 catalog ids
  * are unchanged from the ribbon era, so legacy saves keep resolving; only
  * the generation mechanism changed (Jimmy ruling 2026-12-31: 全部頭髮以
  * 實心髮束重做，長度由使用者四參數調整）. Zone length bases are polar
  * angles (rad from the crown) on the skull ellipsoid unless a zone carries
  * a drop (metres of vertical fall past the surface tip).
+ *
+ * BACK-LENGTH RECALIBRATION (Jimmy ruling 2026-12-31): live-testing showed
+ * the old backLength=81% rendering is what a normal back hem should look
+ * like — every recipe's authored back base was too short. The raw tables
+ * below keep their authored values; `recalibrateBack` span-scales every
+ * back-zone base by BACK_RECAL = s(81)/s(50) = 1.341 about its root phi,
+ * so backLength=50 (neutral) now renders exactly the old 81% length, 0 is
+ * still clearly short (0.45x of the new base) and 100 longer than neutral
+ * (1.55x). Because the transform scales spans about the same roots the
+ * engine scales from, the old-81 tip/cap/overflow arithmetic reproduces
+ * identically at neutral.
  *
  * Each recipe below is written against its catalog description (the
  * `description` in HAIR_STYLE_CATALOG). Shared zone defaults live in the
@@ -39,16 +49,14 @@ const fringe = (p: Partial<FringeRecipe>): FringeRecipe => ({
 });
 
 const crown = (p: Partial<CrownRecipe>): CrownRecipe => ({
-  count: 13, rootPhi: 0.12, rootJitter: 0.1, thetaOffset: 0.3,
+  // Roots converge almost on the pole (0.02 + <=0.025 jitter): with the
+  // whorl plug gone (single-layer crown, Jimmy ruling 2026-12-31) the
+  // crown root bodies themselves must overlap across the centre to seal
+  // it — at 0.05 a ~15px scalp pinhole still showed at the convergence.
+  count: 13, rootPhi: 0.02, rootJitter: 0.025, thetaOffset: 0.3,
   tipBase: 0.78, tipFront: 0.04, tipBack: 0.28, scatter: 0.1,
   swirl: 0.18, swirlJitter: 0.08,
   width: 0.0164, widthJitter: 0.0022, thick: 0.0076, loft: 1.08, shade: 0.95,
-  ...p,
-});
-
-const whorl = (p: Partial<WhorlRecipe> = {}): WhorlRecipe => ({
-  count: 7, rootPhi: 0.045, tip: 0.4,
-  width: 0.0195, widthJitter: 0.0015, thick: 0.0082, loft: 1.07, shade: 0.96,
   ...p,
 });
 
@@ -85,7 +93,6 @@ const back = (p: Partial<BackRecipe>): BackRecipe => ({
 
 const recipe = (p: Partial<ClumpRecipe> & Pick<ClumpRecipe, 'seed' | 'fringe' | 'crown' | 'side' | 'back'>): ClumpRecipe => ({
   part: 0,
-  whorl: whorl(),
   rearSide: rearSide(),
   dropInward: 0, waveAmp: 0, waveFreq: 0,
   widthMul: 1, thickMul: 1, shadeJitter: 0.09,
@@ -110,14 +117,10 @@ const REN_CLUMP: ClumpRecipe = {
     thick: 0.0072, loft: 1.075, loftJitter: 0, shade: 0.94, sideDrop: 0,
   },
   crown: {
-    count: 14, rootPhi: 0.12, rootJitter: 0.1, thetaOffset: 0.3,
+    count: 14, rootPhi: 0.02, rootJitter: 0.025, thetaOffset: 0.3,
     tipBase: 0.78, tipFront: 0.04, tipBack: 0.3, scatter: 0.1,
     swirl: 0.16, swirlJitter: 0.08,
     width: 0.0168, widthJitter: 0.0022, thick: 0.0078, loft: 1.088, shade: 0.95,
-  },
-  whorl: {
-    count: 7, rootPhi: 0.045, tip: 0.4,
-    width: 0.0195, widthJitter: 0.0015, thick: 0.0082, loft: 1.07, shade: 0.96,
   },
   side: {
     count: 7, rootTheta: 1.02, thetaSpan: 0.81,
@@ -159,7 +162,6 @@ const REN_LAYERED: ClumpRecipe = recipe({
     width: 0.0136, widthEdge: 0.0116, widthJitter: 0.0018, thick: 0.0062, loft: 1.07,
   }),
   crown: crown({ count: 16, swirl: 0.3, swirlJitter: 0.1, width: 0.0138, thick: 0.0064, tipBack: 0.3 }),
-  whorl: whorl({ width: 0.0165 }),
   side: side({
     count: 7, thetaSpan: 0.81, tipFront: 1.6, tipBack: 1.9,
     width: 0.0138, sideburnWidth: 0.0095, thick: 0.006, loft: 1.062,
@@ -403,7 +405,26 @@ const LONG_WAVE: ClumpRecipe = recipe({
   dropInward: 0.002, waveAmp: 0.016, waveFreq: 2.2,
 });
 
-export const HAIR_CLUMP_RECIPES: Record<HairStyleId, ClumpRecipe> = {
+/** s(81)/s(50) on the shared length curve: 1.341 / 1.00. */
+export const BACK_LENGTH_RECAL = 1.341;
+
+function recalibrateBack(b: BackRecipe): BackRecipe {
+  const span = (root: number, tip: number): number =>
+    root + (tip - root) * BACK_LENGTH_RECAL;
+  return {
+    ...b,
+    upTip: span(b.upRootPhi, b.upTip),
+    upTipCenterBonus: b.upTipCenterBonus * BACK_LENGTH_RECAL,
+    lowTipCenter: span(b.lowRootPhi, b.lowTipCenter),
+    lowTipEdge: span(b.lowRootPhi, b.lowTipEdge),
+    lowTipFloor: span(b.lowRootPhi, b.lowTipFloor),
+    lowTipCap: span(b.lowRootPhi, b.lowTipCap),
+    drop: b.drop * BACK_LENGTH_RECAL,
+    napeTip: span(b.napeRootPhi, b.napeTip),
+  };
+}
+
+const RAW_HAIR_CLUMP_RECIPES: Record<HairStyleId, ClumpRecipe> = {
   'short-crisp': SHORT_CRISP,
   'short-natural': SHORT_NATURAL,
   'side-part': SIDE_PART,
@@ -420,3 +441,10 @@ export const HAIR_CLUMP_RECIPES: Record<HairStyleId, ClumpRecipe> = {
   'long-straight': LONG_STRAIGHT,
   'long-wave': LONG_WAVE,
 };
+
+export const HAIR_CLUMP_RECIPES: Record<HairStyleId, ClumpRecipe> = Object.fromEntries(
+  Object.entries(RAW_HAIR_CLUMP_RECIPES).map(([id, r]) => [
+    id,
+    { ...r, back: recalibrateBack(r.back) },
+  ])
+) as Record<HairStyleId, ClumpRecipe>;
