@@ -32,6 +32,11 @@ evidence/phase2.2/*.png
 evidence/phase3/*.png
 evidence/phase3-final/*.png
 
+# External test models (user/Jarvis acceptance assets — NEVER commit)
+test-models/
+**/test-models/*.glb
+**/test-models/*.gltf
+
 # Private user data, personal photos, recordings & OS junk
 *.mp4
 *.mov
