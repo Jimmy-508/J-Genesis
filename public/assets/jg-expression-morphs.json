@@ -1,0 +1,517 @@
+{
+ "version": 1,
+ "sourceCommit": "33c2ef9af463d4e3c245026dfb5e27902584102c",
+ "license": "CC0-1.0 (official MPFB2 units) + project-original jg-* cheek units (license TBD by owner)",
+ "scaleMetersPerUnit": 1e-05,
+ "morphCount": 49,
+ "sourceFileCount": 34,
+ "variant": "asian",
+ "morphs": {
+  "eye-left-closure": {
+   "byteOffset": 0,
+   "count": 186
+  },
+  "eye-left-opened-up": {
+   "byteOffset": 1488,
+   "count": 192
+  },
+  "eye-left-slit": {
+   "byteOffset": 3024,
+   "count": 279
+  },
+  "eye-right-closure": {
+   "byteOffset": 5256,
+   "count": 186
+  },
+  "eye-right-opened-up": {
+   "byteOffset": 6744,
+   "count": 192
+  },
+  "eye-right-slit": {
+   "byteOffset": 8280,
+   "count": 160
+  },
+  "eyebrows-left-down": {
+   "byteOffset": 9560,
+   "count": 54
+  },
+  "eyebrows-left-extern-up": {
+   "byteOffset": 9992,
+   "count": 66
+  },
+  "eyebrows-left-inner-up": {
+   "byteOffset": 10520,
+   "count": 40
+  },
+  "eyebrows-left-up": {
+   "byteOffset": 10840,
+   "count": 52
+  },
+  "eyebrows-right-down": {
+   "byteOffset": 11256,
+   "count": 54
+  },
+  "eyebrows-right-extern-up": {
+   "byteOffset": 11688,
+   "count": 74
+  },
+  "eyebrows-right-inner-up": {
+   "byteOffset": 12280,
+   "count": 40
+  },
+  "eyebrows-right-up": {
+   "byteOffset": 12600,
+   "count": 54
+  },
+  "jg-cheek-puff": {
+   "byteOffset": 13032,
+   "count": 390
+  },
+  "jg-cheek-raiser": {
+   "byteOffset": 16152,
+   "count": 390
+  },
+  "jg-cheek-suck": {
+   "byteOffset": 19272,
+   "count": 270
+  },
+  "mouth-compression": {
+   "byteOffset": 21432,
+   "count": 665
+  },
+  "mouth-corner-puller": {
+   "byteOffset": 26752,
+   "count": 710
+  },
+  "mouth-corner-puller_L": {
+   "byteOffset": 32432,
+   "count": 375
+  },
+  "mouth-corner-puller_R": {
+   "byteOffset": 35432,
+   "count": 375
+  },
+  "mouth-depression": {
+   "byteOffset": 38432,
+   "count": 596
+  },
+  "mouth-depression-retraction": {
+   "byteOffset": 43200,
+   "count": 551
+  },
+  "mouth-depression-retraction_L": {
+   "byteOffset": 47608,
+   "count": 311
+  },
+  "mouth-depression-retraction_R": {
+   "byteOffset": 50096,
+   "count": 311
+  },
+  "mouth-depression_L": {
+   "byteOffset": 52584,
+   "count": 329
+  },
+  "mouth-depression_R": {
+   "byteOffset": 55216,
+   "count": 329
+  },
+  "mouth-elevation": {
+   "byteOffset": 57848,
+   "count": 605
+  },
+  "mouth-eversion": {
+   "byteOffset": 62688,
+   "count": 385
+  },
+  "mouth-open": {
+   "byteOffset": 65768,
+   "count": 1344
+  },
+  "mouth-parling": {
+   "byteOffset": 76520,
+   "count": 219
+  },
+  "mouth-part-later": {
+   "byteOffset": 78272,
+   "count": 926
+  },
+  "mouth-part-later_L": {
+   "byteOffset": 85680,
+   "count": 522
+  },
+  "mouth-part-later_R": {
+   "byteOffset": 89856,
+   "count": 522
+  },
+  "mouth-protusion": {
+   "byteOffset": 94032,
+   "count": 687
+  },
+  "mouth-pursing": {
+   "byteOffset": 99528,
+   "count": 862
+  },
+  "mouth-retraction": {
+   "byteOffset": 106424,
+   "count": 612
+  },
+  "mouth-retraction_L": {
+   "byteOffset": 111320,
+   "count": 333
+  },
+  "mouth-retraction_R": {
+   "byteOffset": 113984,
+   "count": 333
+  },
+  "mouth-upward-retraction": {
+   "byteOffset": 116648,
+   "count": 737
+  },
+  "mouth-upward-retraction_L": {
+   "byteOffset": 122544,
+   "count": 411
+  },
+  "mouth-upward-retraction_R": {
+   "byteOffset": 125832,
+   "count": 411
+  },
+  "neck-platysma": {
+   "byteOffset": 129120,
+   "count": 797
+  },
+  "nose-compression": {
+   "byteOffset": 135496,
+   "count": 50
+  },
+  "nose-depression": {
+   "byteOffset": 135896,
+   "count": 269
+  },
+  "nose-left-dilatation": {
+   "byteOffset": 138048,
+   "count": 78
+  },
+  "nose-left-elevation": {
+   "byteOffset": 138672,
+   "count": 180
+  },
+  "nose-right-dilatation": {
+   "byteOffset": 140112,
+   "count": 78
+  },
+  "nose-right-elevation": {
+   "byteOffset": 140736,
+   "count": 180
+  }
+ },
+ "expressionPack": {
+  "origin": {
+   "eye-left-closure": "mpfb2-cc0",
+   "eye-right-closure": "mpfb2-cc0",
+   "eye-left-opened-up": "mpfb2-cc0",
+   "eye-right-opened-up": "mpfb2-cc0",
+   "eye-left-slit": "mpfb2-cc0",
+   "eye-right-slit": "mpfb2-cc0",
+   "eyebrows-left-down": "mpfb2-cc0",
+   "eyebrows-right-down": "mpfb2-cc0",
+   "eyebrows-left-up": "mpfb2-cc0",
+   "eyebrows-right-up": "mpfb2-cc0",
+   "eyebrows-left-inner-up": "mpfb2-cc0",
+   "eyebrows-right-inner-up": "mpfb2-cc0",
+   "eyebrows-left-extern-up": "mpfb2-cc0",
+   "eyebrows-right-extern-up": "mpfb2-cc0",
+   "mouth-open": "mpfb2-cc0",
+   "mouth-corner-puller": "mpfb2-cc0",
+   "mouth-pursing": "mpfb2-cc0",
+   "mouth-protusion": "mpfb2-cc0",
+   "mouth-compression": "mpfb2-cc0",
+   "mouth-depression": "mpfb2-cc0",
+   "mouth-depression-retraction": "mpfb2-cc0",
+   "mouth-elevation": "mpfb2-cc0",
+   "mouth-eversion": "mpfb2-cc0",
+   "mouth-retraction": "mpfb2-cc0",
+   "mouth-upward-retraction": "mpfb2-cc0",
+   "mouth-parling": "mpfb2-cc0",
+   "mouth-part-later": "mpfb2-cc0",
+   "nose-compression": "mpfb2-cc0",
+   "nose-depression": "mpfb2-cc0",
+   "nose-left-dilatation": "mpfb2-cc0",
+   "nose-right-dilatation": "mpfb2-cc0",
+   "nose-left-elevation": "mpfb2-cc0",
+   "nose-right-elevation": "mpfb2-cc0",
+   "neck-platysma": "mpfb2-cc0",
+   "mouth-corner-puller_L": "mpfb2-cc0-split",
+   "mouth-corner-puller_R": "mpfb2-cc0-split",
+   "mouth-depression_L": "mpfb2-cc0-split",
+   "mouth-depression_R": "mpfb2-cc0-split",
+   "mouth-depression-retraction_L": "mpfb2-cc0-split",
+   "mouth-depression-retraction_R": "mpfb2-cc0-split",
+   "mouth-retraction_L": "mpfb2-cc0-split",
+   "mouth-retraction_R": "mpfb2-cc0-split",
+   "mouth-part-later_L": "mpfb2-cc0-split",
+   "mouth-part-later_R": "mpfb2-cc0-split",
+   "mouth-upward-retraction_L": "mpfb2-cc0-split",
+   "mouth-upward-retraction_R": "mpfb2-cc0-split",
+   "jg-cheek-raiser": "jg-original",
+   "jg-cheek-puff": "jg-original",
+   "jg-cheek-suck": "jg-original"
+  },
+  "splitUnits": [
+   "mouth-corner-puller",
+   "mouth-depression",
+   "mouth-depression-retraction",
+   "mouth-retraction",
+   "mouth-part-later",
+   "mouth-upward-retraction"
+  ],
+  "splitFeatherDm": 0.05,
+  "generator": "scripts/build-expression-morph-pack.py",
+  "report": {
+   "eye-left-closure": {
+    "affected": 186,
+    "maxDeltaMm": 15.92,
+    "localSpacingMm": 2.8
+   },
+   "eye-right-closure": {
+    "affected": 186,
+    "maxDeltaMm": 15.92,
+    "localSpacingMm": 2.8
+   },
+   "eye-left-opened-up": {
+    "affected": 192,
+    "maxDeltaMm": 3.62,
+    "localSpacingMm": 2.7
+   },
+   "eye-right-opened-up": {
+    "affected": 192,
+    "maxDeltaMm": 3.62,
+    "localSpacingMm": 2.7
+   },
+   "eye-left-slit": {
+    "affected": 279,
+    "maxDeltaMm": 5.6,
+    "localSpacingMm": 2.8
+   },
+   "eye-right-slit": {
+    "affected": 160,
+    "maxDeltaMm": 3.6,
+    "localSpacingMm": 2.8
+   },
+   "eyebrows-left-down": {
+    "affected": 54,
+    "maxDeltaMm": 6.51,
+    "localSpacingMm": 4.6
+   },
+   "eyebrows-right-down": {
+    "affected": 54,
+    "maxDeltaMm": 6.51,
+    "localSpacingMm": 4.6
+   },
+   "eyebrows-left-up": {
+    "affected": 52,
+    "maxDeltaMm": 5.0,
+    "localSpacingMm": 6.7
+   },
+   "eyebrows-right-up": {
+    "affected": 54,
+    "maxDeltaMm": 5.0,
+    "localSpacingMm": 6.5
+   },
+   "eyebrows-left-inner-up": {
+    "affected": 40,
+    "maxDeltaMm": 5.15,
+    "localSpacingMm": 7.3
+   },
+   "eyebrows-right-inner-up": {
+    "affected": 40,
+    "maxDeltaMm": 5.15,
+    "localSpacingMm": 7.3
+   },
+   "eyebrows-left-extern-up": {
+    "affected": 66,
+    "maxDeltaMm": 8.54,
+    "localSpacingMm": 7.2
+   },
+   "eyebrows-right-extern-up": {
+    "affected": 74,
+    "maxDeltaMm": 8.54,
+    "localSpacingMm": 6.9
+   },
+   "mouth-open": {
+    "affected": 1344,
+    "maxDeltaMm": 41.38,
+    "localSpacingMm": 5.6
+   },
+   "mouth-corner-puller": {
+    "affected": 710,
+    "maxDeltaMm": 12.82,
+    "localSpacingMm": 3.9
+   },
+   "mouth-pursing": {
+    "affected": 862,
+    "maxDeltaMm": 15.8,
+    "localSpacingMm": 3.6
+   },
+   "mouth-protusion": {
+    "affected": 687,
+    "maxDeltaMm": 16.73,
+    "localSpacingMm": 3.7
+   },
+   "mouth-compression": {
+    "affected": 665,
+    "maxDeltaMm": 8.73,
+    "localSpacingMm": 3.9
+   },
+   "mouth-depression": {
+    "affected": 596,
+    "maxDeltaMm": 8.45,
+    "localSpacingMm": 3.7
+   },
+   "mouth-depression-retraction": {
+    "affected": 551,
+    "maxDeltaMm": 10.6,
+    "localSpacingMm": 3.9
+   },
+   "mouth-elevation": {
+    "affected": 605,
+    "maxDeltaMm": 7.93,
+    "localSpacingMm": 3.4
+   },
+   "mouth-eversion": {
+    "affected": 385,
+    "maxDeltaMm": 7.28,
+    "localSpacingMm": 3.4
+   },
+   "mouth-retraction": {
+    "affected": 612,
+    "maxDeltaMm": 8.35,
+    "localSpacingMm": 3.8
+   },
+   "mouth-upward-retraction": {
+    "affected": 737,
+    "maxDeltaMm": 12.54,
+    "localSpacingMm": 4.2
+   },
+   "mouth-parling": {
+    "affected": 219,
+    "maxDeltaMm": 3.4,
+    "localSpacingMm": 3.8
+   },
+   "mouth-part-later": {
+    "affected": 926,
+    "maxDeltaMm": 13.03,
+    "localSpacingMm": 3.7
+   },
+   "nose-compression": {
+    "affected": 50,
+    "maxDeltaMm": 1.7,
+    "localSpacingMm": 4.0
+   },
+   "nose-depression": {
+    "affected": 269,
+    "maxDeltaMm": 4.1,
+    "localSpacingMm": 3.2
+   },
+   "nose-left-dilatation": {
+    "affected": 78,
+    "maxDeltaMm": 1.36,
+    "localSpacingMm": 2.9
+   },
+   "nose-right-dilatation": {
+    "affected": 78,
+    "maxDeltaMm": 1.36,
+    "localSpacingMm": 2.9
+   },
+   "nose-left-elevation": {
+    "affected": 180,
+    "maxDeltaMm": 5.04,
+    "localSpacingMm": 3.6
+   },
+   "nose-right-elevation": {
+    "affected": 180,
+    "maxDeltaMm": 5.04,
+    "localSpacingMm": 3.6
+   },
+   "neck-platysma": {
+    "affected": 797,
+    "maxDeltaMm": 8.64,
+    "localSpacingMm": 4.2
+   },
+   "mouth-corner-puller_L": {
+    "affected": 369,
+    "maxDeltaMm": 12.82,
+    "localSpacingMm": 3.9
+   },
+   "mouth-corner-puller_R": {
+    "affected": 369,
+    "maxDeltaMm": 12.82,
+    "localSpacingMm": 3.9
+   },
+   "mouth-depression_L": {
+    "affected": 321,
+    "maxDeltaMm": 8.45,
+    "localSpacingMm": 3.6
+   },
+   "mouth-depression_R": {
+    "affected": 321,
+    "maxDeltaMm": 8.45,
+    "localSpacingMm": 3.6
+   },
+   "mouth-depression-retraction_L": {
+    "affected": 309,
+    "maxDeltaMm": 10.1,
+    "localSpacingMm": 3.7
+   },
+   "mouth-depression-retraction_R": {
+    "affected": 309,
+    "maxDeltaMm": 10.1,
+    "localSpacingMm": 3.7
+   },
+   "mouth-retraction_L": {
+    "affected": 327,
+    "maxDeltaMm": 8.35,
+    "localSpacingMm": 3.7
+   },
+   "mouth-retraction_R": {
+    "affected": 327,
+    "maxDeltaMm": 8.35,
+    "localSpacingMm": 3.7
+   },
+   "mouth-part-later_L": {
+    "affected": 515,
+    "maxDeltaMm": 13.02,
+    "localSpacingMm": 3.7
+   },
+   "mouth-part-later_R": {
+    "affected": 515,
+    "maxDeltaMm": 13.02,
+    "localSpacingMm": 3.7
+   },
+   "mouth-upward-retraction_L": {
+    "affected": 399,
+    "maxDeltaMm": 12.54,
+    "localSpacingMm": 4.1
+   },
+   "mouth-upward-retraction_R": {
+    "affected": 399,
+    "maxDeltaMm": 12.54,
+    "localSpacingMm": 4.1
+   },
+   "jg-cheek-raiser": {
+    "affected": 340,
+    "maxDeltaMm": 3.0,
+    "localSpacingMm": 6.5
+   },
+   "jg-cheek-puff": {
+    "affected": 340,
+    "maxDeltaMm": 3.2,
+    "localSpacingMm": 6.5
+   },
+   "jg-cheek-suck": {
+    "affected": 220,
+    "maxDeltaMm": 3.0,
+    "localSpacingMm": 7.0
+   }
+  }
+ }
+}
