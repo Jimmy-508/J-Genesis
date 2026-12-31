@@ -231,6 +231,15 @@ export interface AppearanceSettings {
   eyebrowStyleId?: EyebrowStyleId;
   eyebrowColor: string;
   eyebrowDensity?: number;  // 0..100
+  /** Real brow-SHAPE parameters (0..100; 50 = neutral for arch/tail/length,
+   *  straighten is direct 0..1×100). The style buttons are starting points
+   *  that write these; density alone owns thickness. Optional so legacy
+   *  files sanitize to the active style's shape preset (see toonBrows.ts
+   *  BROW_STYLE_SHAPES). */
+  browArch?: number;       // 眉形弧度 (−3mm 壓平 .. +4mm 高弓)
+  browTailRise?: number;   // 眉尾揚度 (−3mm .. +3.5mm)
+  browStraighten?: number; // 眉形直彎 (0 = 順眉骨彎, 100 = 筆直)
+  browLength?: number;     // 眉長 (0.82× .. 1.18×)
   facialHairStyleId?: FacialHairStyleId;
   facialHairColor?: string;
   facialHairDensity?: number; // 0..100
@@ -265,6 +274,44 @@ export interface JModelDocument {
   createdAt: string;
   updatedAt: string;
   thumbnailDataUrl?: string;
+  /**
+   * External-model provenance (External Import Phase 1). Absent = built-in
+   * native character. When present, the character's geometry lives in the
+   * IndexedDB `modelAssets` store under `assetId` (binary kept separate from
+   * this settings record so pose saves never rewrite the whole model).
+   */
+  source?: ExternalModelSourceInfo;
+  /** Live external-session state (pose / view mode / root transform). */
+  external?: ExternalCharacterData;
+}
+
+/** Skeleton compatibility grade for imported models (A full / B partial / C hetero / D static). */
+export type ExternalCompatGrade = 'A' | 'B' | 'C' | 'D';
+
+/** Display modes for imported models. `original` must restore materials exactly. */
+export type ExternalViewMode = 'original' | 'clay' | 'wireframe' | 'skeleton';
+
+export interface ExternalModelSourceInfo {
+  kind: 'external';
+  assetId: string;
+  fileName: string;
+  format: 'GLB' | 'GLTF';
+  byteLength: number;
+  grade: ExternalCompatGrade;
+  boneCount: number;
+  triangleCount: number;
+}
+
+export interface ExternalRootTransform {
+  position: [number, number, number];
+  rotationDeg: [number, number, number];
+  scale: number;
+}
+
+export interface ExternalCharacterData {
+  pose: PoseDomain;
+  viewMode: ExternalViewMode;
+  rootTransform: ExternalRootTransform;
 }
 
 export interface RenderingDomain {

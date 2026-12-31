@@ -1,13 +1,40 @@
-import type { JModelDocument, JPoseDocument, StudioProjectDocument, UiPreferences } from './types';
+import type {
+  ExternalCharacterData,
+  JModelDocument,
+  JPoseDocument,
+  StudioProjectDocument,
+  UiPreferences,
+} from './types';
 
 const DB_NAME = 'j-genesis-studio-db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const STORE_PROJECTS = 'projects';
 const STORE_AUTOSAVE = 'autosave';
 const STORE_POSES = 'poses';
 const STORE_CHARACTERS = 'characters';
+const STORE_MODEL_ASSETS = 'modelAssets';
 const AUTOSAVE_KEY = 'current-draft';
+const EXTERNAL_SESSION_KEY = 'external-session';
 const PREFS_KEY = 'j-genesis-studio-ui-prefs-v1';
+
+/** Binary payload of an imported external model, stored apart from its character settings. */
+export interface StoredModelAsset {
+  assetId: string;
+  fileName: string;
+  format: 'GLB' | 'GLTF';
+  byteLength: number;
+  data: ArrayBuffer;
+  createdAt: string;
+}
+
+/** Last active external-model session, restored on boot when present. */
+export interface ExternalSessionRecord {
+  assetId: string;
+  characterId: string;
+  characterName: string;
+  data: ExternalCharacterData;
+  savedAt: string;
+}
 
 export interface StoredProjectMeta {
   projectId: string;
@@ -53,6 +80,9 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_CHARACTERS)) {
         db.createObjectStore(STORE_CHARACTERS, { keyPath: 'characterId' });
+      }
+      if (!db.objectStoreNames.contains(STORE_MODEL_ASSETS)) {
+        db.createObjectStore(STORE_MODEL_ASSETS, { keyPath: 'assetId' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -263,6 +293,94 @@ export class LocalProjectStorage {
       tx.onerror = () => reject(tx.error);
     });
     db.close();
+  }
+
+  // ==================== EXTERNAL MODEL ASSETS (IndexedDB `modelAssets` store) ====================
+  // Model binaries live here, apart from character settings records, so saving
+  // a pose never rewrites a multi-megabyte model payload.
+  async saveModelAsset(asset: StoredModelAsset): Promise<void> {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_MODEL_ASSETS, 'readwrite');
+      tx.objectStore(STORE_MODEL_ASSETS).put(asset);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }
+
+  async loadModelAsset(assetId: string): Promise<StoredModelAsset | null> {
+    try {
+      const db = await openDb();
+      const res = await new Promise<StoredModelAsset | null>((resolve, reject) => {
+        const tx = db.transaction(STORE_MODEL_ASSETS, 'readonly');
+        const req = tx.objectStore(STORE_MODEL_ASSETS).get(assetId);
+        req.onsuccess = () => resolve((req.result as StoredModelAsset) ?? null);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      return res;
+    } catch {
+      return null;
+    }
+  }
+
+  async deleteModelAsset(assetId: string): Promise<void> {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_MODEL_ASSETS, 'readwrite');
+      tx.objectStore(STORE_MODEL_ASSETS).delete(assetId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }
+
+  /** Persists the active external-model session (subject + pose + view state). */
+  async writeExternalSession(record: ExternalSessionRecord): Promise<void> {
+    try {
+      const db = await openDb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_AUTOSAVE, 'readwrite');
+        tx.objectStore(STORE_AUTOSAVE).put(JSON.parse(JSON.stringify(record)), EXTERNAL_SESSION_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    } catch {
+      // Silently ignore when storage is unavailable
+    }
+  }
+
+  async readExternalSession(): Promise<ExternalSessionRecord | null> {
+    try {
+      const db = await openDb();
+      const res = await new Promise<ExternalSessionRecord | null>((resolve, reject) => {
+        const tx = db.transaction(STORE_AUTOSAVE, 'readonly');
+        const req = tx.objectStore(STORE_AUTOSAVE).get(EXTERNAL_SESSION_KEY);
+        req.onsuccess = () => resolve((req.result as ExternalSessionRecord) ?? null);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      return res;
+    } catch {
+      return null;
+    }
+  }
+
+  async clearExternalSession(): Promise<void> {
+    try {
+      const db = await openDb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_AUTOSAVE, 'readwrite');
+        tx.objectStore(STORE_AUTOSAVE).delete(EXTERNAL_SESSION_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    } catch {
+      // Ignore
+    }
   }
 }
 
