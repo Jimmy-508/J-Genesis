@@ -1,5 +1,6 @@
 import { ALLOWED_BONE_NAMES, getDefaultIkChains, STANDARD_RIG_ID, STANDARD_RIG_VERSION } from './rigSchema';
 import { EXPRESSION_AU_KEY_SET, EXPRESSION_PRESET_BY_ID } from './expressionPresets';
+import { BROW_STYLE_SHAPES } from './toonBrows';
 import {
   clampSculptValue,
   createDefaultAppearance,
@@ -820,6 +821,13 @@ export function parseAndValidateStudioProjectJson(
       const bhIn = isPlainObject(a.bodyHair) ? a.bodyHair : null;
       const clamp0100 = (v: unknown, fb: number) =>
         typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : fb;
+      // Brow-shape fallback for files without the shape keys: the shape
+      // preset of the file's own brow style (styles are shape starting points).
+      const browStyleFb: EyebrowStyleId =
+        typeof a.eyebrowStyleId === 'string' && (validBrow as readonly string[]).includes(a.eyebrowStyleId)
+          ? (a.eyebrowStyleId as EyebrowStyleId)
+          : cur.eyebrowStyleId ?? 'natural';
+      const browShapeFb = BROW_STYLE_SHAPES[browStyleFb];
 
       base.material.appearance = {
         skinPresetId: typeof a.skinPresetId === 'string' ? a.skinPresetId.slice(0, 48) : cur.skinPresetId,
@@ -846,6 +854,10 @@ export function parseAndValidateStudioProjectJson(
             : cur.eyebrowStyleId,
         eyebrowColor: isHex(a.eyebrowColor) ? a.eyebrowColor : cur.eyebrowColor,
         eyebrowDensity: clamp0100(a.eyebrowDensity, cur.eyebrowDensity ?? 75),
+        browArch: clamp0100(a.browArch, browShapeFb.arch),
+        browTailRise: clamp0100(a.browTailRise, browShapeFb.tail),
+        browStraighten: clamp0100(a.browStraighten, browShapeFb.straighten),
+        browLength: clamp0100(a.browLength, browShapeFb.length),
         facialHairStyleId:
           typeof a.facialHairStyleId === 'string' && (validBeard as readonly string[]).includes(a.facialHairStyleId)
             ? (a.facialHairStyleId as FacialHairStyleId)

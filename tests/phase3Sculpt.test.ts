@@ -371,4 +371,66 @@ describe('Phase 3.4-3.9 MPFB2 Real Morph Pack, Face Presets, Hairstyles & Cel Li
       expect(parsedJ.data.appearance?.facialHairStyleId).toBe('fullBeard');
     }
   });
+
+  it('round-trips the four brow-SHAPE params in project JSON and .jmodel; legacy files fall back to the style shape preset', () => {
+    const doc = createStudioProject('jg-adult-male', '0.1.0', '眉形參數測試');
+    doc.material.appearance = {
+      ...createDefaultAppearance('male'),
+      eyebrowStyleId: 'natural',
+      browArch: 12,
+      browTailRise: 93,
+      browStraighten: 88,
+      browLength: 25,
+    };
+    const allowedRefs = TEMPLATE_REGISTRY.map((t) => ({ templateId: t.templateId, templateVersion: t.templateVersion }));
+    const res = parseAndValidateStudioProjectJson(
+      serializeProjectJson(doc), 'jg-adult-male', '0.1.0', maleManifest, allowedRefs
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.data.material.appearance?.browArch).toBe(12);
+      expect(res.data.material.appearance?.browTailRise).toBe(93);
+      expect(res.data.material.appearance?.browStraighten).toBe(88);
+      expect(res.data.material.appearance?.browLength).toBe(25);
+    }
+    const jmodel = exportCharacterToJModel('眉形參數測試', doc.shape, doc.material.appearance!, maleManifest, {});
+    const parsedJ = parseAndValidateJModel(JSON.stringify(jmodel));
+    expect(parsedJ.ok).toBe(true);
+    if (parsedJ.ok) {
+      expect(parsedJ.data.appearance?.browArch).toBe(12);
+      expect(parsedJ.data.appearance?.browTailRise).toBe(93);
+      expect(parsedJ.data.appearance?.browStraighten).toBe(88);
+      expect(parsedJ.data.appearance?.browLength).toBe(25);
+    }
+
+    // Legacy tolerance: a file with a brow style but NO shape keys gets the
+    // style's shape preset (sword = high tail + near-straight), not a
+    // hardcoded neutral.
+    const legacy = createStudioProject('jg-adult-male', '0.1.0', '舊檔眉形測試');
+    const legacyApp: Record<string, unknown> = {
+      ...createDefaultAppearance('male'),
+      eyebrowStyleId: 'sword',
+    };
+    delete legacyApp.browArch;
+    delete legacyApp.browTailRise;
+    delete legacyApp.browStraighten;
+    delete legacyApp.browLength;
+    legacy.material.appearance = legacyApp as typeof legacy.material.appearance;
+    const legacyRes = parseAndValidateStudioProjectJson(
+      serializeProjectJson(legacy), 'jg-adult-male', '0.1.0', maleManifest, allowedRefs
+    );
+    expect(legacyRes.ok).toBe(true);
+    if (legacyRes.ok) {
+      expect(legacyRes.data.material.appearance?.browTailRise).toBe(88);
+      expect(legacyRes.data.material.appearance?.browStraighten).toBe(78);
+    }
+    const legacyJ = parseAndValidateJModel(
+      JSON.stringify(exportCharacterToJModel('舊檔眉形測試', legacy.shape, legacy.material.appearance!, maleManifest, {}))
+    );
+    expect(legacyJ.ok).toBe(true);
+    if (legacyJ.ok) {
+      expect(legacyJ.data.appearance?.browTailRise).toBe(88);
+      expect(legacyJ.data.appearance?.browStraighten).toBe(78);
+    }
+  });
 });

@@ -16,6 +16,7 @@ import {
   type SculptParamDef,
 } from './sculptSchema';
 import { HAIR_STYLE_CATALOG } from './hairLibrary';
+import { BROW_STYLE_SHAPES } from './toonBrows';
 import { EXPRESSION_PRESETS, resolveExpressionAuWeights } from './expressionPresets';
 import { BACKGROUND_MODES, LIGHTING_PRESETS } from './celShader';
 import { ANATOMY_NODES } from './anatomyMap';
@@ -973,6 +974,11 @@ export class SculptEditorController {
       const defApp = createDefaultAppearance(manifest.genderPreset);
       const curHair = app.hairStyleId ?? defApp.hairStyleId ?? 'short-crisp';
       const curBrow = app.eyebrowStyleId ?? defApp.eyebrowStyleId ?? 'natural';
+      const browPreset = BROW_STYLE_SHAPES[curBrow];
+      const browArchV = app.browArch ?? browPreset.arch;
+      const browTailV = app.browTailRise ?? browPreset.tail;
+      const browStraightV = app.browStraighten ?? browPreset.straighten;
+      const browLengthV = app.browLength ?? browPreset.length;
       const curBeard = app.facialHairStyleId ?? defApp.facialHairStyleId ?? 'none';
       const bh = app.bodyHair ?? { chest: 0, abdomen: 0, arms: 0, legs: 0 };
       const r = doc.rendering;
@@ -1003,6 +1009,10 @@ export class SculptEditorController {
             </div>
             <div class="mini-sliders-stack" style="margin-top:6px">
               <label class="mini-range-row"><span>眉毛濃度 (${app.eyebrowDensity ?? 75}%)</span><input id="app-brow-density" type="range" min="0" max="100" step="1" value="${app.eyebrowDensity ?? 75}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>眉形弧度 (${browArchV}%)</span><input id="app-brow-arch" type="range" min="0" max="100" step="1" value="${browArchV}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>眉尾揚度 (${browTailV}%)</span><input id="app-brow-tail" type="range" min="0" max="100" step="1" value="${browTailV}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>眉形直彎 (${browStraightV}%)</span><input id="app-brow-straight" type="range" min="0" max="100" step="1" value="${browStraightV}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>眉長 (${browLengthV}%)</span><input id="app-brow-length" type="range" min="0" max="100" step="1" value="${browLengthV}" class="studio-slider" /></label>
             </div>
             <div class="chip-group" id="beard-style-group" style="margin-top:8px">
               ${FACIAL_HAIR_OPTIONS.map((f) => `<button type="button" class="chip-btn${curBeard === f.id ? ' active' : ''}" data-beard-style="${f.id}">${f.label}</button>`).join('')}
@@ -1013,7 +1023,7 @@ export class SculptEditorController {
             </div>
           </section>
           <section class="sculpt-card">
-            <h4 class="sculpt-card-title">體毛密度（漫畫實線）</h4>
+            <h4 class="sculpt-card-title">體毛密度（廣志式單弧線）</h4>
             <div class="mini-sliders-stack">
               <label class="mini-range-row"><span>胸毛 (${bh.chest}%)</span><input id="app-bh-chest" type="range" min="0" max="100" step="1" value="${bh.chest}" class="studio-slider" /></label>
               <label class="mini-range-row"><span>腹毛 (${bh.abdomen}%)</span><input id="app-bh-abdomen" type="range" min="0" max="100" step="1" value="${bh.abdomen}" class="studio-slider" /></label>
@@ -1083,7 +1093,18 @@ export class SculptEditorController {
       });
       this.extraPanel.querySelectorAll<HTMLButtonElement>('[data-brow-style]').forEach((b) => {
         b.addEventListener('click', () => {
-          this.setAppearance({ eyebrowStyleId: b.dataset.browStyle as EyebrowStyleId }, true);
+          // Style buttons are SHAPE STARTING POINTS: they write the style's
+          // shape values into the four brow-shape sliders (density/thickness
+          // stays independently controlled).
+          const styleId = b.dataset.browStyle as EyebrowStyleId;
+          const p = BROW_STYLE_SHAPES[styleId];
+          this.setAppearance({
+            eyebrowStyleId: styleId,
+            browArch: p.arch,
+            browTailRise: p.tail,
+            browStraighten: p.straighten,
+            browLength: p.length,
+          }, true);
           this.renderExtraPanel();
         });
       });
@@ -1142,6 +1163,10 @@ export class SculptEditorController {
       bindSlider('app-hair-back', 'hairBackLength', '%');
       bindSlider('app-hair-volume', 'hairVolume', '%');
       bindSlider('app-brow-density', 'eyebrowDensity', '%');
+      bindSlider('app-brow-arch', 'browArch', '%');
+      bindSlider('app-brow-tail', 'browTailRise', '%');
+      bindSlider('app-brow-straight', 'browStraighten', '%');
+      bindSlider('app-brow-length', 'browLength', '%');
       bindSlider('app-beard-density', 'facialHairDensity', '%');
       bindSlider('app-beard-length', 'facialHairLength', '%');
 

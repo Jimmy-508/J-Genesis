@@ -24,7 +24,13 @@ import {
 } from './celShader';
 import { refreshCreaseAttribute, type CreaseGuideGroove } from './creaseLines';
 import { buildToonLashGeometry } from './toonLashes';
-import { buildToonBrowGeometry } from './toonBrows';
+import {
+  BROW_STYLE_SHAPES,
+  browShapeFromSliders,
+  buildToonBrowGeometry,
+  type BrowShapeParams,
+} from './toonBrows';
+import { buildToonBeardGeometry } from './toonBeard';
 import {
   buildSculptedHairstyleGeometry,
   estimateSkullFitInHeadLocal,
@@ -57,6 +63,7 @@ import type {
   AppearanceSettings,
   BindingValidationResult,
   CelStepMode,
+  FacialHairStyleId,
   GarmentDisplayMode,
   HairStyleId,
   IkChainId,
@@ -174,6 +181,10 @@ export class HumanPrototypeController {
   private toonBrowMesh: THREE.SkinnedMesh | null = null;
   private toonBrowMat: THREE.MeshBasicMaterial | null = null;
   private lastBrowSig = '';
+  private lastBrowShape: BrowShapeParams = browShapeFromSliders(BROW_STYLE_SHAPES.natural);
+  private toonBeardMesh: THREE.SkinnedMesh | null = null;
+  private toonBeardMat: THREE.MeshBasicMaterial | null = null;
+  private lastBeardSig = '';
   // Muscle grooves (muscleGrooves.ts): anatomical guide grooves stamped
   // into the Body crease attribute — rendered by the interior-line hull
   // system itself (same material / thickness / threshold as every other
@@ -312,6 +323,7 @@ export class HumanPrototypeController {
     this.setupOutlines();
     this.setupToonLashes();
     this.setupToonBrows();
+    this.setupToonBeard();
     this.setupMuscleGrooves();
     this.setupModularHair();
     this.setupGarmentDisplayModes();
@@ -549,6 +561,7 @@ export class HumanPrototypeController {
       app.skinHex, app.skinHueShift, app.skinSaturation, app.skinLightness,
       app.skinRoughness, app.skinGloss, app.skinDetail ?? 45, app.skinColorVariation ?? 60,
       app.hairStyleId, app.hairColor, app.eyebrowStyleId, app.eyebrowColor, app.eyebrowDensity ?? 85,
+      app.browArch ?? '', app.browTailRise ?? '', app.browStraighten ?? '', app.browLength ?? '',
       app.facialHairStyleId, app.facialHairColor, app.facialHairDensity ?? 70, app.facialHairLength ?? 50,
       bh.chest, bh.abdomen, bh.arms, bh.legs,
       app.irisColor, Math.round(irisSizeParam), this.liveMuscleNormalStrength.toFixed(2),
@@ -556,6 +569,7 @@ export class HumanPrototypeController {
     if (sig === this.lastAppearanceSig) return;
     this.lastAppearanceSig = sig;
     this.updateBrowSettings(app);
+    this.updateBeardSettings(app);
 
     // 1. Seam-free 3D Rest-Projected Face (512px) + Body (384px) Albedo & Micro-Detail Uniforms
     const bodyPair = this.materialPairs.get(this.manifest.landmarks.bodyMesh);
@@ -969,7 +983,7 @@ export class HumanPrototypeController {
   private setupToonBrows(): void {
     const bodyMesh = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
     if (!bodyMesh || !bodyMesh.parent) return;
-    const geo = this.buildToonBrowBufferGeometry('natural', 0.85);
+    const geo = this.buildToonBrowBufferGeometry(this.lastBrowShape, 0.85);
     if (!geo) return;
     this.toonBrowMat = new THREE.MeshBasicMaterial({
       color: 0x251e1a,
@@ -988,7 +1002,7 @@ export class HumanPrototypeController {
   }
 
   private buildToonBrowBufferGeometry(
-    style: Parameters<typeof buildToonBrowGeometry>[1]['style'],
+    shape: BrowShapeParams,
     density01: number
   ): THREE.BufferGeometry | null {
     const bodyMesh = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
@@ -1005,7 +1019,7 @@ export class HumanPrototypeController {
         skinWeight: skinWeightAttr ? (skinWeightAttr.array as Float32Array) : null,
       },
       {
-        style,
+        shape,
         density01,
         eyeY: (lm.eyeL.y + lm.eyeR.y) * 0.5,
         headCenterZ: lm.headCenter.z,
@@ -1023,10 +1037,13 @@ export class HumanPrototypeController {
 
   private refreshToonBrows(): void {
     if (!this.toonBrowMesh) return;
-    // Rebuild with the last applied style/density (kept in lastBrowSig).
-    const [style, density] = this.lastBrowSig.split('|');
+    // Rebuild with the last applied shape/density (kept on the rig).
+    // Sig layout is arch|tail|straighten|length|density — density is the
+    // LAST field (an earlier build read index 1 = tail, so every sculpt-
+    // path refresh silently rebuilt the brows at tail/100 density).
+    const density = this.lastBrowSig.split('|')[4];
     const geo = this.buildToonBrowBufferGeometry(
-      (style as Parameters<typeof buildToonBrowGeometry>[1]['style']) || 'natural',
+      this.lastBrowShape,
       density ? Number(density) / 100 : 0.85
     );
     if (!geo) return;
@@ -1034,19 +1051,133 @@ export class HumanPrototypeController {
     this.toonBrowMesh.geometry = geo;
   }
 
-  /** Appearance → brow ink: colour/opacity are free; style & density rebuild. */
+  /**
+   * Appearance → brow ink: colour/opacity are free; the four SHAPE sliders
+   * (arch / tail rise / straighten / length) rebuild the sweep. The style
+   * button only supplies starting values for those sliders — geometry is
+   * driven by the resolved shape alone, density alone owns thickness.
+   */
   private updateBrowSettings(app: AppearanceSettings): void {
     if (!this.toonBrowMesh || !this.toonBrowMat) return;
     const style = app.eyebrowStyleId ?? 'natural';
+    const preset = BROW_STYLE_SHAPES[style];
+    const sliders = {
+      arch: app.browArch ?? preset.arch,
+      tail: app.browTailRise ?? preset.tail,
+      straighten: app.browStraighten ?? preset.straighten,
+      length: app.browLength ?? preset.length,
+    };
     const density = Math.round(app.eyebrowDensity ?? 85);
     this.toonBrowMat.color.set(app.eyebrowColor ?? '#251e1a');
     const d01 = density / 100;
     this.toonBrowMat.opacity = 0.3 + 0.7 * d01;
     this.toonBrowMesh.visible = density >= 2;
-    const sig = `${style}|${density}`;
+    this.lastBrowShape = browShapeFromSliders(sliders);
+    const sig = `${sliders.arch}|${sliders.tail}|${sliders.straighten}|${sliders.length}|${density}`;
     if (sig !== this.lastBrowSig) {
       this.lastBrowSig = sig;
       this.refreshToonBrows();
+    }
+  }
+
+  /**
+   * Cel beard (2026-12-31 redo): a SOLID shell patch extracted from the
+   * Body surface (toonBeard.ts), replacing the texture stroke field that
+   * read as cat scratches. The mesh is created lazily on the first non-none
+   * style, bound to the Body skeleton like the brows.
+   */
+  private setupToonBeard(): void {
+    this.toonBeardMat = new THREE.MeshBasicMaterial({
+      color: 0x221c18,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+      transparent: true,
+    });
+  }
+
+  private buildToonBeardBufferGeometry(
+    style: FacialHairStyleId,
+    density01: number,
+    length01: number
+  ): THREE.BufferGeometry | null {
+    const bodyMesh = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
+    if (!bodyMesh) return null;
+    const g = bodyMesh.geometry;
+    const skinIndexAttr = g.getAttribute('skinIndex');
+    const skinWeightAttr = g.getAttribute('skinWeight');
+    const indexAttr = g.getIndex();
+    const lm = this.sculptEngine.getLandmarks();
+    const eyeX = Math.max(0.024, (Math.abs(lm.eyeL.x) + Math.abs(lm.eyeR.x)) * 0.5);
+    const eyeDz = Math.max(0.055, (lm.eyeL.z + lm.eyeR.z) * 0.5 - lm.headCenter.z);
+    const data = buildToonBeardGeometry(
+      {
+        positions: g.getAttribute('position').array as Float32Array,
+        normals: g.getAttribute('normal').array as Float32Array,
+        skinIndex: skinIndexAttr ? (skinIndexAttr.array as Uint16Array) : null,
+        skinWeight: skinWeightAttr ? (skinWeightAttr.array as Float32Array) : null,
+        index: indexAttr ? (indexAttr.array as Uint32Array) : null,
+      },
+      {
+        mouthY: lm.mouthCenter.y,
+        chinY: lm.chinPos.y,
+        headCenterX: lm.headCenter.x,
+        headCenterZ: lm.headCenter.z,
+        radius: Math.hypot(eyeX, eyeDz),
+      },
+      { style, density01, length01 }
+    );
+    if (!data) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    geo.setAttribute('skinIndex', new THREE.BufferAttribute(data.skinIndex, 4));
+    geo.setAttribute('skinWeight', new THREE.BufferAttribute(data.skinWeight, 4));
+    geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  private refreshToonBeard(): void {
+    const [style, density, length] = this.lastBeardSig.split('|');
+    if (!style || style === 'none') return;
+    const geo = this.buildToonBeardBufferGeometry(
+      style as FacialHairStyleId,
+      density ? Number(density) / 100 : 0.7,
+      length ? Number(length) / 100 : 0.5
+    );
+    if (!geo) return;
+    if (!this.toonBeardMesh) {
+      const bodyMesh = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
+      if (!bodyMesh || !bodyMesh.parent || !this.toonBeardMat) return;
+      const mesh = new THREE.SkinnedMesh(geo, this.toonBeardMat);
+      mesh.name = 'ToonBeard';
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.bind(bodyMesh.skeleton, bodyMesh.bindMatrix);
+      bodyMesh.parent.add(mesh);
+      this.toonBeardMesh = mesh;
+    } else {
+      this.toonBeardMesh.geometry.dispose();
+      this.toonBeardMesh.geometry = geo;
+    }
+  }
+
+  /** Appearance → beard shell: colour/opacity free; style/density/length rebuild. */
+  private updateBeardSettings(app: AppearanceSettings): void {
+    if (!this.toonBeardMat) return;
+    const style = app.facialHairStyleId ?? 'none';
+    const density = Math.round(app.facialHairDensity ?? 70);
+    const length = Math.round(app.facialHairLength ?? 50);
+    this.toonBeardMat.color.set(app.facialHairColor ?? app.hairColor);
+    this.toonBeardMat.opacity = 0.35 + 0.65 * (density / 100);
+    if (this.toonBeardMesh) {
+      this.toonBeardMesh.visible = style !== 'none' && density >= 2;
+    }
+    const sig = `${style}|${density}|${length}`;
+    if (sig !== this.lastBeardSig) {
+      this.lastBeardSig = sig;
+      if (style !== 'none') this.refreshToonBeard();
+      if (this.toonBeardMesh) this.toonBeardMesh.visible = style !== 'none' && density >= 2;
     }
   }
 
@@ -1135,6 +1266,7 @@ export class HumanPrototypeController {
       }
       this.refreshToonLashes();
       this.refreshToonBrows();
+      this.refreshToonBeard();
     }
 
     if (this.hairContainer) {

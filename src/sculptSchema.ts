@@ -1,3 +1,4 @@
+import { BROW_STYLE_SHAPES } from './toonBrows';
 import type {
   AnatomicalPartId,
   AppearanceSettings,
@@ -286,6 +287,10 @@ export function createDefaultAppearance(gender: TemplateManifest['genderPreset']
     eyebrowStyleId: isFemale ? 'thin' : 'natural',
     eyebrowColor: '#251e1a',
     eyebrowDensity: isFemale ? 80 : 88,
+    browArch: isFemale ? 66 : 56,
+    browTailRise: isFemale ? 58 : 52,
+    browStraighten: isFemale ? 22 : 30,
+    browLength: isFemale ? 44 : 50,
     facialHairStyleId: 'none',
     facialHairColor: '#221c18',
     facialHairDensity: 72,
@@ -768,6 +773,13 @@ export function parseAndValidateJModel(rawText: string): JModelValidationResult 
   const safeNum = (v: unknown, fb = 50) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : fb);
   const appRaw = (obj.appearance ?? {}) as Record<string, unknown>;
   const defApp = createDefaultAppearance();
+  // Brow-shape fallback for legacy models without the shape keys: the shape
+  // preset of the model's own brow style (styles are shape starting points).
+  const browStyleFb: EyebrowStyleId =
+    typeof appRaw.eyebrowStyleId === 'string' && ['natural', 'thick', 'thin', 'sword'].includes(appRaw.eyebrowStyleId)
+      ? (appRaw.eyebrowStyleId as EyebrowStyleId)
+      : defApp.eyebrowStyleId ?? 'natural';
+  const browShapeFb = BROW_STYLE_SHAPES[browStyleFb];
   const safeHex = (v: unknown, fb: string) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : fb);
   const now = new Date().toISOString();
   // NOTE: a legacy `adultAnatomy` field (removed module) is tolerated by the
@@ -824,6 +836,10 @@ export function parseAndValidateJModel(rawText: string): JModelValidationResult 
             : defApp.eyebrowStyleId,
         eyebrowColor: safeHex(appRaw.eyebrowColor, defApp.eyebrowColor),
         eyebrowDensity: safeNum(appRaw.eyebrowDensity, defApp.eyebrowDensity ?? 85),
+        browArch: safeNum(appRaw.browArch, browShapeFb.arch),
+        browTailRise: safeNum(appRaw.browTailRise, browShapeFb.tail),
+        browStraighten: safeNum(appRaw.browStraighten, browShapeFb.straighten),
+        browLength: safeNum(appRaw.browLength, browShapeFb.length),
         facialHairStyleId:
           typeof appRaw.facialHairStyleId === 'string' && ['none', 'stubble', 'mustache', 'goatee', 'fullBeard'].includes(appRaw.facialHairStyleId)
             ? (appRaw.facialHairStyleId as FacialHairStyleId)
