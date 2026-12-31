@@ -103,7 +103,7 @@ declare global {
       setOutline: (enabled: boolean, thickness?: number) => void;
       setInteriorLines: (enabled: boolean, threshold?: number) => void;
       applyRenClumpPrototypeHair: () => { clumps: number; vertices: number; triangles: number } | null;
-      getMuscleLineStrengths: () => Record<string, number>;
+      getMuscleGrooveStrengths: () => Record<string, number>;
       setWireframe: (enabled: boolean) => void;
       setProjection: (mode: ProjectionMode) => void;
       setQuality: (preset: QualityPreset) => void;
@@ -2467,7 +2467,7 @@ async function bootstrap(): Promise<void> {
     },
     getClothingHexColors: () => activeRig.getClothingHexColors(),
     applyRenClumpPrototypeHair: () => activeRig.applyRenClumpPrototypeHair(),
-    getMuscleLineStrengths: () => activeRig.getMuscleLineStrengths(),
+    getMuscleGrooveStrengths: () => activeRig.getMuscleGrooveStrengths(),
     applyBodyPreset: (presetId) => {
         const ok = sculptEditor.applyBodyPreset(presetId);
       applyAndSync(true, true, true);

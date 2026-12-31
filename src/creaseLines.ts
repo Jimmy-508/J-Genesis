@@ -15,6 +15,15 @@ import * as THREE from 'three';
  *
  * Boundary edges (open strips such as hair ribbons) optionally count as full
  * creases; for closed solids they do not occur.
+ *
+ * Guide grooves (the one sanctioned extension of this metric): callers may
+ * pass anatomical guide polylines that were fitted to the geometry's CURRENT
+ * surface (see muscleGrooves.ts). Their centreline distance field is stamped
+ * into the same per-vertex values — combined with max(), after the smoothing
+ * pass — so a guided groove renders through the exact same hull material,
+ * thickness uniform and threshold as the geometry-derived folds. Guides add
+ * no new rendering path, material or layer; they only tell the metric where
+ * a groove runs on a mesh too coarse for the dihedral/bend terms to find it.
  */
 export const DIHEDRAL_FULL_DEG = 110;
 
@@ -60,13 +69,126 @@ function weldGeometry(geometry: THREE.BufferGeometry): WeldedMesh | null {
 }
 
 /**
+ * An anatomical guide groove: a polyline fitted to the geometry's CURRENT
+ * surface, stamped into the crease values around its centreline.
+ */
+export interface CreaseGuideGroove {
+  /** xyz triples lying on the current surface (same space as positions). */
+  points: Float32Array;
+  /** Peak crease value at the centreline, 0..1 (combined via max()). */
+  strength: number;
+  /** Falloff radius in metres (surface distance from the centreline). */
+  radiusM: number;
+}
+
+export interface CreaseComputeOptions {
+  boundaryBoost?: boolean;
+  guides?: CreaseGuideGroove[];
+}
+
+/** Squared distance from point P to segment AB. */
+function pointSegmentDistSq(
+  px: number, py: number, pz: number,
+  ax: number, ay: number, az: number,
+  bx: number, by: number, bz: number
+): number {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const abz = bz - az;
+  const apx = px - ax;
+  const apy = py - ay;
+  const apz = pz - az;
+  const lenSq = abx * abx + aby * aby + abz * abz;
+  let t = lenSq > 1e-12 ? (apx * abx + apy * aby + apz * abz) / lenSq : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const dx = apx - abx * t;
+  const dy = apy - aby * t;
+  const dz = apz - abz * t;
+  return dx * dx + dy * dy + dz * dz;
+}
+
+/**
+ * Stamps guide grooves into welded-space crease values. For every welded
+ * vertex within a guide's radius of the polyline, the value rises to at
+ * least `strength * cosineFalloff(distance / radius)` — a smooth ridge
+ * profile that the hull shader's smoothstep turns into a line with the
+ * same soft edge as a geometric fold.
+ */
+function applyGuideGrooves(
+  weldedCrease: Float32Array,
+  positions: Float32Array,
+  guides: CreaseGuideGroove[]
+): void {
+  const wCount = positions.length / 3;
+  // Spatial hash of welded vertices (cell = largest guide radius).
+  let maxRadius = 0;
+  for (const g of guides) maxRadius = Math.max(maxRadius, g.radiusM);
+  if (maxRadius <= 0) return;
+  const cell = maxRadius;
+  const key = (x: number, y: number, z: number): string =>
+    `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
+  const grid = new Map<string, number[]>();
+  for (let v = 0; v < wCount; v++) {
+    const k = key(positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]);
+    const arr = grid.get(k);
+    if (arr) arr.push(v);
+    else grid.set(k, [v]);
+  }
+  const stampVertex = (v: number, dSq: number, guide: CreaseGuideGroove): void => {
+    const d = Math.sqrt(dSq);
+    if (d >= guide.radiusM) return;
+    const fall = 0.5 + 0.5 * Math.cos((Math.PI * d) / guide.radiusM);
+    const boost = guide.strength * fall;
+    if (boost > weldedCrease[v]) weldedCrease[v] = boost;
+  };
+  for (const guide of guides) {
+    if (guide.strength <= 0 || guide.radiusM <= 0) continue;
+    const pts = guide.points;
+    const segCount = pts.length / 3 - 1;
+    if (segCount < 1) continue;
+    const r = guide.radiusM;
+    for (let s = 0; s < segCount; s++) {
+      const ax = pts[s * 3];
+      const ay = pts[s * 3 + 1];
+      const az = pts[s * 3 + 2];
+      const bx = pts[s * 3 + 3];
+      const by = pts[s * 3 + 4];
+      const bz = pts[s * 3 + 5];
+      const minCx = Math.floor((Math.min(ax, bx) - r) / cell);
+      const maxCx = Math.floor((Math.max(ax, bx) + r) / cell);
+      const minCy = Math.floor((Math.min(ay, by) - r) / cell);
+      const maxCy = Math.floor((Math.max(ay, by) + r) / cell);
+      const minCz = Math.floor((Math.min(az, bz) - r) / cell);
+      const maxCz = Math.floor((Math.max(az, bz) + r) / cell);
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        for (let cy = minCy; cy <= maxCy; cy++) {
+          for (let cz = minCz; cz <= maxCz; cz++) {
+            const arr = grid.get(`${cx},${cy},${cz}`);
+            if (!arr) continue;
+            for (const v of arr) {
+              const dSq = pointSegmentDistSq(
+                positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2],
+                ax, ay, az, bx, by, bz
+              );
+              stampVertex(v, dSq, guide);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
  * Computes the per-vertex crease metric for a geometry's CURRENT positions.
  * Returns a Float32Array aligned with the geometry's position attribute.
  * `boundaryBoost`: open boundary edges count as full creases (1.0).
+ * `guides`: anatomical guide grooves fitted to the current surface, stamped
+ * into the same values (see the module header).
  */
 export function computeCreaseValues(
   geometry: THREE.BufferGeometry,
-  opts: { boundaryBoost?: boolean } = {}
+  opts: CreaseComputeOptions = {}
 ): Float32Array | null {
   const welded = weldGeometry(geometry);
   const pos = geometry.getAttribute('position');
@@ -222,6 +344,13 @@ export function computeCreaseValues(
   }
   weldedCrease.set(smoothed);
 
+  // Guide grooves stamp AFTER smoothing: they are deliberate lines, and
+  // the smoothing pass (tuned against tessellation noise) must not erode
+  // them. Same values array, same attribute — no separate channel.
+  if (opts.guides && opts.guides.length > 0) {
+    applyGuideGrooves(weldedCrease, positions, opts.guides);
+  }
+
   const out = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) out[i] = weldedCrease[remap[i]];
   return out;
@@ -230,7 +359,7 @@ export function computeCreaseValues(
 /** Writes (or replaces) the `aCrease` attribute on a geometry from its current positions. */
 export function refreshCreaseAttribute(
   geometry: THREE.BufferGeometry,
-  opts: { boundaryBoost?: boolean } = {}
+  opts: CreaseComputeOptions = {}
 ): boolean {
   const values = computeCreaseValues(geometry, opts);
   if (!values) return false;

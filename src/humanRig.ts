@@ -22,7 +22,7 @@ import {
   LIGHTING_PRESETS,
   type CelUniformSet,
 } from './celShader';
-import { refreshCreaseAttribute } from './creaseLines';
+import { refreshCreaseAttribute, type CreaseGuideGroove } from './creaseLines';
 import { buildToonLashGeometry } from './toonLashes';
 import {
   buildSculptedHairstyleGeometry,
@@ -30,13 +30,13 @@ import {
 } from './hairLibrary';
 import { buildRenClumpHair } from './hairClumps';
 import {
-  buildMuscleLineGeometry,
-  buildMuscleLinePaths,
+  buildMuscleGrooveGuides,
+  buildMuscleGroovePaths,
   computeMuscleStrengths,
-  MUSCLE_INK_COLOR,
-  type MuscleLineGroupId,
-  type MuscleLinePath,
-} from './muscleLines';
+  resolveGroupStrengths,
+  type MuscleGrooveGroupId,
+  type MuscleGroovePath,
+} from './muscleGrooves';
 import {
   loadMpfbMorphPack,
   loadPrototypeVmap,
@@ -164,14 +164,12 @@ export class HumanPrototypeController {
     creaseThreshold: 0.16,
   };
   private toonLashMesh: THREE.SkinnedMesh | null = null;
-  // Muscle line layer (muscleLines.ts): cel ink ribbons for torso separation.
-  private muscleLinePaths: MuscleLinePath[] = [];
-  private readonly muscleLineMeshes = new Map<MuscleLineGroupId, THREE.SkinnedMesh>();
-  private readonly muscleLineMats = new Map<MuscleLineGroupId, THREE.MeshBasicMaterial>();
-  // v2 cel shadow bands under the groove / pec lines (vertex-alpha ribbons).
-  private readonly muscleShadowMeshes = new Map<MuscleLineGroupId, THREE.SkinnedMesh>();
-  private readonly muscleShadowMats = new Map<MuscleLineGroupId, THREE.MeshBasicMaterial>();
-  private muscleLineStrengths: Record<MuscleLineGroupId, number> = { abs: 0, groove3: 0, obliques: 0, pecs: 0 };
+  // Muscle grooves (muscleGrooves.ts): anatomical guide grooves stamped
+  // into the Body crease attribute — rendered by the interior-line hull
+  // system itself (same material / thickness / threshold as every other
+  // interior line). No separate mesh, material or layer exists for them.
+  private muscleGroovePaths: MuscleGroovePath[] = [];
+  private muscleGrooveStrengths: Record<MuscleGrooveGroupId, number> = { abs: 0, groove3: 0, obliques: 0, pecs: 0 };
   private lastJointMorphKey = '';
   private readonly morphedBoneRestPos = new Map<string, THREE.Vector3>();
   private readonly ikChains = new Map<IkChainId, IkChainBones>();
@@ -298,7 +296,7 @@ export class HumanPrototypeController {
     this.setupMaterials();
     this.setupOutlines();
     this.setupToonLashes();
-    this.setupMuscleLines();
+    this.setupMuscleGrooves();
     this.setupModularHair();
     this.setupGarmentDisplayModes();
     this.setupIkChains();
@@ -917,134 +915,57 @@ export class HumanPrototypeController {
     if (this.toonLashMesh) this.toonLashMesh.visible = toon;
     const lashMesh = this.meshesByName.get('Eyelashes');
     if (lashMesh) lashMesh.visible = !toon;
-    this.updateMuscleLineVisibility();
   }
 
   /**
-   * Muscle line layer setup: paths are anchored to Body vertices once (from
-   * the rest geometry); one SkinnedMesh per group is bound to the Body
-   * skeleton exactly like the toon lashes, so poses carry the lines.
+   * Muscle groove setup: the anatomical paths are defined once from the
+   * rest geometry. There is NO mesh or material for the grooves — they
+   * live in the Body geometry's `aCrease` attribute and are drawn by the
+   * interior-line hull pass. The initial stamp uses the neutral sculpt
+   * (subtle lines at rest, like every other interior line).
    */
-  private setupMuscleLines(): void {
+  private setupMuscleGrooves(): void {
     const bodyMesh = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
-    if (!bodyMesh || !bodyMesh.parent) return;
+    if (!bodyMesh) return;
     const lm = this.sculptEngine.getLandmarks();
-    this.muscleLinePaths = buildMuscleLinePaths(
+    this.muscleGroovePaths = buildMuscleGroovePaths(
       bodyMesh.geometry.getAttribute('position').array as Float32Array,
       lm,
       this.manifest.genderPreset
     );
-    if (this.muscleLinePaths.length === 0) return;
-    const groups: MuscleLineGroupId[] = ['abs', 'groove3', 'obliques', 'pecs'];
-    for (const group of groups) {
-      const shadowMat = new THREE.MeshBasicMaterial({
-        vertexColors: true,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-        toneMapped: false,
-        depthWrite: false,
-      });
-      const shadowMesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), shadowMat);
-      shadowMesh.name = `MuscleShadows_${group}`;
-      shadowMesh.frustumCulled = false;
-      shadowMesh.castShadow = false;
-      shadowMesh.receiveShadow = false;
-      shadowMesh.renderOrder = 2;
-      shadowMesh.bind(bodyMesh.skeleton, bodyMesh.bindMatrix);
-      bodyMesh.parent.add(shadowMesh);
-      this.muscleShadowMeshes.set(group, shadowMesh);
-      this.muscleShadowMats.set(group, shadowMat);
-      const mat = new THREE.MeshBasicMaterial({
-        color: MUSCLE_INK_COLOR,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-        toneMapped: false,
-        depthWrite: false,
-      });
-      const mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), mat);
-      mesh.name = `MuscleLines_${group}`;
-      mesh.frustumCulled = false;
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      mesh.renderOrder = 3;
-      mesh.bind(bodyMesh.skeleton, bodyMesh.bindMatrix);
-      bodyMesh.parent.add(mesh);
-      this.muscleLineMeshes.set(group, mesh);
-      this.muscleLineMats.set(group, mat);
-    }
-    this.refreshMuscleLines(undefined);
+    if (this.muscleGroovePaths.length === 0) return;
+    const guides = this.buildMuscleGrooveGuides(undefined);
+    if (guides.length > 0) refreshCreaseAttribute(bodyMesh.geometry, { guides });
   }
 
   /**
-   * Rebuilds the line ribbons from the CURRENT Body positions/normals (the
-   * sculpt engine has already rewritten them when this runs from
-   * applyProject) and re-derives per-group opacity from the sculpt params.
+   * Fits the groove paths to the CURRENT Body surface (the sculpt engine
+   * has already rewritten positions/normals when this runs from
+   * applyProject) and re-derives per-group strengths from the sculpt
+   * params. The returned guides are stamped into the Body crease
+   * attribute by the caller's refreshCreaseAttribute — the grooves are
+   * refreshed in the same pass as the geometry-derived metric, under the
+   * same contract.
    */
-  refreshMuscleLines(sculpt: Record<string, number> | undefined): void {
-    if (this.muscleLineMeshes.size === 0) return;
+  private buildMuscleGrooveGuides(sculpt: Record<string, number> | undefined): CreaseGuideGroove[] {
+    if (this.muscleGroovePaths.length === 0) return [];
     const bodyMesh = this.meshesByName.get(this.manifest.landmarks.bodyMesh);
-    if (!bodyMesh) return;
+    if (!bodyMesh) return [];
     const geo = bodyMesh.geometry;
-    const skinIndexAttr = geo.getAttribute('skinIndex');
-    const skinWeightAttr = geo.getAttribute('skinWeight');
-    const body = {
-      positions: geo.getAttribute('position').array as Float32Array,
-      normals: geo.getAttribute('normal').array as Float32Array,
-      skinIndex: skinIndexAttr ? (skinIndexAttr.array as Uint16Array) : null,
-      skinWeight: skinWeightAttr ? (skinWeightAttr.array as Float32Array) : null,
-    };
-    const strengths = computeMuscleStrengths(sculpt, this.manifest);
-    this.muscleLineStrengths = {
-      abs: strengths.abs,
-      groove3: strengths.groove3 ? strengths.abs : 0,
-      obliques: strengths.obliques,
-      pecs: strengths.pecs,
-    };
-    for (const [group, mesh] of this.muscleLineMeshes) {
-      const { lines, shadows } = buildMuscleLineGeometry(body, this.muscleLinePaths.filter((p) => p.group === group));
-      const next = new THREE.BufferGeometry();
-      next.setAttribute('position', new THREE.BufferAttribute(lines.positions, 3));
-      next.setAttribute('skinIndex', new THREE.BufferAttribute(lines.skinIndex, 4));
-      next.setAttribute('skinWeight', new THREE.BufferAttribute(lines.skinWeight, 4));
-      next.setIndex(new THREE.BufferAttribute(lines.indices, 1));
-      next.computeVertexNormals();
-      mesh.geometry.dispose();
-      mesh.geometry = next;
-      const mat = this.muscleLineMats.get(group);
-      if (mat) mat.opacity = this.muscleLineStrengths[group] * 0.88;
-      const shadowMesh = this.muscleShadowMeshes.get(group);
-      if (shadowMesh) {
-        const nextShadow = new THREE.BufferGeometry();
-        nextShadow.setAttribute('position', new THREE.BufferAttribute(shadows.positions, 3));
-        nextShadow.setAttribute('skinIndex', new THREE.BufferAttribute(shadows.skinIndex, 4));
-        nextShadow.setAttribute('skinWeight', new THREE.BufferAttribute(shadows.skinWeight, 4));
-        nextShadow.setAttribute('color', new THREE.BufferAttribute(shadows.colors, 4));
-        nextShadow.setIndex(new THREE.BufferAttribute(shadows.indices, 1));
-        nextShadow.computeVertexNormals();
-        shadowMesh.geometry.dispose();
-        shadowMesh.geometry = nextShadow;
-        const shadowMat = this.muscleShadowMats.get(group);
-        if (shadowMat) shadowMat.opacity = this.muscleLineStrengths[group] * 0.95;
-      }
-    }
-    this.updateMuscleLineVisibility();
+    this.muscleGrooveStrengths = resolveGroupStrengths(computeMuscleStrengths(sculpt, this.manifest));
+    return buildMuscleGrooveGuides(
+      {
+        positions: geo.getAttribute('position').array as Float32Array,
+        normals: geo.getAttribute('normal').array as Float32Array,
+      },
+      this.muscleGroovePaths,
+      this.muscleGrooveStrengths
+    );
   }
 
-  private updateMuscleLineVisibility(): void {
-    const toon = this.currentStyle === 'toon3';
-    for (const [group, mesh] of this.muscleLineMeshes) {
-      mesh.visible = toon && this.muscleLineStrengths[group] > 0.02;
-    }
-    for (const [group, mesh] of this.muscleShadowMeshes) {
-      mesh.visible = toon && this.muscleLineStrengths[group] > 0.02;
-    }
-  }
-
-  /** QA/diagnostics: current per-group line strengths (0..1). */
-  getMuscleLineStrengths(): Record<MuscleLineGroupId, number> {
-    return { ...this.muscleLineStrengths };
+  /** QA/diagnostics: current per-group groove strengths (0..1). */
+  getMuscleGrooveStrengths(): Record<MuscleGrooveGroupId, number> {
+    return { ...this.muscleGrooveStrengths };
   }
 
   applyProject(project: LegacyProjectV1 | StudioProjectDocument): MeasurementsMm {
@@ -1062,9 +983,18 @@ export class HumanPrototypeController {
 
     if (sculptResult.changed) {
       // Geometry-derived interior lines + ink lashes track the sculpted shape.
+      // The Body refresh additionally stamps the muscle guide grooves into
+      // its crease attribute (fitted to the post-sculpt surface above), so
+      // the grooves and the geometric folds share one metric, one pass.
+      const grooveGuides = this.buildMuscleGrooveGuides(sculptMap);
       for (const name of [this.manifest.landmarks.bodyMesh, 'TankTop', 'Shorts', 'TShirt']) {
         const m = this.meshesByName.get(name);
-        if (m) refreshCreaseAttribute(m.geometry);
+        if (m) {
+          refreshCreaseAttribute(
+            m.geometry,
+            name === this.manifest.landmarks.bodyMesh ? { guides: grooveGuides } : undefined
+          );
+        }
       }
       this.refreshToonLashes();
     }
@@ -1311,9 +1241,10 @@ export class HumanPrototypeController {
       this.setStyle(style);
     }
     this.refreshSelectionIndicatorPosition();
-    // Muscle lines resample from the post-sculpt Body surface (see
-    // muscleLines.ts): they must run after applySculpt + applyAppearance.
-    this.refreshMuscleLines(sculptMap);
+    // Muscle grooves need no tail call: they were stamped into the Body
+    // crease attribute in the sculpt-changed branch above (their strengths
+    // and surface fits depend only on the sculpt, which did not change
+    // when that branch is skipped).
 
     const meas = computeModelMeasurementsMm(this.meshesByName, this.manifest, this.bonesByName);
     if (meas.heightMm && meas.heightMm > 800) {

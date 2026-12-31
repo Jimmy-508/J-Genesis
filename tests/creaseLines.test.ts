@@ -71,6 +71,46 @@ describe('computeCreaseValues', () => {
     expect(values![0]).toBeLessThan(0.1);
   });
 
+  it('guide groove stamps its centreline into the same values (flat plane)', () => {
+    // 5mm grid over a 0.2 x 0.4 plane in XY; a guide runs down x = 0.
+    const geo = new THREE.PlaneGeometry(0.2, 0.4, 40, 80);
+    const pos = geo.getAttribute('position');
+    const pts: number[] = [];
+    for (let y = -0.15; y <= 0.1501; y += 0.0055) pts.push(0, y, 0);
+    const guide = { points: new Float32Array(pts), strength: 0.75, radiusM: 0.009 };
+    const values = computeCreaseValues(geo, { guides: [guide] });
+    expect(values).not.toBeNull();
+    const at = (tx: number, ty: number): number => {
+      let best = -1;
+      let bd = Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        const d = Math.hypot(pos.getX(i) - tx, pos.getY(i) - ty);
+        if (d < bd) { bd = d; best = i; }
+      }
+      return values![best];
+    };
+    // Centreline vertices take the full peak; the falloff is monotonic;
+    // vertices beyond the radius stay at the geometric value (0 here).
+    expect(at(0, 0)).toBeCloseTo(0.75, 2);
+    expect(at(0.005, 0)).toBeGreaterThan(0.2);
+    expect(at(0.005, 0)).toBeLessThan(at(0, 0));
+    expect(at(0.01, 0)).toBe(0);
+    expect(at(0.1, 0)).toBe(0);
+    expect(at(0, 0.19)).toBe(0);
+  });
+
+  it('guide stamps combine with max(): they never weaken a real fold', () => {
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const pos = geo.getAttribute('position');
+    const guide = {
+      points: new Float32Array([pos.getX(0), pos.getY(0), pos.getZ(0), pos.getX(1), pos.getY(1), pos.getZ(1)]),
+      strength: 0.1,
+      radiusM: 0.05,
+    };
+    const values = computeCreaseValues(geo, { guides: [guide] });
+    for (const v of values!) expect(v).toBeGreaterThanOrEqual(90 / DIHEDRAL_FULL_DEG - 0.01);
+  });
+
   it('boundary edges only count with boundaryBoost', () => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute(
