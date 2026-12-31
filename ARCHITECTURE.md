@@ -60,3 +60,18 @@ flowchart TD
 7. **Phase 3 參數化塑形、截面量測與獨立成人解剖擴充邊界**：
    - `src/parametricSculpt.ts`（113 項真實幾何參數＋57 骨原點同步）搭配 `src/measurements.ts`（水平三角形封閉截面 48 扇區圍度實測）與 `src/sculptSchema.ts`（10 組體型預設、確定性種子隨機、參數鎖定與 `.jmodel` v1 編解碼）。
    - **Adult Anatomy Module 獨立掛載邊界（規格見 [ADULT_ANATOMY.md](./ADULT_ANATOMY.md)）**：規劃為受控、延遲載入之成年原型專用選用模組，具備獨立網格部件、骨盆蒙皮連動、服裝覆蓋自動壓縮與穿模檢查，透過 `.jmodel` 選用欄位 `adultAnatomy` 擴充且與一般 113 項塑形 UI、`.jpose` 姿勢與 `OutfitDomain` 嚴格隔離。
+
+## 附記：外部模型 V2.0 可編輯化架構（2026-12-31）
+
+外部角色採「原始資產不可變＋參數層非破壞重算」架構，對應 V2.0 十二模組中的
+Skeleton/Morph/Appearance/Asset/Export 於外部路徑的實現：
+
+- `externalProportions.ts`：比例參數表與純函數合成器（rest→比例 transforms），
+  粗細以骨骼 frame 雙軸縮放＋子骨反補償，長度以子關節 rest 位置縮放。
+- `externalRegions.ts`：區域定義、skin weight 主導影響分析、校準覆寫解析。
+- `externalSculpt.ts`：bind 空間徑向位移引擎（原始位置快照、全中性精確還原）。
+- `externalRig.ts`（controller）：合成管線 rest→比例→姿勢 FK→接地鎖定；
+  材質快照/覆寫；烘焙 GLB 匯出（重新 bind 快照）。
+- `externalPackage.ts`：.jcharacter（ZIP/STORE）封裝讀寫與 SHA-256 驗證。
+- 編輯狀態 `ExternalEditState`（version 1）隨角色文件保存於 IndexedDB，
+  並納入外部模式的復原/重做快照。能力判定由 `externalModel.analyzeCapabilities` 逐項產出。

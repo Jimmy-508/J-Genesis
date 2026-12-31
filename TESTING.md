@@ -78,3 +78,12 @@
 12. `12_mobile_landscape.png` — 手機橫式（`956×440`）
 13. `13_mobile_portrait.png` — 手機直式（`440×956`）
 14. `14_fullscreen_mode.png` — 全螢幕工作模式
+
+## 附記：V2.0 外部編輯驗收（2026-12-31）
+
+- 單元測試新增：`tests/externalEdit.test.ts`（比例合成/接地/還原、局部塑形位移與
+  區域強度歸零、材質覆寫還原、能力判定）、`tests/externalPackage.test.ts`
+  （ZIP 與 .jcharacter 往返、竄改偵測）、`tests/modelSpecExample.test.ts`（範例包一致性）。
+- 雙模型實機：`node scripts/run-v2-edit-verification.mjs`（需先 `npm run build`），
+  量測以骨長/包圍盒實測值判定（身高 ±10%、肩寬 ±15%、手臂/腿 ±10%），
+  產出 `~/workspace/j-genesis/v2-edit/summary.json` 與截圖。VM 軟體渲染數字僅相對參考。
