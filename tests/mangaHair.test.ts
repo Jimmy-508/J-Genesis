@@ -1,22 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   activateStrokes,
-  generateBeardStrokes,
   generateBodyHairStrokes,
   type BodyHairLandmarksPx,
-  type FaceHairLandmarksPx,
 } from '../src/mangaHair';
-
-// Face texture 512px: mouth at centre, chin below; ~2400 px per meter.
-const faceLm: FaceHairLandmarksPx = {
-  mouthX: 256,
-  mouthY: 330,
-  chinX: 256,
-  chinY: 408,
-  noseY: 268,
-  pxPerMx: 2400,
-  pxPerMy: 2600,
-};
 
 const bodyLm: BodyHairLandmarksPx = {
   size: 1024,
@@ -38,18 +25,15 @@ const bodyLm: BodyHairLandmarksPx = {
   yToPx: (ym) => (1 - ym / 1.74) * 1024,
 };
 
-describe('manga solid-line hair fields', () => {
+describe('manga symbol body-hair fields (single arcs)', () => {
   it('is deterministic for a fixed seed', () => {
-    const a = generateBeardStrokes('fullBeard', faceLm, { length01: 0.5 });
-    const b = generateBeardStrokes('fullBeard', faceLm, { length01: 0.5 });
-    expect(a).toEqual(b);
     const c = generateBodyHairStrokes('chest', bodyLm, { seed: 7 });
     const d = generateBodyHairStrokes('chest', bodyLm, { seed: 7 });
     expect(c).toEqual(d);
   });
 
-  it('density honestly drives stroke count (centre-first stable subset)', () => {
-    const all = generateBeardStrokes('fullBeard', faceLm, { length01: 0.5 });
+  it('density honestly drives arc count (centre-first stable subset)', () => {
+    const all = generateBodyHairStrokes('legs', bodyLm);
     const low = activateStrokes(all, 0.2);
     const mid = activateStrokes(all, 0.5);
     const high = activateStrokes(all, 0.95);
@@ -60,38 +44,6 @@ describe('manga solid-line hair fields', () => {
     const highSet = new Set(high);
     expect(low.every((s) => highSet.has(s))).toBe(true);
     expect(activateStrokes(all, 0).length).toBe(0);
-  });
-
-  it('beard strokes stay inside the beard region (below the nose, around the jaw)', () => {
-    const all = generateBeardStrokes('fullBeard', faceLm, { length01: 0.8 });
-    for (const s of all) {
-      expect(s.y).toBeGreaterThan(faceLm.noseY - 30);
-      expect(s.y).toBeLessThan(faceLm.chinY + 45);
-      expect(Math.abs(s.x - 256)).toBeLessThan(0.085 * faceLm.pxPerMx);
-      expect(s.len).toBeGreaterThan(0);
-      expect(Math.hypot(s.dx, s.dy)).toBeCloseTo(1, 5);
-    }
-  });
-
-  it('mustache style produces far fewer strokes than fullBeard (zones differ)', () => {
-    const must = generateBeardStrokes('mustache', faceLm, { length01: 0.5 });
-    const full = generateBeardStrokes('fullBeard', faceLm, { length01: 0.5 });
-    expect(must.length).toBeGreaterThan(0);
-    expect(full.length).toBeGreaterThan(must.length * 3);
-  });
-
-  it('beard length parameter scales stroke length', () => {
-    const short = generateBeardStrokes('goatee', faceLm, { length01: 0.1 });
-    const long = generateBeardStrokes('goatee', faceLm, { length01: 1 });
-    const avg = (arr: typeof short) => arr.reduce((a, s) => a + s.len, 0) / arr.length;
-    expect(avg(long)).toBeGreaterThan(avg(short) * 1.3);
-  });
-
-  it('stubble strokes are shorter than full beard strokes', () => {
-    const stub = generateBeardStrokes('stubble', faceLm, { length01: 0.5 });
-    const full = generateBeardStrokes('fullBeard', faceLm, { length01: 0.5 });
-    const avg = (arr: typeof stub) => arr.reduce((a, s) => a + s.len, 0) / arr.length;
-    expect(avg(stub)).toBeLessThan(avg(full));
   });
 
   it('body hair zones stay in their bands and inside the texture', () => {
@@ -157,22 +109,26 @@ describe('manga solid-line hair fields', () => {
     expect(shinShare).toBeGreaterThanOrEqual(0.55);
   });
 
-  it('body hair strokes are sparse Hiroshi-style short curves, not marker scribbles', () => {
+  it('body hair is a few large single Hiroshi-style arcs per zone, not a texture', () => {
     const S = bodyLm.size;
     const zones = ['chest', 'abdomen', 'arms', 'legs'] as const;
+    const expected: Record<string, number> = { chest: 14, abdomen: 9, arms: 18, legs: 22 };
     for (const z of zones) {
       const all = generateBodyHairStrokes(z, bodyLm);
-      // Sparse: the full-density fields stay in the low hundreds total.
-      expect(all.length).toBeLessThan(z === 'legs' ? 190 : 150);
+      // Single arcs: exact small counts (the tuft pass emitted 5-8x more).
+      expect(all.length).toBe(expected[z]);
       for (const s of all) {
-        expect(s.len).toBeLessThanOrEqual(S * 0.0125); // ≤ ~13 px @1024
-        expect(s.wid).toBeLessThanOrEqual(S * 0.0015);
-        expect(s.alpha).toBeLessThanOrEqual(0.86);
-        expect(Math.abs(s.bow)).toBeGreaterThanOrEqual(S * 0.0014); // always gently curved
+        // One arc is LONG (a real sweeping curve) at ink-line width.
+        expect(s.len).toBeGreaterThanOrEqual(S * 0.0155);
+        expect(s.len).toBeLessThanOrEqual(S * 0.0285);
+        expect(s.wid).toBeGreaterThanOrEqual(S * 0.0012);
+        expect(s.wid).toBeLessThanOrEqual(S * 0.0021);
+        expect(s.alpha).toBeLessThanOrEqual(0.9);
+        expect(Math.abs(s.bow)).toBeGreaterThanOrEqual(S * 0.0033); // a visible arc, not a tick
         expect(Math.hypot(s.dx, s.dy)).toBeCloseTo(1, 5);
       }
     }
-    // Density grows the tuft COUNT (subsets stay stable), it never packs.
+    // Density grows the arc COUNT (subsets stay stable), it never packs.
     const chest = generateBodyHairStrokes('chest', bodyLm);
     expect(activateStrokes(chest, 0.76).length).toBeGreaterThan(activateStrokes(chest, 0.3).length);
   });
