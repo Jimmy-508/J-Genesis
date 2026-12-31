@@ -49,6 +49,7 @@ import {
   type LoadedPrototypeVmap,
 } from './mpfbMorphPack';
 import { SkinTextureEngine } from './skinTextureEngine';
+import { resolveExpressionAuWeights } from './expressionPresets';
 import { resolveAssetUrl } from './templates';
 import type {
   AnatomicalPartId,
@@ -212,7 +213,8 @@ export class HumanPrototypeController {
     root: THREE.Group,
     gradientMap: THREE.DataTexture,
     morphPack: LoadedMpfbMorphPack | null,
-    vmap: LoadedPrototypeVmap | null
+    vmap: LoadedPrototypeVmap | null,
+    expressionPack: LoadedMpfbMorphPack | null = null
   ) {
     this.manifest = manifest;
     this.root = root;
@@ -292,7 +294,8 @@ export class HumanPrototypeController {
       this.bonesByName,
       this.root,
       morphPack,
-      vmap
+      vmap,
+      expressionPack
     );
     if (bodyMesh) {
       const lm = this.sculptEngine.getLandmarks();
@@ -750,13 +753,16 @@ export class HumanPrototypeController {
     const manifest = (await manifestRes.json()) as TemplateManifest;
 
     const loader = new GLTFLoader();
-    const [gltf, morphPack, vmap] = await Promise.all([
+    const [gltf, morphPack, vmap, expressionPack] = await Promise.all([
       loader.loadAsync(resolveAssetUrl(manifest.assetPath)),
       loadMpfbMorphPack(manifest.morphTransfer?.morphPackIndexPath, manifest.morphTransfer?.morphPackBinPath),
       loadPrototypeVmap(manifest),
+      // P5 expression pack (separate file; failure degrades to no-expression
+      // instead of breaking the model, same contract as the main pack)
+      loadMpfbMorphPack('./assets/jg-expression-morphs.json', './assets/jg-expression-morphs.bin'),
     ]);
     const gradientMap = createSmoothCelGradientMap(3);
-    return new HumanPrototypeController(manifest, gltf.scene, gradientMap, morphPack, vmap);
+    return new HumanPrototypeController(manifest, gltf.scene, gradientMap, morphPack, vmap, expressionPack);
   }
 
   private validateBindings(): BindingValidationResult {
@@ -1001,7 +1007,11 @@ export class HumanPrototypeController {
   applyProject(project: LegacyProjectV1 | StudioProjectDocument): MeasurementsMm {
     // 0. Phase 3.4-3.6 Hybrid Real MPFB2 Morph + Proportional Engine (0ms cached when unchanged!)
     const sculptMap = project.schemaVersion === 2 ? project.shape.sculpt : undefined;
-    const sculptResult = this.sculptEngine.applySculpt(sculptMap, this.bonesByName);
+    // P5: expression AU weights resolve from the expression domain and are
+    // layered incrementally over the sculpted shape inside the engine.
+    const expressionWeights =
+      project.schemaVersion === 2 ? resolveExpressionAuWeights(project.expression) : undefined;
+    const sculptResult = this.sculptEngine.applySculpt(sculptMap, this.bonesByName, expressionWeights);
     this.livePalmThicknessScale = sculptResult.palmThicknessScale;
     this.liveMuscleNormalStrength = sculptResult.effectiveMuscleNormalStrength;
     this.sculptedRestLocalPos = sculptResult.sculptedBoneLocalPos;

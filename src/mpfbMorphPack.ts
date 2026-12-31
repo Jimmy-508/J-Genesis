@@ -34,18 +34,21 @@ export interface LoadedPrototypeVmap {
   jointVertexGroups: Record<string, number[]>;
 }
 
-let cachedMorphPackPromise: Promise<LoadedMpfbMorphPack | null> | null = null;
+const cachedMorphPackPromises = new Map<string, Promise<LoadedMpfbMorphPack | null>>();
 
 /**
- * Loads the shared 186-morph official CC0-1.0 MPFB2 sparse binary pack once per session.
+ * Loads a sparse morph pack (official 186-morph pack by default; the P5
+ * expression pack passes its own paths) once per session per path pair.
  * Cached across all prototype switches (zero duplicate network/memory cost).
  */
 export function loadMpfbMorphPack(
   indexPath = './assets/jg-mpfb2-morphs.json',
   binPath = './assets/jg-mpfb2-morphs.bin'
 ): Promise<LoadedMpfbMorphPack | null> {
-  if (cachedMorphPackPromise) return cachedMorphPackPromise;
-  cachedMorphPackPromise = (async () => {
+  const cacheKey = `${indexPath}|${binPath}`;
+  const cached = cachedMorphPackPromises.get(cacheKey);
+  if (cached) return cached;
+  const promise = (async () => {
     try {
       const [idxRes, binRes] = await Promise.all([
         fetch(resolveAssetUrl(indexPath)),
@@ -63,7 +66,8 @@ export function loadMpfbMorphPack(
       return null;
     }
   })();
-  return cachedMorphPackPromise;
+  cachedMorphPackPromises.set(cacheKey, promise);
+  return promise;
 }
 
 /**
@@ -128,13 +132,17 @@ export async function loadPrototypeVmap(manifest: TemplateManifest): Promise<Loa
 /**
  * Accumulates weighted sparse MPFB2 morph deltas directly into a flat Float32Array (19158 * 3).
  * Runs in < 0.8 ms for dozens of active morphs with zero allocations!
+ * Pass `clearFirst = false` to ADD into the buffer instead of zeroing it
+ * first — the P5 expression layer accumulates on top of the sculpt layer
+ * through the exact same path.
  */
 export function accumulateMpfbMorphs(
   pack: LoadedMpfbMorphPack,
   weights: Record<string, number>,
-  outBaseDelta: Float32Array
+  outBaseDelta: Float32Array,
+  clearFirst = true
 ): void {
-  outBaseDelta.fill(0);
+  if (clearFirst) outBaseDelta.fill(0);
   const view = pack.view;
   const scale = pack.scale;
   const maxVerts = (outBaseDelta.length / 3) | 0;

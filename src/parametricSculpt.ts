@@ -155,6 +155,7 @@ export class ParametricSculptEngine {
   private readonly boneOrder: string[] = [];
   private readonly lm: Landmarks;
   private readonly morphPack: LoadedMpfbMorphPack | null;
+  private readonly expressionPack: LoadedMpfbMorphPack | null;
   private readonly vmap: LoadedPrototypeVmap | null;
   private readonly hm08DeltaBuf = new Float32Array(19158 * 3);
   private readonly headSampleVerts: number[] = [];
@@ -169,10 +170,12 @@ export class ParametricSculptEngine {
     bonesByName: Map<string, THREE.Bone>,
     root: THREE.Group,
     morphPack: LoadedMpfbMorphPack | null = null,
-    vmap: LoadedPrototypeVmap | null = null
+    vmap: LoadedPrototypeVmap | null = null,
+    expressionPack: LoadedMpfbMorphPack | null = null
   ) {
     this.manifest = manifest;
     this.morphPack = morphPack;
+    this.expressionPack = expressionPack;
     this.vmap = vmap;
     root.updateMatrixWorld(true);
 
@@ -609,14 +612,24 @@ export class ParametricSculptEngine {
 
   applySculpt(
     sculpt: Record<string, number> | undefined,
-    bonesByName: Map<string, THREE.Bone>
+    bonesByName: Map<string, THREE.Bone>,
+    expressionWeights?: Record<string, number>
   ): SculptApplyResult {
     const entries = sculpt
       ? Object.entries(sculpt)
           .filter(([, v]) => typeof v === 'number' && Number.isFinite(v))
           .sort((a, b) => a[0].localeCompare(b[0]))
       : [];
-    const sig = entries.map(([k, v]) => `${k}:${v.toFixed(2)}`).join('|');
+    const exprEntries = expressionWeights
+      ? Object.entries(expressionWeights)
+          .filter(([, v]) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) > 1e-4)
+          .sort((a, b) => a[0].localeCompare(b[0]))
+      : [];
+    const hasExpression = exprEntries.length > 0;
+    const sig =
+      entries.map(([k, v]) => `${k}:${v.toFixed(2)}`).join('|') +
+      '§' +
+      exprEntries.map(([k, v]) => `${k}:${v.toFixed(3)}`).join('|');
     if (sig === this.lastSignature) {
       return { ...this.lastResult, changed: false };
     }
@@ -663,11 +676,13 @@ export class ParametricSculptEngine {
     const handSize = d('handSize');
     const gluteHeight = d('gluteHeight');
 
-    // Check if completely neutral
-    const isNeutral = entries.length === 0 || (
+    // Check if completely neutral (an active expression forbids the
+    // exact-rest fast path even when every sculpt param is neutral —
+    // the expression layer must still be applied on top)
+    const isNeutral = !hasExpression && (entries.length === 0 || (
       !heightRequested &&
       entries.every(([k, v]) => Math.abs(v - getSculptNeutralValue(k, this.manifest)) < 1e-4)
-    );
+    ));
 
     if (isNeutral) {
       for (const m of this.meshes) {
@@ -696,6 +711,12 @@ export class ParametricSculptEngine {
     if (useRealMpfb) {
       const mpfbWeights = this.buildMpfbMorphWeights(d);
       accumulateMpfbMorphs(this.morphPack!, mpfbWeights, this.hm08DeltaBuf);
+      // P5 expression layer: AU deltas from the separate expression pack,
+      // accumulated ADDITIVELY into the same hm08 buffer (incremental over
+      // the sculpted shape — zero weights contribute exactly zero delta).
+      if (hasExpression && this.expressionPack) {
+        accumulateMpfbMorphs(this.expressionPack, expressionWeights!, this.hm08DeltaBuf, false);
+      }
     }
 
     const lm = this.lm;
