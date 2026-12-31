@@ -100,7 +100,7 @@ export const EXPRESSION_PRESETS: readonly ExpressionPresetDef[] = [
     au: {
       'eyebrows-left-down': 0.85, 'eyebrows-right-down': 0.85,
       'nose-left-dilatation': 0.5, 'nose-right-dilatation': 0.5,
-      'mouth-compression': 0.7, 'mouth-upward-retraction': 0.35,
+      'mouth-compression': 0.55, 'mouth-depression-retraction': 0.35,
       'eye-left-slit': 0.3, 'eye-right-slit': 0.3,
     },
   },
@@ -155,9 +155,9 @@ export const EXPRESSION_PRESETS: readonly ExpressionPresetDef[] = [
   {
     id: 'focused', name: '專注',
     au: {
-      'eyebrows-left-down': 0.35, 'eyebrows-right-down': 0.35,
-      'eye-left-slit': 0.3, 'eye-right-slit': 0.3,
-      'mouth-compression': 0.3,
+      'eyebrows-left-down': 0.5, 'eyebrows-right-down': 0.5,
+      'eye-left-slit': 0.45, 'eye-right-slit': 0.45,
+      'mouth-compression': 0.4,
     },
   },
   {
@@ -170,8 +170,8 @@ export const EXPRESSION_PRESETS: readonly ExpressionPresetDef[] = [
   {
     id: 'confused', name: '疑惑',
     au: {
-      'eyebrows-left-up': 0.65, 'eyebrows-right-down': 0.45,
-      'mouth-depression_L': 0.35, 'mouth-corner-puller_R': 0.15,
+      'eyebrows-left-up': 0.8, 'eyebrows-right-down': 0.55,
+      'mouth-depression_L': 0.45, 'mouth-corner-puller_R': 0.15,
     },
   },
   {

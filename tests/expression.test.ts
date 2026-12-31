@@ -166,8 +166,8 @@ describe('P5 expression resolver', () => {
     const confused = resolveExpressionAuWeights(
       expr({ symmetryLocked: true, presets: { confused: 100 } })
     );
-    expect(confused['eyebrows-left-up']).toBeCloseTo(0.65, 5);
-    expect(confused['eyebrows-right-down']).toBeCloseTo(0.45, 5);
+    expect(confused['eyebrows-left-up']).toBeCloseTo(0.8, 5);
+    expect(confused['eyebrows-right-down']).toBeCloseTo(0.55, 5);
   });
 });
 
