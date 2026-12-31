@@ -5,9 +5,10 @@ import { ViewportScene } from './viewer';
 import { SkeletonVisualizer } from './skeletonVisualizer';
 import { PoseEditorController } from './poseEditorUi';
 import { SculptEditorController, type HumanSubTab } from './sculptUi';
-import { ExternalModelController } from './externalRig';
+import { createEmptyExternalEditState, ExternalModelController } from './externalRig';
 import { createExternalPoseDomain } from './externalModel';
-import { ExternalInfoPanel, ExternalPosePanel } from './externalUi';
+import { buildJCharacterPackage, parseJCharacterPackage } from './externalPackage';
+import { ExternalEditPanel, ExternalInfoPanel, ExternalPosePanel, type ExternalEditHost } from './externalUi';
 import { createDefaultAppearance } from './sculptSchema';
 import type { RandomizeScope } from './sculptSchema';
 import { buildCollisionSafeHandPose, type HandCollisionMetrics, type HandSide } from './handSolver';
@@ -49,6 +50,7 @@ import type {
   CelStepMode,
   ControlKey,
   ExternalCharacterData,
+  ExternalEditState,
   ExternalRootTransform,
   ExternalViewMode,
   FontScalePercent,
@@ -210,6 +212,20 @@ declare global {
       exitExternalMode: () => void;
       listExternalCharacters: () => Promise<JModelDocument[]>;
       loadExternalCharacter: (characterId: string) => Promise<boolean>;
+      // External edit (V2.0 Phases A–F) verification API
+      getExternalEditState: () => ExternalEditState | null;
+      getExternalMeasurements: () => import('./externalRig').ExternalMeasurements | null;
+      setExternalProportion: (key: string, factor: number) => void;
+      setExternalLocalSculpt: (key: string, value: number) => void;
+      setExternalMaterialOverride: (
+        slotKey: string,
+        override: import('./types').ExternalMaterialOverride | null
+      ) => void;
+      measureExternalSculpt: (key: string, value: number) => number;
+      resetExternalEdits: () => void;
+      getExternalRegions: () => import('./externalRegions').RegionStats[] | null;
+      exportExternalJCharacterBase64: () => Promise<string | null>;
+      importExternalJCharacterBase64: (base64: string) => Promise<{ ok: boolean; error?: string }>;
     };
   }
 }
@@ -289,6 +305,7 @@ async function bootstrap(): Promise<void> {
   const poseEditorPanelEl = document.getElementById('pose-editor-panel')!;
   const externalPanelEl = document.getElementById('external-panel')!;
   const externalPosePanelEl = document.getElementById('external-pose-panel')!;
+  const externalEditPanelEl = document.getElementById('external-edit-panel')!;
   const menuImportModelBtn = document.getElementById('menu-import-model') as HTMLButtonElement;
   const importModelInput = document.getElementById('import-model-input') as HTMLInputElement;
   const importProgressEl = document.getElementById('import-progress')!;
@@ -457,12 +474,14 @@ async function bootstrap(): Promise<void> {
     pose: PoseDomain;
     viewMode: ExternalViewMode;
     rootTransform: ExternalRootTransform;
+    edit: ExternalEditState;
     undoStack: string[];
     redoStack: string[];
   }
   let extSession: ExternalSession | null = null;
   let extInfoPanel: ExternalInfoPanel | null = null;
   let extPosePanel: ExternalPosePanel | null = null;
+  let extEditPanel: ExternalEditPanel | null = null;
   let extSaveTimer: number | null = null;
   let extTxnSnapshot: string | null = null;
 
@@ -1875,6 +1894,7 @@ async function bootstrap(): Promise<void> {
       poseEditorPanelEl.classList.add('hidden');
       externalPanelEl.classList.remove('hidden');
       externalPosePanelEl.classList.toggle('hidden', !isPoseExt);
+      externalEditPanelEl.classList.remove('hidden');
       skeletonVis.setVisible(false);
       skeletonVis.setGizmoMode(false, 'local');
       if (isPoseExt) {
@@ -1887,6 +1907,7 @@ async function bootstrap(): Promise<void> {
     }
     externalPanelEl.classList.add('hidden');
     externalPosePanelEl.classList.add('hidden');
+    externalEditPanelEl.classList.add('hidden');
     workMode = nextMode;
     const isPose = nextMode === 'pose';
     menuHumanBtn.classList.toggle('active', !isPose);
@@ -2369,6 +2390,7 @@ async function bootstrap(): Promise<void> {
       pose: extSession!.pose,
       viewMode: extSession!.viewMode,
       rootTransform: extSession!.rootTransform,
+      edit: extSession!.edit,
     });
   }
 
@@ -2378,16 +2400,20 @@ async function bootstrap(): Promise<void> {
       pose: PoseDomain;
       viewMode: ExternalViewMode;
       rootTransform: ExternalRootTransform;
+      edit?: ExternalEditState;
     };
     extSession.pose = s.pose;
     extSession.viewMode = s.viewMode;
     extSession.rootTransform = s.rootTransform;
+    if (s.edit) extSession.edit = s.edit;
+    extSession.controller.setEditState(extSession.edit);
     extSession.controller.applyPose(extSession.pose);
     extSession.controller.setViewMode(extSession.viewMode);
     extSession.controller.setRootTransform(extSession.rootTransform);
     syncExternalBarButtons();
     extInfoPanel?.render();
     extPosePanel?.render();
+    extEditPanel?.render();
     viewport.requestFrames(8);
     scheduleExternalSave();
   }
@@ -2431,6 +2457,20 @@ async function bootstrap(): Promise<void> {
     if (recordHistory) pushExtUndo();
     mutator(extSession.pose);
     extSession.controller.applyPose(extSession.pose);
+    viewport.requestFrames(6);
+    scheduleExternalSave();
+  }
+
+  function mutateExternalEdit(
+    mutator: (edit: ExternalEditState) => void,
+    recordHistory = true,
+    _label?: string,
+    recomputeNormals = true
+  ): void {
+    if (!extSession) return;
+    if (recordHistory) pushExtUndo();
+    mutator(extSession.edit);
+    extSession.controller.setEditState(extSession.edit, { recomputeNormals });
     viewport.requestFrames(6);
     scheduleExternalSave();
   }
@@ -2494,6 +2534,7 @@ async function bootstrap(): Promise<void> {
       pose: JSON.parse(JSON.stringify(s.pose)) as PoseDomain,
       viewMode: s.viewMode,
       rootTransform: JSON.parse(JSON.stringify(s.rootTransform)) as ExternalRootTransform,
+      edit: JSON.parse(JSON.stringify(s.edit)) as ExternalEditState,
     };
     const doc: JModelDocument = {
       formatVersion: 1,
@@ -2573,6 +2614,7 @@ async function bootstrap(): Promise<void> {
     viewport.scene.add(c.root);
     c.setRootTransform(session.rootTransform);
     c.setViewMode(session.viewMode);
+    c.setEditState(session.edit);
     c.applyPose(session.pose);
     setExternalTargetProviders(session);
     projectNameLabel.textContent = session.characterName;
@@ -2581,6 +2623,7 @@ async function bootstrap(): Promise<void> {
     extInfoPanel = new ExternalInfoPanel(externalPanelEl, externalInfoHost);
     extPosePanel = c.info.poseCapable ? new ExternalPosePanel(externalPosePanelEl, externalPoseHost) : null;
     if (!c.info.poseCapable) externalPosePanelEl.innerHTML = '';
+    extEditPanel = new ExternalEditPanel(externalEditPanelEl, externalEditHost);
     syncExternalBarButtons();
     syncExtHistoryButtons();
     setWorkMode(workMode === 'pose' && c.info.poseCapable ? 'pose' : 'human');
@@ -2601,8 +2644,10 @@ async function bootstrap(): Promise<void> {
     s.controller.dispose();
     extInfoPanel = null;
     extPosePanel = null;
+    extEditPanel = null;
     externalPanelEl.innerHTML = '';
     externalPosePanelEl.innerHTML = '';
+    externalEditPanelEl.innerHTML = '';
   }
 
   function exitExternalMode(): void {
@@ -2661,6 +2706,9 @@ async function bootstrap(): Promise<void> {
         rootTransform: data?.rootTransform
           ? (JSON.parse(JSON.stringify(data.rootTransform)) as ExternalRootTransform)
           : { position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: 1 },
+        edit: data?.edit
+          ? (JSON.parse(JSON.stringify(data.edit)) as ExternalEditState)
+          : createEmptyExternalEditState(),
         undoStack: [],
         redoStack: [],
       };
@@ -2798,6 +2846,187 @@ async function bootstrap(): Promise<void> {
     showBanner: (msg: string, isErr: boolean) => showBanner(msg, isErr),
   };
 
+  function downloadBytes(data: Uint8Array | ArrayBuffer, fileName: string, mime: string): void {
+    const blob = new Blob([data as BlobPart], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  /** Build the persistable character document for the current session (shared by save + .jcharacter export). */
+  async function buildExternalCharacterDoc(s: ExternalSession): Promise<JModelDocument> {
+    const info = s.controller.info;
+    const existing = (await storage.listCharacters()).find((c) => c.characterId === s.characterId);
+    return {
+      formatVersion: 1,
+      characterId: s.characterId,
+      characterName: s.characterName,
+      templateId: 'external-model',
+      templateVersion: '1.0.0',
+      rigId: 'jg-human-rig',
+      rigVersion: '2.0.0',
+      locked: false,
+      shape: {
+        version: 1,
+        params: { shoulderWidth: 50, upperArm: 50, eyeSpacing: 50, noseProjection: 50 },
+      },
+      appearance: createDefaultAppearance('male'),
+      assetDependencies: { baseAssetPath: s.assetId, license: 'user-provided' },
+      createdAt: existing?.createdAt ?? s.createdAt,
+      updatedAt: new Date().toISOString(),
+      thumbnailDataUrl: s.thumbnailDataUrl,
+      source: {
+        kind: 'external',
+        assetId: s.assetId,
+        fileName: info.fileName,
+        format: info.format,
+        byteLength: info.byteLength,
+        grade: info.grade,
+        boneCount: info.boneCount,
+        triangleCount: info.triangleCount,
+      },
+      external: {
+        pose: JSON.parse(JSON.stringify(s.pose)) as PoseDomain,
+        viewMode: s.viewMode,
+        rootTransform: JSON.parse(JSON.stringify(s.rootTransform)) as ExternalRootTransform,
+        edit: JSON.parse(JSON.stringify(s.edit)) as ExternalEditState,
+      },
+    };
+  }
+
+  async function exportExternalJCharacter(): Promise<void> {
+    if (!extSession) return;
+    const s = extSession;
+    const asset = await storage.loadModelAsset(s.assetId);
+    if (!asset) {
+      showBanner('找不到原始模型二進位，無法匯出 .jcharacter。', true);
+      return;
+    }
+    const doc = await buildExternalCharacterDoc(s);
+    const pkg = await buildJCharacterPackage(asset.data, asset.format, asset.fileName, doc);
+    downloadBytes(pkg, `${s.characterName}.jcharacter`, 'application/octet-stream');
+    showBanner(`已匯出「${s.characterName}.jcharacter」（含原始模型與全部編輯狀態，重新匯入可繼續編輯）。`, false);
+  }
+
+  async function importJCharacterBuffer(
+    buffer: ArrayBuffer
+  ): Promise<{ ok: boolean; error?: string }> {
+    extImportInFlight = true;
+    showImportProgress('正在解析 .jcharacter 封裝…');
+    try {
+      const parsed = await parseJCharacterPackage(new Uint8Array(buffer));
+      const { manifest, character } = parsed;
+      const modelBuffer = parsed.modelData.buffer.slice(
+        parsed.modelData.byteOffset,
+        parsed.modelData.byteOffset + parsed.modelData.byteLength
+      ) as ArrayBuffer;
+      const controller = await ExternalModelController.loadFromBuffer(modelBuffer, {
+        displayName: character.characterName,
+        fileName: manifest.originalFileName,
+        format: manifest.modelFormat,
+        byteLength: modelBuffer.byteLength,
+      });
+      const stamp = Date.now().toString(36);
+      const suffix = Math.random().toString(36).slice(2, 7);
+      const assetId = `asset-${stamp}-${suffix}`;
+      const characterId = `char-ext-${stamp}-${suffix}`;
+      await storage.saveModelAsset({
+        assetId,
+        fileName: manifest.originalFileName,
+        format: manifest.modelFormat,
+        byteLength: modelBuffer.byteLength,
+        data: modelBuffer,
+        createdAt: new Date().toISOString(),
+      });
+      const ext = character.external;
+      const session: ExternalSession = {
+        controller,
+        characterId,
+        assetId,
+        characterName: character.characterName,
+        createdAt: new Date().toISOString(),
+        pose: ext?.pose
+          ? (JSON.parse(JSON.stringify(ext.pose)) as PoseDomain)
+          : createExternalPoseDomain(),
+        viewMode: ext?.viewMode ?? 'original',
+        rootTransform: ext?.rootTransform
+          ? (JSON.parse(JSON.stringify(ext.rootTransform)) as ExternalRootTransform)
+          : { position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: 1 },
+        edit: ext?.edit
+          ? (JSON.parse(JSON.stringify(ext.edit)) as ExternalEditState)
+          : createEmptyExternalEditState(),
+        undoStack: [],
+        redoStack: [],
+      };
+      enterExternalMode(session, true);
+      showBanner(
+        `已匯入 .jcharacter「${character.characterName}」，編輯狀態（比例／局部塑形／材質／校準）已還原。`,
+        false
+      );
+      return { ok: true };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showBanner(`.jcharacter 匯入失敗：${msg}`, true);
+      return { ok: false, error: msg };
+    } finally {
+      extImportInFlight = false;
+      hideImportProgress();
+    }
+  }
+
+  const externalEditHost: ExternalEditHost = {
+    getInfo: () => extSession!.controller.info,
+    getEditState: () => extSession!.edit,
+    mutateEdit: (m, record, label) => mutateExternalEdit(m, record, label),
+    beginTransaction: (label) => beginExternalTransaction(label),
+    commitTransaction: () => commitExternalTransaction(),
+    getMaterialSlots: () => extSession!.controller.materialSlots,
+    getRegions: () => extSession!.controller.analyzeRegions(),
+    resetEdits: () => {
+      if (!extSession) return;
+      pushExtUndo();
+      extSession.edit = createEmptyExternalEditState();
+      extSession.controller.setEditState(extSession.edit);
+      extEditPanel?.render();
+      viewport.requestFrames(8);
+      scheduleExternalSave();
+    },
+    exportRegionsJson: () => {
+      if (!extSession) return;
+      const payload = {
+        format: 'jgenesis-regions',
+        version: 1,
+        characterName: extSession.characterName,
+        exportedAt: new Date().toISOString(),
+        calibration: extSession.edit.calibration,
+        regions: extSession.controller.analyzeRegions(),
+      };
+      downloadBytes(
+        new TextEncoder().encode(JSON.stringify(payload, null, 2)),
+        `${extSession.characterName}-regions.json`,
+        'application/json'
+      );
+    },
+    exportBakedGlb: () => {
+      if (!extSession) return;
+      const s = extSession;
+      void (async () => {
+        try {
+          const bytes = await s.controller.exportBakedGlb();
+          downloadBytes(bytes, `${s.characterName}-baked.glb`, 'model/gltf-binary');
+          showBanner('已匯出烘焙 GLB（目前姿勢／比例／局部塑形／材質已烘焙，開啟即為目前造型）。', false);
+        } catch (err) {
+          showBanner(`烘焙 GLB 匯出失敗：${err instanceof Error ? err.message : String(err)}`, true);
+        }
+      })();
+    },
+    exportJCharacter: () => void exportExternalJCharacter(),
+    showBanner: (msg, isErr) => showBanner(msg, isErr),
+  };
+
   async function importExternalBuffer(
     buffer: ArrayBuffer,
     fileName: string,
@@ -2839,6 +3068,7 @@ async function bootstrap(): Promise<void> {
         pose: createExternalPoseDomain(),
         viewMode: 'original',
         rootTransform: { position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: 1 },
+        edit: createEmptyExternalEditState(),
         undoStack: [],
         redoStack: [],
       };
@@ -2859,10 +3089,21 @@ async function bootstrap(): Promise<void> {
   }
 
   async function importExternalFiles(files: File[]): Promise<void> {
+    const packageFile = files.find((f) => /\.jcharacter$/i.test(f.name));
+    if (packageFile) {
+      try {
+        const buffer = await packageFile.arrayBuffer();
+        await importJCharacterBuffer(buffer);
+      } catch (err) {
+        showBanner(`.jcharacter 匯入失敗：${err instanceof Error ? err.message : String(err)}`, true);
+        hideImportProgress();
+      }
+      return;
+    }
     const mainFile =
       files.find((f) => /\.glb$/i.test(f.name)) ?? files.find((f) => /\.gltf$/i.test(f.name));
     if (!mainFile) {
-      showBanner('請選擇 .glb 或 .gltf 模型檔案。', true);
+      showBanner('請選擇 .glb、.gltf 或 .jcharacter 檔案。', true);
       return;
     }
     showImportProgress(`正在讀取 ${mainFile.name}…`);
@@ -2936,6 +3177,9 @@ async function bootstrap(): Promise<void> {
       rootTransform: record.data?.rootTransform
         ? (JSON.parse(JSON.stringify(record.data.rootTransform)) as ExternalRootTransform)
         : { position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: 1 },
+      edit: record.data?.edit
+        ? (JSON.parse(JSON.stringify(record.data.edit)) as ExternalEditState)
+        : createEmptyExternalEditState(),
       undoStack: [],
       redoStack: [],
     };
@@ -3328,6 +3572,52 @@ async function bootstrap(): Promise<void> {
     listExternalCharacters: async () =>
       (await storage.listCharacters()).filter((c) => c.source?.kind === 'external'),
     loadExternalCharacter: (characterId) => loadExternalCharacterById(characterId),
+    getExternalEditState: () =>
+      extSession ? (JSON.parse(JSON.stringify(extSession.edit)) as ExternalEditState) : null,
+    getExternalMeasurements: () => (extSession ? extSession.controller.measure() : null),
+    setExternalProportion: (key, factor) => {
+      mutateExternalEdit((edit) => {
+        edit.proportions.values[key] = factor;
+      }, true, `QA 比例 ${key}`);
+      extEditPanel?.render();
+    },
+    setExternalLocalSculpt: (key, value) => {
+      mutateExternalEdit((edit) => {
+        if (value === 0) delete edit.localSculpt[key];
+        else edit.localSculpt[key] = value;
+      }, true, `QA 局部塑形 ${key}`);
+      extEditPanel?.render();
+    },
+    setExternalMaterialOverride: (slotKey, override) => {
+      mutateExternalEdit((edit) => {
+        if (override) edit.materials[slotKey] = override;
+        else delete edit.materials[slotKey];
+      }, true, 'QA 材質覆寫');
+      extEditPanel?.render();
+    },
+    measureExternalSculpt: (key, value) =>
+      extSession ? extSession.controller.measureSculptDisplacement(key, value) : 0,
+    resetExternalEdits: () => externalEditHost.resetEdits(),
+    getExternalRegions: () => (extSession ? extSession.controller.analyzeRegions() : null),
+    exportExternalJCharacterBase64: async () => {
+      if (!extSession) return null;
+      const asset = await storage.loadModelAsset(extSession.assetId);
+      if (!asset) return null;
+      const doc = await buildExternalCharacterDoc(extSession);
+      const pkg = await buildJCharacterPackage(asset.data, asset.format, asset.fileName, doc);
+      let binary = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < pkg.length; i += chunk) {
+        binary += String.fromCharCode(...pkg.subarray(i, i + chunk));
+      }
+      return btoa(binary);
+    },
+    importExternalJCharacterBase64: async (base64) => {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return importJCharacterBuffer(bytes.buffer as ArrayBuffer);
+    },
   };
 }
 

@@ -32,7 +32,7 @@
             <button id="menu-human" type="button" class="menu-btn active" aria-current="page">人體</button>
             <button id="menu-pose" type="button" class="menu-btn">姿勢</button>
             <button id="menu-import-model" type="button" class="menu-btn" title="匯入外部 3D 模型（GLB / glTF，全本機運算）">匯入模型</button>
-            <input id="import-model-input" type="file" accept=".glb,.gltf" multiple hidden>
+            <input id="import-model-input" type="file" accept=".glb,.gltf,.jcharacter" multiple hidden>
             <button type="button" class="menu-btn menu-disabled" disabled title="Phase 4 開發中（請見 EXPRESSION_EDITOR.md）">
               表情 <span class="dev-badge">開發中</span>
             </button>
@@ -221,6 +221,7 @@
             <div id="pose-editor-panel" class="pose-editor-panel hidden" aria-label="全身骨架姿勢編輯器"></div>
             <div id="external-panel" class="external-panel hidden" aria-label="外部模型資訊面板"></div>
             <div id="external-pose-panel" class="pose-editor-panel hidden" aria-label="外部模型姿勢編輯器"></div>
+            <div id="external-edit-panel" class="external-panel hidden" aria-label="外部模型編輯面板"></div>
 
           </div>
         </aside>
