@@ -371,10 +371,9 @@ async function bootstrap(): Promise<void> {
   const history = new EditHistoryManager(120);
   const prefs: UiPreferences = loadUiPreferences();
 
-  // On initial compact viewports, start with drawer closed so 3D viewport is unobstructed
-  if (isPortraitCompactViewport() || isLandscapeMobileViewport()) {
-    prefs.leftCollapsed = true;
-  }
+  // Entry default (owner ruling 2026-12-31): the left panel always starts closed
+  // so the 3D viewport is never obstructed on load; the toggle reopens it in-session.
+  prefs.leftCollapsed = true;
 
   let studioDoc: StudioProjectDocument = createStudioProject(
     DEFAULT_TEMPLATE.templateId,

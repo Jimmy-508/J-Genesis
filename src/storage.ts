@@ -25,7 +25,7 @@ export interface AutosaveDraft {
 
 export const DEFAULT_UI_PREFERENCES: UiPreferences = {
   fontScale: 100,
-  leftCollapsed: false,
+  leftCollapsed: true,
   rightCollapsed: false,
   leftWidthPx: 248,
   rightWidthPx: 332,

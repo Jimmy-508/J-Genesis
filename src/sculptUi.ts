@@ -579,7 +579,7 @@ export class SculptEditorController {
       const defs = byCat.get(cat)!;
       const details = document.createElement('details');
       details.className = 'sculpt-cat-group';
-      details.open = cat === 'proportions' || cat === 'composition';
+      details.open = false; // Entry default (owner ruling 2026-12-31): every sculpt category starts collapsed
 
       const summary = document.createElement('summary');
       summary.className = 'sculpt-cat-summary';
@@ -845,7 +845,7 @@ export class SculptEditorController {
 
       const details = document.createElement('details');
       details.className = 'sculpt-cat-group xsec-group';
-      details.open = this.extraSectionOpen.get(id) !== false;
+      details.open = this.extraSectionOpen.get(id) === true; // Entry default (owner ruling 2026-12-31): sections start collapsed; session memory still applies once opened
       details.addEventListener('toggle', () => {
         this.extraSectionOpen.set(id, details.open);
       });
