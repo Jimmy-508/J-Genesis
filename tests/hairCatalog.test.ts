@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildClumpHairstyle } from '../src/hairClumps';
+import { HAIR_CLUMP_RECIPES } from '../src/hairRecipes';
 import {
   buildSculptedHairstyleGeometry,
   HAIR_STYLE_CATALOG,
@@ -124,6 +125,25 @@ describe('catalog hairstyles on the solid-clump engine (2026-12-31 全款重做)
         if (nearAxis && high) nearPole++;
       }
       expect(nearPole).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  it('every crown flows into its neighbours instead of capping (Jimmy 2026-12-31: 花椰菜再修）', () => {
+    // The cauliflower read came from crown tips ending on ONE ring
+    // (phi ~0.74–1.08) around a crown lofted above every neighbour.
+    // Invariants of the fix, per recipe: tips are absolute and long in
+    // every direction (front crosses the fringe roots, back crosses the
+    // back-upper roots), roots stagger off a single convergence point,
+    // tips settle on the skull, and the crown never rides above the
+    // fringe mass.
+    for (const id of ALL_STYLES) {
+      const r = HAIR_CLUMP_RECIPES[id];
+      expect(r.crown.tipFront).toBeGreaterThanOrEqual(1.05);
+      expect(r.crown.tipSide).toBeGreaterThanOrEqual(1.25);
+      expect(r.crown.tipBack).toBeGreaterThanOrEqual(1.4);
+      expect(r.crown.rootStagger).toBeGreaterThan(0);
+      expect(r.crown.loftTip).toBeLessThanOrEqual(1.01);
+      expect(r.crown.loft).toBeLessThanOrEqual(r.fringe.loft + 0.005);
     }
   });
 

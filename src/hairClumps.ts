@@ -21,9 +21,13 @@ import type { HairStyleId } from './types';
  * - Coverage comes from the clumps themselves: wide roots are planted
  *   slightly inside the skull and overlap their neighbours. The crown is a
  *   SINGLE layer (Jimmy ruling 2026-12-31): the old stacked whorl plug
- *   read as a coconut-tree / bun bump on top, so it is gone — crown clumps
- *   root near the pole and their root bodies overlap across the centre to
- *   seal it.
+ *   read as a coconut-tree / bun bump on top, so it is gone. The single
+ *   layer must still not read as a CAP (Jimmy 2026-12-31, second ruling:
+ *   頭頂花椰菜）: crown roots spread over a small disc instead of one
+ *   convergence point, crown bodies are wide and thin with a low,
+ *   gradually-descending loft profile, and crown tips FLOW long into the
+ *   fringe / side / back zones (direction-graded, widely scattered) so
+ *   there is no tip ring, no boundary edge and no radial groove fan.
  * - Every clump differs in width, thickness, length, sweep and shade
  *   (fixed-seed PRNG per recipe): no repeated spacing, no teeth row, no
  *   seam ring — root polar angles are staggered per clump.
@@ -190,11 +194,21 @@ export interface FringeRecipe {
 export interface CrownRecipe {
   count: number;
   rootPhi: number;
+  /** Per-clump root polar stagger (k % 3 steps): roots spread over a small
+   *  disc instead of converging on ONE pole point — a single convergence
+   *  point is what made the crown read as a pumpkin stem / cauliflower. */
+  rootStagger: number;
   rootJitter: number;
   thetaOffset: number;
-  tipBase: number;
-  tipFront: number; // tip shortening toward the front
-  tipBack: number;  // tip lengthening toward the back
+  /** ABSOLUTE tip polar angles by direction: front / side / back. Crown
+   *  tips FLOW into the neighbouring zones (fringe / side / back roots
+   *  start at phi 0.38–0.5, so tips at 1.1–1.55 cross the old crown
+   *  boundary and interleave with those zones) — the previous design ended
+   *  every tip on one ring at phi ~0.74–1.08, which drew a visible cap
+   *  boundary around a raised dome (Jimmy 2026-12-31: 頭頂花椰菜）. */
+  tipFront: number;
+  tipSide: number;
+  tipBack: number;
   scatter: number;
   swirl: number;    // consistent tangential drift (whorl flow)
   swirlJitter: number;
@@ -202,6 +216,13 @@ export interface CrownRecipe {
   widthJitter: number;
   thick: number;
   loft: number;
+  /** Crown loft profile: the third control point rides at loft -
+   *  loftMidDrop and the tip settles at loftTip (~on the skull), so the
+   *  clump DESCENDS gradually along its whole length instead of bulging at
+   *  peak loft and diving at the end — no dome, silhouette stays one
+   *  continuous arc with the neighbouring zones. */
+  loftMidDrop: number;
+  loftTip: number;
   shade: number;
 }
 
@@ -310,6 +331,10 @@ interface ClumpSpec {
   halfWidth: number;
   halfThick: number;
   peakLoft: number;
+  /** Optional explicit loft profile [root, peak, mid, tip] for the four
+   *  centreline control points; default derives from peakLoft. The crown
+   *  uses it to hug the skull with a gradual descent (anti-dome). */
+  loftProfile?: [number, number, number, number];
   shadeMul: number;
   dropLen: number;
   dropInward: number;
@@ -335,7 +360,7 @@ function appendClump(
   // peakLoft, tip settling back toward the head so the point lands ON the
   // hair mass instead of floating off it. With a drop, two more control
   // points leave the surface and fall vertically (inward pull + wave).
-  const lofts = [0.992, spec.peakLoft, spec.peakLoft - 0.018, 1.018];
+  const lofts = spec.loftProfile ?? [0.992, spec.peakLoft, spec.peakLoft - 0.018, 1.018];
   const ctrl: THREE.Vector3[] = [];
   const spans = [0, 0.38, 0.72, 1];
   for (let i = 0; i < 4; i++) {
@@ -603,15 +628,28 @@ export function buildClumpHair(
       const baseTheta = (k / n) * Math.PI * 2 + C.thetaOffset;
       const frontness = Math.max(0, Math.cos(baseTheta));
       const backness = Math.max(0, -Math.cos(baseTheta));
+      const sideness = 1 - frontness - backness;
       const spec = baseSpec();
-      spec.theta0 = baseTheta + (rng() - 0.5) * 0.08;
-      spec.phi0 = C.rootPhi + rng() * C.rootJitter;
+      spec.theta0 = baseTheta + (rng() - 0.5) * 0.14;
+      // Roots spread over a small disc (three stagger rings + jitter), not
+      // one convergence point; root bodies are wide enough that the disc
+      // still seals (see the crown-seal tests).
+      spec.phi0 = C.rootPhi + (k % 3) * C.rootStagger + rng() * C.rootJitter;
       spec.dTheta = C.swirl + (rng() - 0.5) * C.swirlJitter;
+      // Tips flow past the old crown boundary into the neighbouring zones,
+      // direction-graded and widely scattered: no tip ring, no cap edge.
       spec.phi1 =
-        C.tipBase - frontness * C.tipFront + backness * C.tipBack + (rng() - 0.5) * C.scatter;
+        C.tipSide * sideness +
+        frontness * C.tipFront +
+        backness * C.tipBack +
+        (rng() - 0.5) * C.scatter;
       spec.halfWidth = (C.width + rng() * C.widthJitter) * widthMul;
       spec.halfThick = C.thick * thickMul;
       spec.peakLoft = C.loft;
+      // Flat, gradual descent: peak sits with the neighbouring zones, the
+      // mid station already steps down, the tip lands on the skull UNDER
+      // the fringe / side / back bodies it overlaps.
+      spec.loftProfile = [0.995, C.loft, C.loft - C.loftMidDrop, C.loftTip];
       spec.shadeMul = C.shade + rng() * recipe.shadeJitter;
       push(spec);
     }

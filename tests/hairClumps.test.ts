@@ -87,6 +87,24 @@ describe('REN solid-clump hair (catalog style ren-clump, 定版)', () => {
     expect(nearPole).toBeGreaterThanOrEqual(8);
   });
 
+  it('crown top is not a raised dome (Jimmy 2026-12-31: 頭頂花椰菜再修）', () => {
+    const { geometry } = buildRenClumpHair(maleFit);
+    const arr = geometry.getAttribute('position');
+    const v = new THREE.Vector3();
+    // Highest hair surface inside a 35mm cylinder around the crown axis:
+    // the pre-fix crown (peak loft 1.088, tips ringed at phi ~0.78) peaked
+    // at ellipsoid radius 1.1548 here — a lid standing ~7mm proud of the
+    // flowing crown's 1.0867. The bound sits between the two.
+    let maxR = 0;
+    for (let i = 0; i < arr.count; i++) {
+      v.fromBufferAttribute(arr, i);
+      const horiz = Math.hypot(v.x - maleFit.center.x, v.z - maleFit.center.z);
+      if (horiz > 0.035 || v.y < maleFit.center.y) continue;
+      maxR = Math.max(maxR, ellRadius(v, maleFit));
+    }
+    expect(maxR).toBeLessThanOrEqual(1.11);
+  });
+
   it('covers the back of the head down to the nape (no cap look)', () => {
     const { geometry } = buildRenClumpHair(maleFit);
     const arr = geometry.getAttribute('position');

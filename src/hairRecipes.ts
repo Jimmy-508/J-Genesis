@@ -49,14 +49,20 @@ const fringe = (p: Partial<FringeRecipe>): FringeRecipe => ({
 });
 
 const crown = (p: Partial<CrownRecipe>): CrownRecipe => ({
-  // Roots converge almost on the pole (0.02 + <=0.025 jitter): with the
-  // whorl plug gone (single-layer crown, Jimmy ruling 2026-12-31) the
-  // crown root bodies themselves must overlap across the centre to seal
-  // it — at 0.05 a ~15px scalp pinhole still showed at the convergence.
-  count: 13, rootPhi: 0.02, rootJitter: 0.025, thetaOffset: 0.3,
-  tipBase: 0.78, tipFront: 0.04, tipBack: 0.28, scatter: 0.1,
+  // Single-layer crown, second iteration (Jimmy ruling 2026-12-31: the
+  // first single layer still read as a cauliflower CAP in face close-ups).
+  // Roots spread over a small disc (0.02 + 3 stagger rings x 0.05 +
+  // jitter) — wide root bodies still overlap across the centre and seal
+  // it, but there is no single convergence point to fan grooves from.
+  // Tips are ABSOLUTE polar targets by direction and flow long into the
+  // neighbouring zones; loft is low with a gradual descent (midDrop /
+  // loftTip), and the straps are wider + thinner so the grooves between
+  // them stay shallow even at volume 100.
+  count: 13, rootPhi: 0.02, rootStagger: 0.04, rootJitter: 0.03, thetaOffset: 0.3,
+  tipFront: 1.14, tipSide: 1.32, tipBack: 1.5, scatter: 0.21,
   swirl: 0.18, swirlJitter: 0.08,
-  width: 0.0164, widthJitter: 0.0022, thick: 0.0076, loft: 1.08, shade: 0.95,
+  width: 0.019, widthJitter: 0.0024, thick: 0.0066, loft: 1.057,
+  loftMidDrop: 0.032, loftTip: 1.002, shade: 0.95,
   ...p,
 });
 
@@ -117,10 +123,11 @@ const REN_CLUMP: ClumpRecipe = {
     thick: 0.0072, loft: 1.075, loftJitter: 0, shade: 0.94, sideDrop: 0,
   },
   crown: {
-    count: 14, rootPhi: 0.02, rootJitter: 0.025, thetaOffset: 0.3,
-    tipBase: 0.78, tipFront: 0.04, tipBack: 0.3, scatter: 0.1,
+    count: 14, rootPhi: 0.02, rootStagger: 0.04, rootJitter: 0.03, thetaOffset: 0.3,
+    tipFront: 1.16, tipSide: 1.34, tipBack: 1.54, scatter: 0.21,
     swirl: 0.16, swirlJitter: 0.08,
-    width: 0.0168, widthJitter: 0.0022, thick: 0.0078, loft: 1.088, shade: 0.95,
+    width: 0.0195, widthJitter: 0.0024, thick: 0.0068, loft: 1.06,
+    loftMidDrop: 0.032, loftTip: 1.002, shade: 0.95,
   },
   side: {
     count: 7, rootTheta: 1.02, thetaSpan: 0.81,
@@ -161,7 +168,7 @@ const REN_LAYERED: ClumpRecipe = recipe({
     scatter: 0.14, sweepBase: -0.14, sweepSlope: -0.05,
     width: 0.0136, widthEdge: 0.0116, widthJitter: 0.0018, thick: 0.0062, loft: 1.07,
   }),
-  crown: crown({ count: 16, swirl: 0.3, swirlJitter: 0.1, width: 0.0138, thick: 0.0064, tipBack: 0.3 }),
+  crown: crown({ count: 16, swirl: 0.3, swirlJitter: 0.1, width: 0.0162, thick: 0.0058, tipBack: 1.52 }),
   side: side({
     count: 7, thetaSpan: 0.81, tipFront: 1.6, tipBack: 1.9,
     width: 0.0138, sideburnWidth: 0.0095, thick: 0.006, loft: 1.062,
@@ -185,7 +192,7 @@ const SHORT_CRISP: ClumpRecipe = recipe({
     scatter: 0.06, sweepBase: 0.16, sweepSlope: 0.04,
     width: 0.0158, widthEdge: 0.0148, thick: 0.0068, loft: 1.064,
   }),
-  crown: crown({ count: 12, swirl: 0.2, tipBack: 0.26, width: 0.0162, thick: 0.0074, loft: 1.07 }),
+  crown: crown({ count: 12, swirl: 0.2, tipBack: 1.46, width: 0.0188, thick: 0.0068, loft: 1.062 }),
   side: side({ tipFront: 1.52, tipBack: 1.82, width: 0.0158, thick: 0.0066, loft: 1.06 }),
   rearSide: rearSide({ tipBase: 1.88, width: 0.0158 }),
   back: back({ lowTipCenter: 1.98, lowTipEdge: 1.9, lowTipFloor: 1.84, lowTipCap: 2.06, width: 0.016, lowWidth: 0.0154 }),
@@ -199,7 +206,7 @@ const SHORT_NATURAL: ClumpRecipe = recipe({
     scatter: 0.13, sweepBase: 0.13, sweepSlope: 0.03,
     width: 0.0152, widthEdge: 0.0142, loft: 1.085,
   }),
-  crown: crown({ count: 13, swirl: 0.24, loft: 1.09 }),
+  crown: crown({ count: 13, swirl: 0.24, loft: 1.07 }),
   side: side({ tipFront: 1.56, tipBack: 1.86 }),
   rearSide: rearSide({ tipBase: 1.92 }),
   back: back({ upTip: 1.56, lowTipCenter: 2.02, lowTipEdge: 1.94, lowTipCap: 2.1 }),
@@ -215,7 +222,7 @@ const SIDE_PART: ClumpRecipe = recipe({
     scatter: 0.05, sweepBase: 0.3, sweepSlope: 0,
     width: 0.0162, widthEdge: 0.0152, thick: 0.007, loft: 1.072,
   }),
-  crown: crown({ count: 12, swirl: 0.12, tipBack: 0.26 }),
+  crown: crown({ count: 12, swirl: 0.12, tipBack: 1.46 }),
   side: side({ tipFront: 1.52, tipBack: 1.84 }),
   rearSide: rearSide({ tipBase: 1.9 }),
   back: back({ lowTipCenter: 2.0, lowTipEdge: 1.92, lowTipCap: 2.08 }),
@@ -230,7 +237,7 @@ const TEXTURED_FLUFFY: ClumpRecipe = recipe({
     scatter: 0.06, sweepBase: 0.3, sweepSlope: 0.05,
     width: 0.0166, widthEdge: 0.0154, thick: 0.008, loft: 1.105, loftJitter: 0.028,
   }),
-  crown: crown({ count: 16, swirl: 0.4, swirlJitter: 0.12, tipBack: 0.34, width: 0.0172, thick: 0.0082, loft: 1.115 }),
+  crown: crown({ count: 16, swirl: 0.4, swirlJitter: 0.12, tipBack: 1.54, width: 0.0198, thick: 0.0072, loft: 1.092 }),
   side: side({ count: 7, thetaSpan: 0.81, tipFront: 1.56, tipBack: 1.9, width: 0.0166, loft: 1.09 }),
   rearSide: rearSide({ tipBase: 1.94 }),
   back: back({ upCount: 11, upTip: 1.56, lowTipCenter: 2.06, lowTipEdge: 1.98, lowTipCap: 2.14 }),
@@ -246,7 +253,7 @@ const MEDIUM_LAYERED: ClumpRecipe = recipe({
     scatter: 0.06, sweepBase: 0.26, sweepSlope: 0,
     width: 0.0166, widthEdge: 0.0156, thick: 0.0072, loft: 1.08, sideDrop: 0.1,
   }),
-  crown: crown({ count: 13, swirl: 0.1, tipBack: 0.3, loft: 1.085 }),
+  crown: crown({ count: 13, swirl: 0.1, tipBack: 1.5, loft: 1.07 }),
   side: side({ count: 7, thetaSpan: 0.81, tipFront: 1.6, tipBack: 1.95, width: 0.0166, loft: 1.07, dropFront: 0.06, drop: 0.1 }),
   rearSide: rearSide({ tipBase: 1.98 }),
   back: back({
@@ -265,7 +272,7 @@ const LONG_FLOWING: ClumpRecipe = recipe({
     scatter: 0.06, sweepBase: 0.26, sweepSlope: 0,
     width: 0.0168, widthEdge: 0.0158, thick: 0.0072, loft: 1.085, sideDrop: 0.17,
   }),
-  crown: crown({ count: 13, swirl: 0.1, tipBack: 0.3, loft: 1.085 }),
+  crown: crown({ count: 13, swirl: 0.1, tipBack: 1.5, loft: 1.07 }),
   side: side({ count: 7, thetaSpan: 0.81, tipFront: 1.6, tipBack: 1.95, dropFront: 0.1, drop: 0.16 }),
   rearSide: rearSide({ tipBase: 2.0 }),
   back: back({
@@ -285,7 +292,7 @@ const URBAN_CRISP: ClumpRecipe = recipe({
     scatter: 0.05, sweepBase: 0.1, sweepSlope: 0.02,
     width: 0.0152, widthEdge: 0.0144, loft: 1.058,
   }),
-  crown: crown({ count: 12, swirl: 0.22, loft: 1.065 }),
+  crown: crown({ count: 12, swirl: 0.22, loft: 1.058 }),
   side: side({ tipFront: 1.48, tipBack: 1.78 }),
   rearSide: rearSide({ tipBase: 1.86 }),
   back: back({ upTip: 1.5, lowTipCenter: 1.92, lowTipEdge: 1.86, lowTipFloor: 1.8, lowTipCap: 2.0 }),
@@ -316,7 +323,7 @@ const TOUSLED_VOLUME: ClumpRecipe = recipe({
     scatter: 0.06, sweepBase: 0.32, sweepSlope: 0.05,
     width: 0.0168, widthEdge: 0.0156, thick: 0.008, loft: 1.115, loftJitter: 0.03,
   }),
-  crown: crown({ count: 17, swirl: 0.4, swirlJitter: 0.12, tipBack: 0.34, width: 0.0172, thick: 0.0082, loft: 1.12 }),
+  crown: crown({ count: 17, swirl: 0.4, swirlJitter: 0.12, tipBack: 1.54, width: 0.0198, thick: 0.0072, loft: 1.096 }),
   side: side({ count: 7, thetaSpan: 0.81, tipFront: 1.56, tipBack: 1.9, loft: 1.095 }),
   rearSide: rearSide({ tipBase: 1.94 }),
   back: back({ upCount: 11, upTip: 1.56, lowTipCenter: 2.02, lowTipEdge: 1.96, lowTipCap: 2.1 }),
@@ -331,7 +338,7 @@ const CURTAIN_MEDIUM: ClumpRecipe = recipe({
     scatter: 0.06, sweepBase: 0.3, sweepSlope: 0,
     width: 0.0166, widthEdge: 0.0156, thick: 0.0072, loft: 1.08, sideDrop: 0.055,
   }),
-  crown: crown({ count: 12, swirl: 0.06 }),
+  crown: crown({ count: 13, swirl: 0.06 }),
   side: side({ count: 7, thetaSpan: 0.81, tipFront: 1.6, tipBack: 1.95, dropFront: 0.03, drop: 0.05 }),
   rearSide: rearSide({ tipBase: 1.98 }),
   back: back({
@@ -349,7 +356,7 @@ const SHOULDER_BOB: ClumpRecipe = recipe({
     scatter: 0.04, sweepBase: 0.05, sweepSlope: 0.01,
     width: 0.0172, widthEdge: 0.0164, thick: 0.0076, loft: 1.07,
   }),
-  crown: crown({ count: 12, swirl: 0.15, width: 0.0172 }),
+  crown: crown({ count: 12, swirl: 0.15, width: 0.0195 }),
   side: side({
     count: 7, thetaSpan: 0.81, tipFront: 1.62, tipBack: 1.95,
     width: 0.0172, thick: 0.0076, dropFront: 0.1, drop: 0.11,
@@ -372,7 +379,7 @@ const LONG_STRAIGHT: ClumpRecipe = recipe({
     scatter: 0.06, sweepBase: 0.26, sweepSlope: 0,
     width: 0.0168, widthEdge: 0.0158, thick: 0.0072, loft: 1.08, sideDrop: 0.16,
   }),
-  crown: crown({ count: 12, swirl: 0.1, tipBack: 0.3 }),
+  crown: crown({ count: 12, swirl: 0.1, tipBack: 1.5 }),
   side: side({ count: 7, thetaSpan: 0.81, tipFront: 1.6, tipBack: 1.95, dropFront: 0.12, drop: 0.17 }),
   rearSide: rearSide({ tipBase: 2.0 }),
   back: back({
@@ -391,7 +398,7 @@ const LONG_WAVE: ClumpRecipe = recipe({
     scatter: 0.06, sweepBase: 0.3, sweepSlope: 0,
     width: 0.018, widthEdge: 0.0168, thick: 0.008, loft: 1.085, sideDrop: 0.1,
   }),
-  crown: crown({ count: 14, swirl: 0.18, width: 0.018, thick: 0.008 }),
+  crown: crown({ count: 14, swirl: 0.18, width: 0.0202, thick: 0.007 }),
   side: side({
     count: 7, thetaSpan: 0.81, tipFront: 1.6, tipBack: 1.95,
     width: 0.018, thick: 0.008, dropFront: 0.08, drop: 0.12,
