@@ -192,6 +192,15 @@ const character = {
 };
 writeFileSync(join(outDir, 'character.json'), JSON.stringify(character, null, 2));
 
+const jointNodeSet = new Set(skin.joints);
+const nearestJointParentName = (nodeIndex) => {
+  let cur = parentOf[nodeIndex];
+  while (cur >= 0) {
+    if (jointNodeSet.has(cur)) return nodes[cur].name ?? null;
+    cur = parentOf[cur];
+  }
+  return null;
+};
 const skeleton = {
   format: 'jgenesis-skeleton',
   version: 1,
@@ -200,7 +209,7 @@ const skeleton = {
   boneCount: jointNames.length,
   bones: jointNames.map((name, i) => ({
     name,
-    parent: parentOf[skin.joints[i]] >= 0 ? nodes[parentOf[skin.joints[i]]].name ?? null : null,
+    parent: nearestJointParentName(skin.joints[i]),
     restLocalPosition: nodes[skin.joints[i]].translation ?? [0, 0, 0],
     restWorldPosition: jointPos(name),
   })),

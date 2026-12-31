@@ -7,7 +7,7 @@
   "bones": [
     {
       "name": "Root",
-      "parent": "HumanRoot",
+      "parent": null,
       "restLocalPosition": [
         0,
         0.0003990533812750386,

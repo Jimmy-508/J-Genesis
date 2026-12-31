@@ -36,8 +36,10 @@ describe('examples/arc07 exchange example', () => {
     expect(skeleton.bones).toHaveLength(57);
     const names = new Set(skeleton.bones.map((b) => b.name));
     for (const b of skeleton.bones) {
-      if (b.parent !== null && b.parent !== 'Root') expect(names.has(b.parent)).toBe(true);
+      if (b.parent !== null) expect(names.has(b.parent), `${b.name} parent ${b.parent}`).toBe(true);
     }
+    expect(skeleton.bones.find((b) => b.name === 'pelvis')?.parent).toBe('Root');
+    expect(skeleton.bones.find((b) => b.name === 'Root')?.parent).toBeNull();
     const regions = read('regions.json') as unknown as {
       regions: Array<{ id: string; vertexCount: number }>;
     };
