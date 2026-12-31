@@ -215,6 +215,14 @@ export interface AppearanceSettings {
   skinColorVariation?: number; // 0..100 subtle blush / tonal zone variation
   hairStyleId?: HairStyleId;
   hairColor: string;
+  /** User-adjustable hair shape parameters (0..100, 50 = recipe-neutral).
+   *  Applied by the solid-clump hair engine as per-zone length scaling and
+   *  clump volume; see hairClumps.ts hairLengthScale(). Optional so legacy
+   *  files without them sanitize to the neutral 50. */
+  hairFringeLength?: number; // 瀏海長度
+  hairSideLength?: number;   // 側髮長度
+  hairBackLength?: number;   // 後髮長度
+  hairVolume?: number;       // 髮量 (clump count + width)
   eyebrowStyleId?: EyebrowStyleId;
   eyebrowColor: string;
   eyebrowDensity?: number;  // 0..100

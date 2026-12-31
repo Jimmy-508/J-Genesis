@@ -1,41 +1,61 @@
 import * as THREE from 'three';
 import type { SkullFitMetrics } from './hairLibrary';
+import { HAIR_CLUMP_RECIPES } from './hairRecipes';
+import type { HairStyleId } from './types';
 
 /**
- * REN hair — SOLID CLUMP mechanism (catalog style 'ren-clump', 定版 2026-12-31).
+ * Solid-clump hair engine (Jimmy ruling 2026-12-31: ALL hairstyles are
+ * rebuilt on this mechanism; the ribbon system in hairLibrary.ts is
+ * retired).
  *
- * Why a new mechanism: Jimmy's live verdict on the ribbon system (ren-layered
- * and the whole strand catalog) was 「像西瓜皮」 — the defects are structural
- * to ribbons + base shell: an equal-thickness shell read as a watermelon
- * rind, ~190 parallel narrow ribbons read as stripes, the shell rim and the
- * ribbon rows form horizontal seam bands, and ribbon tips end in an
- * equidistant row of teeth. Patching parameters cannot remove any of those,
- * so this builder replaces the mechanism outright:
+ * Why clumps: Jimmy's live verdict on the ribbon system was 「像西瓜皮」 —
+ * the defects are structural to ribbons + base shell: an equal-thickness
+ * shell reads as a watermelon rind, ~190 parallel narrow ribbons read as
+ * stripes, shell rim + ribbon rows form horizontal seam bands, and ribbon
+ * tips end in an equidistant row of teeth. The clump mechanism (figurine /
+ * anime-figure approach) replaces it outright:
  *
- * - NO base shell, NO ribbons. The hairstyle is ~77 chunky SOLID clumps
- *   (the figurine / anime-figure approach): each clump is a swept volume
- *   whose cross-section is a teardrop hexagon — thick at the root, tapering
- *   along its length, ending in a true point.
+ * - NO base shell, NO ribbons. A hairstyle is ~65–110 chunky SOLID clumps:
+ *   each is a swept volume with a teardrop-hexagon cross-section — thick at
+ *   the root, tapering along its length, ending in a true point.
  * - Coverage comes from the clumps themselves: wide roots are planted
- *   slightly inside the skull and overlap their neighbours, so there is no
- *   under-layer and no rim line anywhere. A dedicated whorl group roots
- *   almost at the pole so the crown centre shows no scalp from above.
+ *   slightly inside the skull and overlap their neighbours; a dedicated
+ *   whorl group roots almost at the pole so the crown centre shows no
+ *   scalp from above.
  * - Every clump differs in width, thickness, length, sweep and shade
- *   (fixed-seed PRNG): no repeated spacing, no teeth row, no seam ring —
- *   root polar angles are staggered per clump precisely so no horizontal
- *   band can form.
- * - Flow follows the R2-01 REN design, with lengths ruled by Jimmy
- *   (2026-12-31): fringe tips land ON the brow line (the brow band sits at
- *   polar angle ≈1.43–1.47 on this skull fit — centre y = eye +0.008, brow
- *   ≈ eye +0.02), side clumps run along the ear line down past the ear,
- *   and the back rows layer down over the nape to the upper neck, ending
- *   in a centre nape point. Short hair read as a watermelon shell largely
- *   because the lengths stopped mid-forehead / mid-skull.
+ *   (fixed-seed PRNG per recipe): no repeated spacing, no teeth row, no
+ *   seam ring — root polar angles are staggered per clump.
+ * - Medium/long styles leave the skull surface: after the surface tip a
+ *   clump may DROP — fall vertically with an inward pull (bob hem curl)
+ *   and an optional lateral wave (long-wave). The drop is part of the same
+ *   swept volume, never a separate pasted-on piece.
  *
- * Jimmy approved the mechanism on the v3 prototype (2026-12-31) and ruled
- * it REN's official style: registered in HAIR_STYLE_CATALOG as 'ren-clump'
- * (「REN・束感層次」) and set as the male default. ren-layered stays in the
- * catalog untouched as the previous generation.
+ * A hairstyle = a RECIPE (see hairRecipes.ts): flow field per zone
+ * (fringe / crown / whorl / side / rear-side / back rows / nape point),
+ * per-zone base lengths, parting position, clump width/density character.
+ * On top of the recipe sit four USER parameters (appearance, 0..100,
+ * 50 = neutral) — Jimmy's ruling: 瀏海、側髮、後髮 length and 髮量 must be
+ * user-adjustable:
+ *
+ * - Length scale curve (per zone): s(p) = 0.45 + (p/100) * 1.10, so
+ *   p=0 -> 0.45x (明顯短）, p=50 -> 1.00x (recipe base length),
+ *   p=100 -> 1.55x （明顯長）. The scale multiplies the root->tip ARC of
+ *   the zone's clumps. Each zone has a polar cap (fringe 1.53 rad — the
+ *   brow band, hair must never sheet over the eyes; side 2.15; back
+ *   2.42); arc length that would exceed the cap converts into drop length
+ *   instead (x0.9 * skull ry), so "longer" on a long style means the hem
+ *   falls further, and "longer fringe" stops at the brow and only the
+ *   face-framing outer strands fall further.
+ * - Volume: clump-count multiplier 0.72 + (v/100) * 0.56 (0 -> 0.72x,
+ *   50 -> 1.00x, 100 -> 1.28x) and width multiplier
+ *   0.85 + (v/100) * 0.30. The whorl plug count is NOT scaled — it seals
+ *   the crown and must never thin out.
+ * - Crown/whorl tips are not user-scaled: they are the top mass flow, not
+ *   a hemline. The three length parameters govern the three hemlines
+ *   Jimmy named: fringe, sides, back.
+ *
+ * Deterministic: fixed seed per recipe, same (recipe, params, fit) ->
+ * same geometry, so slider drags rebuild identically and files round-trip.
  */
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -53,23 +73,244 @@ function mulberry32(seed: number): () => number {
   };
 }
 
+/* ================= User parameters ================= */
+
+export interface HairParams {
+  fringeLength: number; // 0..100, 50 neutral — 瀏海長度
+  sideLength: number;   // 0..100, 50 neutral — 側髮長度
+  backLength: number;   // 0..100, 50 neutral — 後髮長度
+  volume: number;       // 0..100, 50 neutral — 髮量
+}
+
+export const NEUTRAL_HAIR_PARAMS: HairParams = {
+  fringeLength: 50,
+  sideLength: 50,
+  backLength: 50,
+  volume: 50,
+};
+
+export function normalizeHairParams(raw?: Partial<HairParams> | null): HairParams {
+  const one = (v: unknown): number =>
+    typeof v === 'number' && Number.isFinite(v) ? clamp(Math.round(v), 0, 100) : 50;
+  return {
+    fringeLength: one(raw?.fringeLength),
+    sideLength: one(raw?.sideLength),
+    backLength: one(raw?.backLength),
+    volume: one(raw?.volume),
+  };
+}
+
+/** Extracts engine params from an AppearanceSettings-shaped record (the
+ *  appearance fields carry the hair* prefix; the engine uses short names). */
+export function hairParamsFromAppearance(
+  app:
+    | {
+        hairFringeLength?: number;
+        hairSideLength?: number;
+        hairBackLength?: number;
+        hairVolume?: number;
+      }
+    | null
+    | undefined
+): HairParams {
+  if (!app) return { ...NEUTRAL_HAIR_PARAMS };
+  return normalizeHairParams({
+    fringeLength: app.hairFringeLength,
+    sideLength: app.hairSideLength,
+    backLength: app.hairBackLength,
+    volume: app.hairVolume,
+  });
+}
+
+/** Length scale curve: 0 -> 0.45x, 50 -> 1.00x, 100 -> 1.55x. */
+export function hairLengthScale(p: number): number {
+  return 0.45 + (clamp(p, 0, 100) / 100) * 1.1;
+}
+
+/** Volume -> clump count multiplier: 0 -> 0.72x, 50 -> 1.00x, 100 -> 1.28x. */
+export function hairVolumeCountMul(v: number): number {
+  return 0.72 + (clamp(v, 0, 100) / 100) * 0.56;
+}
+
+/** Volume -> clump width multiplier: 0 -> 0.85x, 50 -> 1.00x, 100 -> 1.15x. */
+export function hairVolumeWidthMul(v: number): number {
+  return 0.85 + (clamp(v, 0, 100) / 100) * 0.3;
+}
+
+/* ================= Recipe types ================= */
+
+export type FringeMode = 'separated' | 'swept' | 'curtain' | 'tousled';
+
+export interface FringeRecipe {
+  mode: FringeMode;
+  count: number;
+  rootPhi: number;
+  rootStagger: number; // alternate-root polar offset (breaks root bands)
+  rootJitter: number;
+  thetaSpan: number;   // root azimuth half-span for separated/tousled/curtain
+  thetaJitter: number;
+  /** Tip polar angle at the distribution centre (separated/curtain: u=part). */
+  tipCenter: number;
+  /** Tip polar angle at the distribution edge. */
+  tipEdge: number;
+  tipPow: number;      // grading exponent across the distribution
+  tipFloor: number;    // tips never shorter than this phi
+  phiCap: number;      // tips never longer than this phi (brow guard)
+  scatter: number;     // ± tip scatter (full (rng-0.5) range)
+  sweepBase: number;   // azimuth drift at centre
+  sweepSlope: number;  // azimuth drift change per unit u (or per reach)
+  width: number;
+  widthEdge: number;
+  widthJitter: number;
+  thick: number;
+  loft: number;
+  loftJitter: number;
+  shade: number;
+  /** Extra vertical fall (m) for outer face-framing strands, at scale 1. */
+  sideDrop: number;
+}
+
+export interface CrownRecipe {
+  count: number;
+  rootPhi: number;
+  rootJitter: number;
+  thetaOffset: number;
+  tipBase: number;
+  tipFront: number; // tip shortening toward the front
+  tipBack: number;  // tip lengthening toward the back
+  scatter: number;
+  swirl: number;    // consistent tangential drift (whorl flow)
+  swirlJitter: number;
+  width: number;
+  widthJitter: number;
+  thick: number;
+  loft: number;
+  shade: number;
+}
+
+export interface WhorlRecipe {
+  count: number;
+  rootPhi: number;
+  tip: number;
+  width: number;
+  widthJitter: number;
+  thick: number;
+  loft: number;
+  shade: number;
+}
+
+export interface SideRecipe {
+  count: number; // per side, including the sideburn clump (j = 0)
+  rootTheta: number;
+  thetaSpan: number;
+  rootPhi: number;
+  rootStagger: number;
+  rootJitter: number;
+  tipFront: number;
+  tipBack: number;
+  sideburnTip: number;
+  scatter: number;
+  driftBase: number;
+  driftSlope: number;
+  width: number;
+  sideburnWidth: number;
+  widthJitter: number;
+  thick: number;
+  loft: number;
+  shade: number;
+  /** Vertical fall (m) at scale 1: front-most / back-most grading. */
+  dropFront: number;
+  drop: number;
+}
+
+export interface RearSideRecipe {
+  count: number; // per side
+  thetaStart: number;
+  thetaStep: number;
+  rootPhiStart: number;
+  rootPhiStep: number;
+  tipBase: number;
+  tipStep: number;
+  scatter: number;
+  drift: number;
+  width: number;
+  widthJitter: number;
+  thick: number;
+  loft: number;
+  shade: number;
+}
+
+export interface BackRecipe {
+  upCount: number;
+  upSpan: number;
+  upRootPhi: number;
+  upRootStagger: number;
+  upTip: number;
+  upTipCenterBonus: number;
+  upScatter: number;
+  upDrift: number;
+  lowCount: number;
+  lowSpan: number;
+  lowRootPhi: number;
+  lowTipCenter: number;
+  lowTipEdge: number;
+  lowScatter: number;
+  lowTipFloor: number;
+  lowTipCap: number; // recipe-level cap on the base tip (before user scaling)
+  width: number;
+  lowWidth: number;
+  widthJitter: number;
+  thick: number;
+  lowThick: number;
+  loft: number;
+  lowLoft: number;
+  shade: number;
+  lowShade: number;
+  /** Vertical fall (m) of the lower row at scale 1 (long styles). */
+  drop: number;
+  napePoint: boolean;
+  napeRootPhi: number;
+  napeTip: number;
+  napeWidth: number;
+}
+
+export interface ClumpRecipe {
+  seed: number;
+  /** Parting position in u units (-1..1); 0 = centre. Fringe roots bias
+   *  toward the part and the sweep field flips across it. */
+  part: number;
+  fringe: FringeRecipe;
+  crown: CrownRecipe;
+  whorl: WhorlRecipe;
+  side: SideRecipe;
+  rearSide: RearSideRecipe;
+  back: BackRecipe;
+  /** Inward pull (m) across any drop — bob hem curl. */
+  dropInward: number;
+  /** Lateral wave on dropped clumps (long-wave). */
+  waveAmp: number;
+  waveFreq: number;
+  widthMul: number;
+  thickMul: number;
+  shadeJitter: number;
+}
+
+/* ================= Clump geometry ================= */
+
 interface ClumpSpec {
-  /** Root azimuth (0 = front +Z, ±π/2 = sides, π = back). */
   theta0: number;
-  /** Root polar angle from crown (rad). Staggered per clump — never a ring. */
   phi0: number;
-  /** Azimuth drift from root to tip (the clump's sweep). */
   dTheta: number;
-  /** Tip polar angle (rad). */
   phi1: number;
-  /** Root half-width across the flow (m). */
   halfWidth: number;
-  /** Root half-thickness along the skull normal (m). */
   halfThick: number;
-  /** Mid-length loft (ellipsoid radius multiplier) — how proud the clump sits. */
   peakLoft: number;
-  /** Per-clump shade multiplier (breaks up the uniform plastic read). */
   shadeMul: number;
+  dropLen: number;
+  dropInward: number;
+  waveAmp: number;
+  waveFreq: number;
+  wavePhase: number;
 }
 
 const RING_SIDES = 6; // teardrop hexagon cross-section
@@ -87,7 +328,8 @@ function appendClump(
 
   // Centreline: root embedded just under the surface, body riding proud at
   // peakLoft, tip settling back toward the head so the point lands ON the
-  // hair mass instead of floating off it.
+  // hair mass instead of floating off it. With a drop, two more control
+  // points leave the surface and fall vertically (inward pull + wave).
   const lofts = [0.992, spec.peakLoft, spec.peakLoft - 0.018, 1.018];
   const ctrl: THREE.Vector3[] = [];
   const spans = [0, 0.38, 0.72, 1];
@@ -100,6 +342,24 @@ function appendClump(
         lofts[i]
       )
     );
+  }
+  if (spec.dropLen > 0.001) {
+    const tip = ctrl[3];
+    const inw = new THREE.Vector3(skullCenter.x - tip.x, 0, skullCenter.z - tip.z);
+    if (inw.lengthSq() < 1e-8) inw.set(0, 0, -1);
+    inw.normalize();
+    const sideDir = new THREE.Vector3(-inw.z, 0, inw.x);
+    const p4 = tip
+      .clone()
+      .addScaledVector(inw, spec.dropInward * 0.45)
+      .addScaledVector(sideDir, Math.sin(spec.wavePhase) * spec.waveAmp * 0.55);
+    p4.y -= spec.dropLen * 0.45;
+    const p5 = tip
+      .clone()
+      .addScaledVector(inw, spec.dropInward)
+      .addScaledVector(sideDir, Math.sin(spec.wavePhase + spec.waveFreq * 1.9) * spec.waveAmp);
+    p5.y -= spec.dropLen;
+    ctrl.push(p4, p5);
   }
   const curve = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal', 0.5);
 
@@ -166,20 +426,36 @@ function appendClump(
   }
 }
 
-export interface RenClumpHairResult {
+/* ================= Engine ================= */
+
+export interface ClumpHairResult {
   geometry: THREE.BufferGeometry;
   clumps: number;
 }
 
+const SIDE_PHI_CAP = 2.15;
+const BACK_PHI_CAP = 2.42;
+
 /**
- * Builds REN's hairstyle from solid tapered clumps only (no shell, no
- * ribbons). Deterministic: fixed seed, same input fit -> same geometry.
+ * Builds any catalog hairstyle from its clump recipe + user parameters.
+ * Deterministic: same (recipe, params, fit) -> same geometry.
  */
-export function buildRenClumpHair(fit: SkullFitMetrics): RenClumpHairResult {
+export function buildClumpHair(
+  fit: SkullFitMetrics,
+  recipe: ClumpRecipe,
+  params: HairParams = NEUTRAL_HAIR_PARAMS
+): ClumpHairResult {
   const pos: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
-  const rng = mulberry32(0x52656e33); // 'Ren3' — do not change: reproducible prototype
+  const rng = mulberry32(recipe.seed);
+
+  const sF = hairLengthScale(params.fringeLength);
+  const sS = hairLengthScale(params.sideLength);
+  const sB = hairLengthScale(params.backLength);
+  const countMul = hairVolumeCountMul(params.volume);
+  const widthMul = hairVolumeWidthMul(params.volume) * recipe.widthMul;
+  const thickMul = recipe.thickMul;
 
   const c = fit.center;
   const skullPt = (theta: number, phi: number, loft: number): THREE.Vector3 => {
@@ -192,169 +468,286 @@ export function buildRenClumpHair(fit: SkullFitMetrics): RenClumpHairResult {
     );
   };
 
+  /**
+   * Scales a root->tip arc by s, capping the tip at phiCap; arc length
+   * beyond the cap converts to drop metres (arc rad * ry * 0.9).
+   */
+  const scaleTip = (
+    phi0: number,
+    tip: number,
+    s: number,
+    cap: number
+  ): { tip: number; overflow: number } => {
+    const span = (tip - phi0) * s;
+    const maxSpan = cap - phi0;
+    if (span <= maxSpan) return { tip: phi0 + span, overflow: 0 };
+    return { tip: cap, overflow: (span - maxSpan) * fit.ry * 0.9 };
+  };
+
   const specs: ClumpSpec[] = [];
   const push = (s: ClumpSpec) => specs.push(s);
-
-  // 1) Fringe — 13 separated clumps, diagonally swept (R2-01), tips landing
-  //    ON the brow line (Jimmy 2026-12-31: the v3 tips stopped mid-forehead
-  //    at phi <= 1.31, a big part of the watermelon-shell read). Brow band
-  //    centre is at phi ~= 1.45 on this fit. The tip lengths follow the
-  //    R2-01 edge: centre spikes longest (into the brow band), grading
-  //    shorter toward the temples, with wide seeded scatter — a uniform
-  //    tip line reads as a blunt curtain, not as separated spikes. Root
-  //    phi staggered on two levels so no horizontal root band can appear.
-  //    Tips stay ~13mm above the eye line, so nothing sheets over the eyes.
-  const fringeCount = 13;
-  for (let i = 0; i < fringeCount; i++) {
-    const u = (i / (fringeCount - 1)) * 2 - 1; // -1 right .. +1 left
-    const tipPhi = clamp(
-      1.49 + 0.02 * (1 - Math.abs(u)) - 0.16 * Math.pow(Math.abs(u), 1.5) + (rng() - 0.5) * 0.18,
-      1.31,
-      1.53
-    );
-    push({
-      theta0: u * 0.98 + (rng() - 0.5) * 0.05,
-      phi0: 0.5 + (i % 2) * 0.07 + rng() * 0.03,
-      dTheta: -(0.1 + 0.13 * (u * 0.5 + 0.5)) + (rng() - 0.5) * 0.06,
-      phi1: tipPhi,
-      halfWidth: 0.0162 - 0.0038 * Math.abs(u) + rng() * 0.002,
-      halfThick: 0.0072,
-      peakLoft: 1.075,
-      shadeMul: 0.94 + rng() * 0.1,
-    });
-  }
-
-  // 2) Crown mass — 14 clumps radiating from a slightly-back whorl,
-  //    flowing outward and down over the fringe / side / back roots.
-  const crownCount = 14;
-  for (let k = 0; k < crownCount; k++) {
-    const baseTheta = (k / crownCount) * Math.PI * 2 + 0.3;
-    const frontness = Math.max(0, Math.cos(baseTheta));
-    const backness = Math.max(0, -Math.cos(baseTheta));
-    const phi1 = 0.78 + frontness * -0.04 + backness * 0.3 + rng() * 0.1;
-    push({
-      theta0: baseTheta + (rng() - 0.5) * 0.08,
-      phi0: 0.12 + rng() * 0.1,
-      dTheta: 0.16 + (rng() - 0.5) * 0.08,
-      phi1,
-      halfWidth: 0.0168 + rng() * 0.0022,
-      halfThick: 0.0078,
-      peakLoft: 1.088,
-      shadeMul: 0.95 + rng() * 0.1,
-    });
-  }
-
-  // 2b) Whorl plug — 7 short clumps rooted almost AT the pole (phi ~0.05),
-  //     flowing outward under the crown mass. The crown ring alone leaves a
-  //     bare diamond of scalp at the very centre of the whorl (visible in
-  //     the v3 top view); these wide, low roots converge on the pole and
-  //     close it, their tips tucking beneath the crown clumps.
-  const whorlCount = 7;
-  for (let k = 0; k < whorlCount; k++) {
-    push({
-      theta0: (k / whorlCount) * Math.PI * 2 + 0.55 + (rng() - 0.5) * 0.12,
-      phi0: 0.045 + rng() * 0.02,
-      dTheta: (k % 2 === 0 ? 1 : -1) * (0.08 + rng() * 0.08),
-      phi1: 0.4 + rng() * 0.09,
-      halfWidth: 0.0195 + rng() * 0.0015,
-      halfThick: 0.0082,
-      peakLoft: 1.07,
-      shadeMul: 0.96 + rng() * 0.08,
-    });
-  }
-
-  // 3) Sides — 7 clumps per side running down along the ear line: a narrow
-  //    sideburn point in front of the ear, the rest covering the ear's upper
-  //    half; lengths grade longer toward the back (Jimmy 2026-12-31: side
-  //    lengths must connect fringe and back hair, not stop at mid-ear) so
-  //    the rear side clumps reach below the ear toward the nape.
-  for (const s of [1, -1]) {
-    for (let j = 0; j < 7; j++) {
-      const isSideburn = j === 0;
-      push({
-        theta0: s * (1.02 + j * 0.135) + (rng() - 0.5) * 0.04,
-        phi0: 0.44 + (j % 2) * 0.08 + rng() * 0.03,
-        dTheta: s * (0.04 + j * 0.028),
-        phi1: (isSideburn ? 1.58 : 1.66 + j * 0.05) + rng() * 0.1,
-        halfWidth: isSideburn ? 0.0105 : 0.0168 + rng() * 0.002,
-        halfThick: 0.0068,
-        peakLoft: 1.066,
-        shadeMul: 0.93 + rng() * 0.1,
-      });
-    }
-  }
-
-  // 3b) Rear-side locks — 3 clumps per side behind the ear, flowing down
-  //     past the ear's lower edge to the nape: without them the quadrant
-  //     behind/below the ear (between the side row's end and the back
-  //     rows' azimuth range) is a bare skin band in the side view, as the
-  //     v3 screenshots showed. The third lock bridges into the back lower
-  //     row's azimuth range so side and back coverage is continuous.
-  for (const s of [1, -1]) {
-    for (let j = 0; j < 3; j++) {
-      push({
-        theta0: s * (1.9 + j * 0.15) + (rng() - 0.5) * 0.04,
-        phi0: 0.5 + j * 0.26 + rng() * 0.03,
-        dTheta: s * 0.05,
-        phi1: 1.98 + j * 0.07 + rng() * 0.1,
-        halfWidth: 0.0168 + rng() * 0.002,
-        halfThick: 0.007,
-        peakLoft: 1.06,
-        shadeMul: 0.92 + rng() * 0.1,
-      });
-    }
-  }
-
-  // 4) Back upper row — 11 clumps fanning over the back of the head,
-  //    tips reaching past the occipital line over the lower row's roots.
-  const backUp = 11;
-  for (let k = 0; k < backUp; k++) {
-    const u = (k / (backUp - 1)) * 2 - 1;
-    push({
-      theta0: Math.PI + u * 1.0 + (rng() - 0.5) * 0.04,
-      phi0: 0.38 + (k % 2) * 0.07 + rng() * 0.03,
-      dTheta: u * 0.1,
-      phi1: 1.58 + (1 - Math.abs(u)) * 0.06 + rng() * 0.08,
-      halfWidth: 0.0164 + rng() * 0.002,
-      halfThick: 0.0075,
-      peakLoft: 1.08,
-      shadeMul: 0.94 + rng() * 0.1,
-    });
-  }
-
-  // 5) Back lower row — 11 clumps rooted lower, staggered BETWEEN the upper
-  //    row's roots, layering down over the nape to the UPPER NECK
-  //    (phi ~2.04–2.32, R2-01 back view; v3 stopped at phi <= 2.02, mid-
-  //    skull, which was the other half of the shell read). Centre longest,
-  //    lengths scattered so the nape edge is broken, never a teeth row.
-  const backLow = 11;
-  for (let k = 0; k < backLow; k++) {
-    const u = ((k + 0.5) / backLow) * 2 - 1;
-    push({
-      theta0: Math.PI + u * 1.06 + (rng() - 0.5) * 0.04,
-      phi0: 0.88 + rng() * 0.06,
-      dTheta: u * 0.07,
-      phi1: clamp(2.12 + (1 - Math.abs(u)) * 0.12 + (rng() - 0.5) * 0.12, 2.04, 2.32),
-      halfWidth: 0.0158 + rng() * 0.002,
-      halfThick: 0.0072,
-      peakLoft: 1.062,
-      shadeMul: 0.92 + rng() * 0.1,
-    });
-  }
-
-  // 6) Centre nape point — the single longer spike at the very centre of
-  //    the nape (R2-01 back view), reaching furthest down the upper neck
-  //    over the lower row.
-  push({
-    theta0: Math.PI,
-    phi0: 0.98,
+  const baseSpec = (): ClumpSpec => ({
+    theta0: 0,
+    phi0: 0,
     dTheta: 0,
-    phi1: 2.34,
-    halfWidth: 0.0092,
-    halfThick: 0.0058,
+    phi1: 0,
+    halfWidth: 0.016,
+    halfThick: 0.007,
     peakLoft: 1.07,
-    shadeMul: 0.97,
+    shadeMul: 0.95,
+    dropLen: 0,
+    dropInward: recipe.dropInward,
+    waveAmp: recipe.waveAmp,
+    waveFreq: recipe.waveFreq,
+    wavePhase: specs.length * 1.93 + (recipe.seed % 7),
   });
+
+  /* ---- 1) Fringe ---- */
+  {
+    const F = recipe.fringe;
+    const n = Math.max(3, Math.round(F.count * countMul));
+    for (let i = 0; i < n; i++) {
+      const u = n === 1 ? 0 : (i / (n - 1)) * 2 - 1; // -1 right .. +1 left
+      const absU = Math.abs(u);
+      const phi0 = F.rootPhi + (i % 2) * F.rootStagger + rng() * F.rootJitter;
+      let theta0: number;
+      let dTheta: number;
+      let tipBase: number;
+      let dropFactor: number;
+      if (F.mode === 'swept') {
+        // Side-part: roots bias toward the part, strands sweep away from
+        // it; length is earned by distance from the part.
+        const part = recipe.part;
+        const reach = Math.abs(u - part);
+        const dirS = u < part ? -1 : 1;
+        theta0 = part * 0.85 + (u - part) * 0.38 + (rng() - 0.5) * F.thetaJitter;
+        const tipTheta = u * 1.1 + dirS * F.sweepBase * (0.3 + 0.7 * reach);
+        dTheta = tipTheta - theta0;
+        tipBase =
+          F.tipCenter + reach * (F.tipEdge - F.tipCenter) + (rng() - 0.5) * F.scatter;
+        dropFactor = clamp((reach - 0.4) / 0.6, 0, 1);
+      } else if (F.mode === 'curtain') {
+        // Centre part: strands sweep outward to the sides of the face;
+        // anything still in front of the face is capped above the eyes
+        // (the Sadako-curtain guard), length lives in the side strands.
+        const rel = u - recipe.part;
+        const aRel = Math.abs(rel);
+        const sgn = rel >= 0 ? 1 : -1;
+        theta0 = u * F.thetaSpan * 0.3 + (rng() - 0.5) * F.thetaJitter;
+        const tipTheta = u * F.thetaSpan + sgn * (0.12 + aRel * F.sweepBase * 1.25);
+        dTheta = tipTheta - theta0 + (rng() - 0.5) * 0.05;
+        tipBase =
+          F.tipCenter +
+          Math.pow(aRel, F.tipPow) * (F.tipEdge - F.tipCenter) +
+          (rng() - 0.5) * F.scatter;
+        if (Math.abs(tipTheta) < 0.8) tipBase = Math.min(tipBase, 1.15);
+        dropFactor = clamp((aRel - 0.55) / 0.45, 0, 1);
+      } else if (F.mode === 'tousled') {
+        theta0 = u * F.thetaSpan + (rng() - 0.5) * F.thetaJitter * 2;
+        dTheta = (rng() - 0.5) * F.sweepBase * 2 + (u >= 0 ? 1 : -1) * F.sweepSlope;
+        tipBase = F.tipCenter + rng() * (F.tipEdge - F.tipCenter);
+        dropFactor = clamp((absU - 0.5) / 0.5, 0, 1);
+      } else {
+        // separated: graded spikes — centre value -> edge value by |u|^pow,
+        // wide seeded scatter so the tip line is broken, never a curtain.
+        theta0 = u * F.thetaSpan + (rng() - 0.5) * F.thetaJitter;
+        dTheta = F.sweepBase + F.sweepSlope * u + (rng() - 0.5) * 0.06;
+        tipBase =
+          F.tipCenter +
+          Math.pow(absU, F.tipPow) * (F.tipEdge - F.tipCenter) +
+          (rng() - 0.5) * F.scatter;
+        dropFactor = clamp((absU - 0.5) / 0.5, 0, 1);
+      }
+      tipBase = clamp(tipBase, F.tipFloor, F.phiCap);
+      const scaled = scaleTip(phi0, tipBase, sF, F.phiCap);
+      const spec = baseSpec();
+      spec.theta0 = theta0;
+      spec.phi0 = phi0;
+      spec.dTheta = dTheta;
+      spec.phi1 = scaled.tip;
+      // Overflow past the brow cap becomes drop ONLY on strands that have
+      // clearly reached the side of the face (|u| >= 0.6, capped at 20mm):
+      // centre fringe stops at the brow, it never slides down over the
+      // eyes no matter how far the length slider is pushed. Curtain styles
+      // carry their face-framing fall in sideDrop instead (dropFactor
+      // already grades it in from the part).
+      spec.dropLen =
+        F.mode === 'curtain'
+          ? (F.sideDrop * sF + scaled.overflow) * dropFactor
+          : F.sideDrop * sF * dropFactor +
+            Math.min(scaled.overflow, 0.02) * clamp((absU - 0.6) / 0.4, 0, 1);
+      spec.halfWidth =
+        (F.width + (F.widthEdge - F.width) * absU + rng() * F.widthJitter) * widthMul;
+      spec.halfThick = F.thick * thickMul;
+      spec.peakLoft = F.loft + rng() * F.loftJitter;
+      spec.shadeMul = F.shade + rng() * recipe.shadeJitter;
+      push(spec);
+    }
+  }
+
+  /* ---- 2) Crown mass ---- */
+  {
+    const C = recipe.crown;
+    const n = Math.max(4, Math.round(C.count * countMul));
+    for (let k = 0; k < n; k++) {
+      const baseTheta = (k / n) * Math.PI * 2 + C.thetaOffset;
+      const frontness = Math.max(0, Math.cos(baseTheta));
+      const backness = Math.max(0, -Math.cos(baseTheta));
+      const spec = baseSpec();
+      spec.theta0 = baseTheta + (rng() - 0.5) * 0.08;
+      spec.phi0 = C.rootPhi + rng() * C.rootJitter;
+      spec.dTheta = C.swirl + (rng() - 0.5) * C.swirlJitter;
+      spec.phi1 =
+        C.tipBase - frontness * C.tipFront + backness * C.tipBack + (rng() - 0.5) * C.scatter;
+      spec.halfWidth = (C.width + rng() * C.widthJitter) * widthMul;
+      spec.halfThick = C.thick * thickMul;
+      spec.peakLoft = C.loft;
+      spec.shadeMul = C.shade + rng() * recipe.shadeJitter;
+      push(spec);
+    }
+  }
+
+  /* ---- 3) Whorl plug (count NOT volume-scaled: it seals the crown) ---- */
+  {
+    const W = recipe.whorl;
+    for (let k = 0; k < W.count; k++) {
+      const spec = baseSpec();
+      spec.theta0 = (k / W.count) * Math.PI * 2 + 0.55 + (rng() - 0.5) * 0.12;
+      spec.phi0 = W.rootPhi + rng() * 0.02;
+      spec.dTheta = (k % 2 === 0 ? 1 : -1) * (0.08 + rng() * 0.08);
+      spec.phi1 = W.tip + rng() * 0.09;
+      spec.halfWidth = (W.width + rng() * W.widthJitter) * widthMul;
+      spec.halfThick = W.thick * thickMul;
+      spec.peakLoft = W.loft;
+      spec.shadeMul = W.shade + rng() * recipe.shadeJitter;
+      push(spec);
+    }
+  }
+
+  /* ---- 4) Sides (per side, front -> back) ---- */
+  {
+    const S = recipe.side;
+    const n = Math.max(3, Math.round(S.count * countMul));
+    for (const s of [1, -1]) {
+      for (let j = 0; j < n; j++) {
+        const frac = n === 1 ? 0 : j / (n - 1);
+        const isSideburn = j === 0;
+        const phi0 = S.rootPhi + (j % 2) * S.rootStagger + rng() * S.rootJitter;
+        const tipBase =
+          (isSideburn
+            ? S.sideburnTip
+            : S.tipFront + (S.tipBack - S.tipFront) * frac) +
+          (rng() - 0.5) * S.scatter;
+        const scaled = scaleTip(phi0, tipBase, sS, SIDE_PHI_CAP);
+        const spec = baseSpec();
+        spec.theta0 = s * (S.rootTheta + frac * S.thetaSpan) + (rng() - 0.5) * 0.04;
+        spec.phi0 = phi0;
+        spec.dTheta = s * (S.driftBase + S.driftSlope * frac);
+        spec.phi1 = scaled.tip;
+        spec.dropLen =
+          (S.dropFront + (S.drop - S.dropFront) * frac) * sS +
+          scaled.overflow * (0.3 + 0.7 * frac);
+        spec.halfWidth = (isSideburn ? S.sideburnWidth : S.width + rng() * S.widthJitter) * widthMul;
+        spec.halfThick = S.thick * thickMul;
+        spec.peakLoft = S.loft;
+        spec.shadeMul = S.shade + rng() * recipe.shadeJitter;
+        push(spec);
+      }
+    }
+  }
+
+  /* ---- 5) Rear-side locks (behind the ear, bridging side -> back) ---- */
+  {
+    const R = recipe.rearSide;
+    const n = Math.max(0, Math.round(R.count * countMul));
+    for (const s of [1, -1]) {
+      for (let j = 0; j < n; j++) {
+        const phi0 = R.rootPhiStart + j * R.rootPhiStep + rng() * 0.03;
+        const tipBase = R.tipBase + j * R.tipStep + (rng() - 0.5) * R.scatter;
+        const scaled = scaleTip(phi0, tipBase, sS, SIDE_PHI_CAP);
+        const spec = baseSpec();
+        spec.theta0 = s * (R.thetaStart + j * R.thetaStep) + (rng() - 0.5) * 0.04;
+        spec.phi0 = phi0;
+        spec.dTheta = s * R.drift;
+        spec.phi1 = scaled.tip;
+        spec.dropLen = scaled.overflow * 0.5;
+        spec.halfWidth = (R.width + rng() * R.widthJitter) * widthMul;
+        spec.halfThick = R.thick * thickMul;
+        spec.peakLoft = R.loft;
+        spec.shadeMul = R.shade + rng() * recipe.shadeJitter;
+        push(spec);
+      }
+    }
+  }
+
+  /* ---- 6) Back upper row ---- */
+  {
+    const B = recipe.back;
+    const n = Math.max(3, Math.round(B.upCount * countMul));
+    for (let k = 0; k < n; k++) {
+      const u = n === 1 ? 0 : (k / (n - 1)) * 2 - 1;
+      const phi0 = B.upRootPhi + (k % 2) * B.upRootStagger + rng() * 0.03;
+      const tipBase =
+        B.upTip + (1 - Math.abs(u)) * B.upTipCenterBonus + (rng() - 0.5) * B.upScatter;
+      const scaled = scaleTip(phi0, tipBase, sB, BACK_PHI_CAP);
+      const spec = baseSpec();
+      spec.theta0 = Math.PI + u * B.upSpan + (rng() - 0.5) * 0.04;
+      spec.phi0 = phi0;
+      spec.dTheta = u * B.upDrift;
+      spec.phi1 = scaled.tip;
+      spec.dropLen = B.drop * 0.35 * sB + scaled.overflow * 0.5;
+      spec.halfWidth = (B.width + rng() * B.widthJitter) * widthMul;
+      spec.halfThick = B.thick * thickMul;
+      spec.peakLoft = B.loft;
+      spec.shadeMul = B.shade + rng() * recipe.shadeJitter;
+      push(spec);
+    }
+  }
+
+  /* ---- 7) Back lower row (the nape hemline) ---- */
+  {
+    const B = recipe.back;
+    const n = Math.max(3, Math.round(B.lowCount * countMul));
+    for (let k = 0; k < n; k++) {
+      const u = ((k + 0.5) / n) * 2 - 1; // staggered between the upper row
+      const phi0 = B.lowRootPhi + rng() * 0.06;
+      const tipBase = clamp(
+        B.lowTipEdge + (B.lowTipCenter - B.lowTipEdge) * (1 - Math.abs(u)) +
+          (rng() - 0.5) * B.lowScatter,
+        B.lowTipFloor,
+        B.lowTipCap
+      );
+      const scaled = scaleTip(phi0, tipBase, sB, BACK_PHI_CAP);
+      const spec = baseSpec();
+      spec.theta0 = Math.PI + u * B.lowSpan + (rng() - 0.5) * 0.04;
+      spec.phi0 = phi0;
+      spec.dTheta = u * 0.07;
+      spec.phi1 = scaled.tip;
+      spec.dropLen = B.drop * sB + scaled.overflow;
+      spec.halfWidth = (B.lowWidth + rng() * B.widthJitter) * widthMul;
+      spec.halfThick = B.lowThick * thickMul;
+      spec.peakLoft = B.lowLoft;
+      spec.shadeMul = B.lowShade + rng() * recipe.shadeJitter;
+      push(spec);
+    }
+  }
+
+  /* ---- 8) Centre nape point ---- */
+  if (recipe.back.napePoint) {
+    const B = recipe.back;
+    const scaled = scaleTip(B.napeRootPhi, B.napeTip, sB, 2.45);
+    const spec = baseSpec();
+    spec.theta0 = Math.PI;
+    spec.phi0 = B.napeRootPhi;
+    spec.dTheta = 0;
+    spec.phi1 = scaled.tip;
+    spec.dropLen = scaled.overflow;
+    spec.halfWidth = B.napeWidth * widthMul;
+    spec.halfThick = 0.0058 * thickMul;
+    spec.peakLoft = B.lowLoft + 0.008;
+    spec.shadeMul = 0.97;
+    push(spec);
+  }
 
   for (const spec of specs) appendClump(spec, skullPt, c, pos, col, idx);
 
@@ -364,4 +757,35 @@ export function buildRenClumpHair(fit: SkullFitMetrics): RenClumpHairResult {
   geo.setIndex(idx);
   geo.computeVertexNormals();
   return { geometry: geo, clumps: specs.length };
+}
+
+/**
+ * Builds a catalog hairstyle by id from its clump recipe + user params.
+ * This is the ONLY head-hair generation path (ribbon builders retired).
+ */
+export function buildClumpHairstyle(
+  styleId: HairStyleId,
+  fit: SkullFitMetrics,
+  params: HairParams = NEUTRAL_HAIR_PARAMS
+): ClumpHairResult {
+  const recipe = HAIR_CLUMP_RECIPES[styleId];
+  if (!recipe) throw new Error(`No clump recipe registered for hairstyle '${styleId}'`);
+  return buildClumpHair(fit, recipe, params);
+}
+
+/**
+ * REN's signature hairstyle — the original solid-clump build, now expressed
+ * as the 'ren-clump' recipe at neutral params. Kept as the entry point for
+ * the QA hook and the ren-clump unit tests.
+ */
+export function buildRenClumpHair(
+  fit: SkullFitMetrics,
+  params: HairParams = NEUTRAL_HAIR_PARAMS
+): RenClumpHairResult {
+  return buildClumpHairstyle('ren-clump', fit, params);
+}
+
+export interface RenClumpHairResult {
+  geometry: THREE.BufferGeometry;
+  clumps: number;
 }

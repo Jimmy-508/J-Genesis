@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { HairStyleId } from './types';
-import { buildRenClumpHair } from './hairClumps';
+import { buildRenClumpHair, NEUTRAL_HAIR_PARAMS, type HairParams } from './hairClumps';
 
 export interface HairStyleMeta {
   id: HairStyleId;
@@ -714,9 +714,10 @@ function buildStrandStyleGeometry(fit: SkullFitMetrics, cfg: StrandStyleConfig):
  */
 export function buildSculptedHairstyleGeometry(
   styleId: HairStyleId,
-  fit: SkullFitMetrics
+  fit: SkullFitMetrics,
+  params: HairParams = NEUTRAL_HAIR_PARAMS
 ): THREE.BufferGeometry {
-  if (styleId === 'ren-clump') return buildRenClumpHair(fit).geometry;
+  if (styleId === 'ren-clump') return buildRenClumpHair(fit, params).geometry;
   if (styleId === 'ren-layered') return buildRenLayeredGeometry(fit);
   const strandCfg = STRAND_STYLE_CONFIGS[styleId];
   if (strandCfg) return buildStrandStyleGeometry(fit, strandCfg);

@@ -885,9 +885,15 @@ export class SculptEditorController {
         <div class="sculpt-extra-stack">
           ${PHASE3_FEATURES.enableAppearance ? `
           <section class="sculpt-card">
-            <h4 class="sculpt-card-title">原創 3D 髮型（7 組跨性別通用）</h4>
+            <h4 class="sculpt-card-title">原創 3D 髮型（15 組・實心髮束）</h4>
             <div class="chip-group" id="hair-style-group">
               ${HAIR_STYLE_CATALOG.map((h) => `<button type="button" class="chip-btn${curHair === h.id ? ' active' : ''}" data-hair-style="${h.id}" title="${h.description}">${h.name}</button>`).join('')}
+            </div>
+            <div class="mini-sliders-stack" style="margin-top:8px">
+              <label class="mini-range-row"><span>瀏海長度 (${app.hairFringeLength ?? 50}%)</span><input id="app-hair-fringe" type="range" min="0" max="100" step="1" value="${app.hairFringeLength ?? 50}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>側髮長度 (${app.hairSideLength ?? 50}%)</span><input id="app-hair-side" type="range" min="0" max="100" step="1" value="${app.hairSideLength ?? 50}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>後髮長度 (${app.hairBackLength ?? 50}%)</span><input id="app-hair-back" type="range" min="0" max="100" step="1" value="${app.hairBackLength ?? 50}" class="studio-slider" /></label>
+              <label class="mini-range-row"><span>髮量 (${app.hairVolume ?? 50}%)</span><input id="app-hair-volume" type="range" min="0" max="100" step="1" value="${app.hairVolume ?? 50}" class="studio-slider" /></label>
             </div>
           </section>
           <section class="sculpt-card">
@@ -1031,6 +1037,10 @@ export class SculptEditorController {
       bindSlider('app-skin-gloss', 'skinGloss', '%');
       bindSlider('app-skin-detail', 'skinDetail', '%');
       bindSlider('app-skin-var', 'skinColorVariation', '%');
+      bindSlider('app-hair-fringe', 'hairFringeLength', '%');
+      bindSlider('app-hair-side', 'hairSideLength', '%');
+      bindSlider('app-hair-back', 'hairBackLength', '%');
+      bindSlider('app-hair-volume', 'hairVolume', '%');
       bindSlider('app-brow-density', 'eyebrowDensity', '%');
       bindSlider('app-beard-density', 'facialHairDensity', '%');
       bindSlider('app-beard-length', 'facialHairLength', '%');

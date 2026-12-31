@@ -279,6 +279,10 @@ export function createDefaultAppearance(gender: TemplateManifest['genderPreset']
     skinColorVariation: isFemale ? 68 : 58,
     hairStyleId: isFemale ? 'medium-layered' : 'ren-clump',
     hairColor: isFemale ? '#2b201c' : '#1b1d24',
+    hairFringeLength: 50,
+    hairSideLength: 50,
+    hairBackLength: 50,
+    hairVolume: 50,
     eyebrowStyleId: isFemale ? 'thin' : 'natural',
     eyebrowColor: '#251e1a',
     eyebrowDensity: isFemale ? 80 : 88,
@@ -810,6 +814,10 @@ export function parseAndValidateJModel(rawText: string): JModelValidationResult 
             ? (appRaw.hairStyleId as HairStyleId)
             : defApp.hairStyleId,
         hairColor: safeHex(appRaw.hairColor, defApp.hairColor),
+        hairFringeLength: safeNum(appRaw.hairFringeLength, defApp.hairFringeLength ?? 50),
+        hairSideLength: safeNum(appRaw.hairSideLength, defApp.hairSideLength ?? 50),
+        hairBackLength: safeNum(appRaw.hairBackLength, defApp.hairBackLength ?? 50),
+        hairVolume: safeNum(appRaw.hairVolume, defApp.hairVolume ?? 50),
         eyebrowStyleId:
           typeof appRaw.eyebrowStyleId === 'string' && ['natural', 'thick', 'thin', 'sword'].includes(appRaw.eyebrowStyleId)
             ? (appRaw.eyebrowStyleId as EyebrowStyleId)

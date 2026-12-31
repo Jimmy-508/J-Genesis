@@ -28,7 +28,12 @@ import {
   buildSculptedHairstyleGeometry,
   estimateSkullFitInHeadLocal,
 } from './hairLibrary';
-import { buildRenClumpHair } from './hairClumps';
+import {
+  buildRenClumpHair,
+  hairParamsFromAppearance,
+  normalizeHairParams,
+  type HairParams,
+} from './hairClumps';
 import {
   buildMuscleGrooveGuides,
   buildMuscleGroovePaths,
@@ -191,8 +196,11 @@ export class HumanPrototypeController {
   private hairContainer: THREE.Group | null = null;
   private hairMeshObj: THREE.Mesh | null = null;
   private hairOutlineObj: THREE.Mesh | null = null;
-  private hairGeoCache = new Map<HairStyleId, THREE.BufferGeometry>();
+  private hairGeoCache = new Map<string, THREE.BufferGeometry>();
   private activeHairStyleId: HairStyleId | null = null;
+  /** Cache key of the geometry currently on the hair meshes:
+   *  styleId + the four user hair parameters (length x3 / volume). */
+  private activeHairKey: string | null = null;
   /** True while the QA hook's directly-built clump geometry is on the hair
    *  meshes; the next real setHairStyle() call restores the cached catalog
    *  geometry even if the style id is unchanged. */
@@ -330,10 +338,13 @@ export class HumanPrototypeController {
 
     const hairPair = this.materialPairs.get('Hair');
     const initStyle: HairStyleId = this.manifest.genderPreset === 'female' ? 'medium-layered' : 'ren-clump';
-    const geo = buildSculptedHairstyleGeometry(initStyle, this.skullFit);
+    const initParams = normalizeHairParams(null);
+    const geo = buildSculptedHairstyleGeometry(initStyle, this.skullFit, initParams);
     refreshCreaseAttribute(geo);
-    this.hairGeoCache.set(initStyle, geo);
+    const initKey = HumanPrototypeController.hairCacheKey(initStyle, initParams);
+    this.hairGeoCache.set(initKey, geo);
     this.activeHairStyleId = initStyle;
+    this.activeHairKey = initKey;
 
     this.hairMeshObj = new THREE.Mesh(geo, hairPair ? hairPair.toon3 : new THREE.MeshToonMaterial({ color: 0x1b1d24 }));
     this.hairMeshObj.name = 'Hair';
@@ -350,18 +361,34 @@ export class HumanPrototypeController {
     this.outlineMeshes.push(this.hairOutlineObj);
   }
 
-  private setHairStyle(styleId: HairStyleId): void {
+  private static hairCacheKey(styleId: HairStyleId, p: HairParams): string {
+    return `${styleId}|${p.fringeLength},${p.sideLength},${p.backLength},${p.volume}`;
+  }
+
+  private setHairStyle(styleId: HairStyleId, params: HairParams): void {
     if (!this.hairMeshObj || !this.hairOutlineObj || !this.skullFit) return;
-    if (this.activeHairStyleId === styleId && !this.prototypeHairActive) return;
-    let geo = this.hairGeoCache.get(styleId);
+    const key = HumanPrototypeController.hairCacheKey(styleId, params);
+    if (this.activeHairStyleId === styleId && this.activeHairKey === key && !this.prototypeHairActive) return;
+    let geo = this.hairGeoCache.get(key);
     if (!geo) {
-      geo = buildSculptedHairstyleGeometry(styleId, this.skullFit);
+      geo = buildSculptedHairstyleGeometry(styleId, this.skullFit, params);
       refreshCreaseAttribute(geo);
-      this.hairGeoCache.set(styleId, geo);
+      this.hairGeoCache.set(key, geo);
+      // Slider drags mint many parameter variants; geometries are small
+      // (~4k verts) but the cache must not grow without bound.
+      if (this.hairGeoCache.size > 40) {
+        for (const [k, g] of this.hairGeoCache) {
+          if (k !== key) {
+            g.dispose();
+            this.hairGeoCache.delete(k);
+          }
+        }
+      }
     }
     this.hairMeshObj.geometry = geo;
     this.hairOutlineObj.geometry = geo;
     this.activeHairStyleId = styleId;
+    this.activeHairKey = key;
     this.prototypeHairActive = false;
   }
 
@@ -504,7 +531,10 @@ export class HumanPrototypeController {
     const defApp = createDefaultAppearance(this.manifest.genderPreset);
     const app: AppearanceSettings = { ...defApp, ...(appearance ?? {}) };
     this.setGarmentDisplayMode(app.garmentMode ?? 'athleticTee');
-    this.setHairStyle(app.hairStyleId ?? defApp.hairStyleId ?? 'short-crisp');
+    this.setHairStyle(
+      app.hairStyleId ?? defApp.hairStyleId ?? 'short-crisp',
+      hairParamsFromAppearance(app)
+    );
 
     const bh = app.bodyHair ?? { chest: 0, abdomen: 0, arms: 0, legs: 0 };
     const sig = [

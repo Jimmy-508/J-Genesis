@@ -811,6 +811,10 @@ export function parseAndValidateStudioProjectJson(
             ? (a.hairStyleId as HairStyleId)
             : cur.hairStyleId,
         hairColor: isHex(a.hairColor) ? a.hairColor : cur.hairColor,
+        hairFringeLength: clamp0100(a.hairFringeLength, cur.hairFringeLength ?? 50),
+        hairSideLength: clamp0100(a.hairSideLength, cur.hairSideLength ?? 50),
+        hairBackLength: clamp0100(a.hairBackLength, cur.hairBackLength ?? 50),
+        hairVolume: clamp0100(a.hairVolume, cur.hairVolume ?? 50),
         eyebrowStyleId:
           typeof a.eyebrowStyleId === 'string' && (validBrow as readonly string[]).includes(a.eyebrowStyleId)
             ? (a.eyebrowStyleId as EyebrowStyleId)
